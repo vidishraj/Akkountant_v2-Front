@@ -10,7 +10,6 @@ import {
 } from "../../services/freelanceService";
 import {useMessage} from "../../contexts/MessageContext";
 import useModalA11y from "../../hooks/useModalA11y";
-import styles from "../../pages/Freelance/Freelance.module.scss";
 import ownStyles from "./InvoiceManager.module.scss";
 
 /**
@@ -109,16 +108,6 @@ function getCurrencySymbol(currency?: string): string {
     return CURRENCY_SYMBOLS[currency || "USD"] || "$";
 }
 
-function getInitials(name: string): string {
-    return (name || "?")
-        .split(/\s+/)
-        .filter(Boolean)
-        .map(w => w[0])
-        .slice(0, 2)
-        .join("")
-        .toUpperCase() || "?";
-}
-
 interface InvoiceManagerProps {
     onEditInvoice?: (invoiceId: string) => void;
     onPreviewInvoice?: (invoiceId: string) => void;
@@ -155,6 +144,8 @@ const InvoiceManager = ({
     const [currencyFilter, setCurrencyFilter] = useState("all");
     const [amountMin, setAmountMin] = useState("");
     const [amountMax, setAmountMax] = useState("");
+    // ak-0und F23: date / amount filters collapse under "More filters".
+    const [moreFilters, setMoreFilters] = useState(false);
 
     // Default signature for signed downloads
     const [defaultSignature, setDefaultSignature] = useState<Signature | null>(null);
@@ -536,22 +527,24 @@ const InvoiceManager = ({
         );
     };
 
+    const fmtDay = (v?: string) => {
+        if (!v) return '—';
+        const d = new Date(v);
+        return Number.isNaN(d.getTime()) ? v : d.toLocaleDateString('en-IN', {day: 'numeric', month: 'short', year: 'numeric'});
+    };
+    const moreActive = !!(dateFrom || dateTo || amountMin || amountMax);
+
     return (
-        <div>
-            {/* Filter Bar */}
-            <div className={styles.filterBar}>
-                <div className={styles.filterGroup} style={{flex: 2}}>
-                    <label>Search</label>
-                    <input
-                        type="text"
-                        value={searchTerm}
-                        onChange={(e) => setSearchTerm(e.target.value)}
-                        placeholder="Invoice #, project, client…"
-                    />
+        <div className={ownStyles.manage} data-screen-label="Manage invoices">
+            {/* ak-0und F23: Search / Status / Sort / Currency + More filters. */}
+            <div className={ownStyles.filters}>
+                <div className={`field ${ownStyles.fSearch}`}>
+                    <label htmlFor="mi-search">Search</label>
+                    <input id="mi-search" className="input" type="text" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Invoice #, project, client…"/>
                 </div>
-                <div className={styles.filterGroup}>
-                    <label>Status</label>
-                    <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+                <div className={`field ${ownStyles.fStatus}`}>
+                    <label htmlFor="mi-status">Status</label>
+                    <select id="mi-status" className="input" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
                         <option value="all">All</option>
                         <option value="draft">Draft</option>
                         <option value="sent">Sent</option>
@@ -560,9 +553,11 @@ const InvoiceManager = ({
                         <option value="overdue">Overdue</option>
                     </select>
                 </div>
-                <div className={styles.filterGroup}>
-                    <label>Sort</label>
+                <div className={`field ${ownStyles.fSort}`}>
+                    <label htmlFor="mi-sort">Sort</label>
                     <select
+                        id="mi-sort"
+                        className="input"
                         value={`${sortBy}-${sortOrder}`}
                         onChange={(e) => {
                             const [s, o] = e.target.value.split("-");
@@ -580,9 +575,9 @@ const InvoiceManager = ({
                         <option value="to_name-desc">Client Z-A</option>
                     </select>
                 </div>
-                <div className={styles.filterGroup}>
-                    <label>Currency</label>
-                    <select value={currencyFilter} onChange={(e) => setCurrencyFilter(e.target.value)}>
+                <div className={`field ${ownStyles.fCur}`}>
+                    <label htmlFor="mi-cur">Currency</label>
+                    <select id="mi-cur" className="input" value={currencyFilter} onChange={(e) => setCurrencyFilter(e.target.value)}>
                         <option value="all">All</option>
                         <option value="INR">INR</option>
                         <option value="USD">USD</option>
@@ -591,163 +586,146 @@ const InvoiceManager = ({
                         <option value="AUD">AUD</option>
                     </select>
                 </div>
-            </div>
-
-            {/* Secondary Filter Row */}
-            <div className={`${styles.filterBar} ${ownStyles.secondaryFilterBar}`}>
-                <div className={styles.filterGroup}>
-                    <label>Date From</label>
-                    <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
-                </div>
-                <div className={styles.filterGroup}>
-                    <label>Date To</label>
-                    <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
-                </div>
-                <div className={styles.filterGroup} style={{minWidth: "100px"}}>
-                    <label>Min Amount</label>
-                    <input type="number" value={amountMin} onChange={(e) => setAmountMin(e.target.value)} placeholder="0" />
-                </div>
-                <div className={styles.filterGroup} style={{minWidth: "100px"}}>
-                    <label>Max Amount</label>
-                    <input type="number" value={amountMax} onChange={(e) => setAmountMax(e.target.value)} placeholder="Any" />
-                </div>
+                <button type="button" className={`btn btn-ghost ${ownStyles.btn125}`} onClick={() => setMoreFilters((v) => !v)} aria-expanded={moreFilters}>
+                    <i className="ph ph-sliders-horizontal" aria-hidden/>
+                    {moreFilters ? 'Fewer filters' : moreActive ? 'More filters •' : 'More filters'}
+                </button>
                 {hasActiveFilters && (
-                    <button className={styles.clearFiltersBtn} onClick={clearAllFilters}>
-                        Clear All Filters
-                    </button>
+                    <button type="button" className={`btn btn-ghost ${ownStyles.btn125}`} onClick={clearAllFilters}>Clear</button>
                 )}
-                <div className={ownStyles.filterTail}>
-                    <span className={ownStyles.filterCount}>
-                        {filteredInvoices.length} of {totalInvoices}
-                    </span>
-                    <button className={`${styles.secondaryBtn} ${ownStyles.filterTailBtn}`}
-                            onClick={handleRefresh} disabled={loading}>
-                        {loading ? "…" : "Refresh"}
-                    </button>
-                </div>
+                <button type="button" className={`btn btn-ghost ${ownStyles.btn125}`} onClick={handleRefresh} disabled={loading} title="Refresh">
+                    <i className="ph ph-arrows-clockwise" aria-hidden/>
+                </button>
             </div>
-
-            {/* Bulk Action Bar */}
-            {selectedInvoices.size > 0 && (
-                <div className={ownStyles.bulkActionBar}>
-                    <span className={ownStyles.bulkInfo}>{selectedInvoices.size} selected</span>
-                    <button className={`${styles.secondaryBtn} ${ownStyles.bulkBtn}`}
-                            onClick={() => handleBulkStatusChange('draft')} disabled={bulkLoading}>Draft</button>
-                    <button className={`${styles.secondaryBtn} ${ownStyles.bulkBtn}`}
-                            onClick={() => handleBulkStatusChange('sent')} disabled={bulkLoading}>Sent</button>
-                    <button className={`${styles.secondaryBtn} ${ownStyles.bulkBtn}`}
-                            onClick={() => handleBulkStatusChange('paid')} disabled={bulkLoading}>Paid</button>
-                    <button className={ownStyles.downloadBtn} onClick={() => handleBulkDownload(false)}
-                            disabled={bulkLoading}>Download</button>
-                    {defaultSignature && (
-                        <button className={ownStyles.downloadBtn} onClick={() => handleBulkDownload(true)}
-                                disabled={bulkLoading}>Download signed</button>
-                    )}
-                    <button className={`${styles.dangerBtn} ${ownStyles.bulkBtn}`}
-                            onClick={openDeleteConfirmBulk}
-                            disabled={bulkLoading}>
-                        {bulkLoading ? 'Processing…' : `Delete (${selectedInvoices.size})`}
-                    </button>
-                    <button className={`${styles.secondaryBtn} ${ownStyles.bulkBtn}`}
-                            onClick={() => setSelectedInvoices(new Set())}
-                            disabled={bulkLoading}>Deselect</button>
+            {moreFilters && (
+                <div className={ownStyles.moreFilters}>
+                    <div className={`field ${ownStyles.fDate}`}>
+                        <label htmlFor="mi-from">Date From</label>
+                        <input id="mi-from" className="input" type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)}/>
+                    </div>
+                    <div className={`field ${ownStyles.fDate}`}>
+                        <label htmlFor="mi-to">Date To</label>
+                        <input id="mi-to" className="input" type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)}/>
+                    </div>
+                    <div className={`field ${ownStyles.fAmt}`}>
+                        <label htmlFor="mi-min">Min Amount</label>
+                        <input id="mi-min" className="input" type="number" value={amountMin} onChange={(e) => setAmountMin(e.target.value)} placeholder="0"/>
+                    </div>
+                    <div className={`field ${ownStyles.fAmt}`}>
+                        <label htmlFor="mi-max">Max Amount</label>
+                        <input id="mi-max" className="input" type="number" value={amountMax} onChange={(e) => setAmountMax(e.target.value)} placeholder="Any"/>
+                    </div>
                 </div>
             )}
 
-            {/* Invoice list (§4: compact row per bead — invoice# + customer
-                NAME + status chip + amount + due date + chevron hint) */}
-            <div className={styles.invoiceForm}>
-                {loading ? (
-                    <div className={styles.loadingSpinner}><div>Loading invoices…</div></div>
-                ) : filteredInvoices.length === 0 ? (
-                    <div className={styles.emptyState}>No invoices found. Create your first invoice!</div>
-                ) : (
-                    <div className={ownStyles.listWrapper}>
-                        <div className={ownStyles.listHeader}>
-                            <input
-                                type="checkbox"
-                                className={ownStyles.checkbox}
-                                checked={allSelectedOnPage}
-                                onChange={toggleSelectAll}
-                                aria-label="Select all on page"
-                            />
-                            <span className={ownStyles.listHeadCell}>Invoice</span>
-                            <span className={ownStyles.listHeadCell}>Customer</span>
-                            <span className={ownStyles.listHeadCell}>Status</span>
-                            <span className={`${ownStyles.listHeadCell} ${ownStyles.alignRight}`}>Amount</span>
-                            <span className={ownStyles.listHeadCell}>Due</span>
-                            <span className={ownStyles.listHeadCell} aria-label="Open"/>
-                        </div>
+            {/* F24: bulk bar (behaviour unchanged; bulk Paid still skips
+                invoices without payment info). */}
+            {selectedInvoices.size > 0 && (
+                <div className={ownStyles.bulkBar}>
+                    <span className={ownStyles.bulkCount}>{selectedInvoices.size} selected</span>
+                    <span className={ownStyles.bulkHint}>Set status:</span>
+                    <button type="button" className={`btn btn-secondary ${ownStyles.btn12}`} onClick={() => handleBulkStatusChange('draft')} disabled={bulkLoading}>Draft</button>
+                    <button type="button" className={`btn btn-secondary ${ownStyles.btn12}`} onClick={() => handleBulkStatusChange('sent')} disabled={bulkLoading}>Sent</button>
+                    <button type="button" className={`btn btn-secondary ${ownStyles.btn12}`} onClick={() => handleBulkStatusChange('paid')} disabled={bulkLoading} title="Invoices without payment details are skipped">Paid</button>
+                    <span className={ownStyles.bulkSep} aria-hidden/>
+                    <button type="button" className={`btn btn-secondary ${ownStyles.btn12}`} onClick={() => handleBulkDownload(false)} disabled={bulkLoading}>
+                        <i className="ph ph-download-simple" aria-hidden/>
+                        Download All
+                    </button>
+                    {defaultSignature && (
+                        <button type="button" className={`btn btn-secondary ${ownStyles.btn12}`} onClick={() => handleBulkDownload(true)} disabled={bulkLoading}>
+                            <i className="ph ph-seal-check" aria-hidden/>
+                            Download Signed
+                        </button>
+                    )}
+                    <button type="button" className={`btn btn-secondary ${ownStyles.btn12} ${ownStyles.danger}`} onClick={openDeleteConfirmBulk} disabled={bulkLoading}>
+                        {bulkLoading ? 'Processing…' : `Delete (${selectedInvoices.size})`}
+                    </button>
+                    <span className={ownStyles.spacer}/>
+                    <button type="button" className={`btn btn-ghost ${ownStyles.btn12}`} onClick={() => setSelectedInvoices(new Set())} disabled={bulkLoading}>Deselect</button>
+                </div>
+            )}
 
-                        {filteredInvoices.map((invoice) => {
-                            const selected = selectedInvoices.has(invoice.invoiceNumber);
-                            const status = invoice.status || 'draft';
-                            return (
-                                <div
-                                    key={invoice.invoiceNumber}
-                                    className={`${ownStyles.listRow} ${selected ? ownStyles.listRowSelected : ''}`}
-                                >
-                                    <input
-                                        type="checkbox"
-                                        className={ownStyles.checkbox}
-                                        checked={selected}
-                                        onChange={(e) => {
-                                            e.stopPropagation();
-                                            toggleSelectInvoice(invoice.invoiceNumber);
-                                        }}
-                                        aria-label={`Select invoice ${invoice.invoiceNumber}`}
-                                    />
-                                    <button
-                                        type="button"
-                                        className={ownStyles.listRowBtn}
-                                        onClick={() => setDetailInvoice(invoice)}
-                                        aria-label={`Open invoice ${invoice.invoiceNumber}`}
-                                    >
-                                        <span className={ownStyles.invoiceCell}>
-                                            <span className={ownStyles.invoiceNumber}>
+            {/* F25: table per design. Click the invoice number for the
+                detail drawer (PDF / signed PDF / payment detail). */}
+            {loading && invoices.length === 0 ? (
+                <div className={ownStyles.empty}>Loading invoices…</div>
+            ) : filteredInvoices.length === 0 ? (
+                <div className={ownStyles.empty}>No invoices found. Create your first invoice!</div>
+            ) : (
+                <div className={ownStyles.tableWrap}>
+                    <table className={`table ${ownStyles.table}`}>
+                        <thead>
+                            <tr>
+                                <th className={ownStyles.selCol}>
+                                    <input type="checkbox" checked={allSelectedOnPage} onChange={toggleSelectAll} aria-label="Select all on page" title="Select all"/>
+                                </th>
+                                <th>Invoice #</th>
+                                <th>Project</th>
+                                <th>Client</th>
+                                <th className={ownStyles.right}>Amount</th>
+                                <th className={ownStyles.center}>Status</th>
+                                <th>Issue Date</th>
+                                <th>Due Date</th>
+                                <th className={ownStyles.center}>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {filteredInvoices.map((invoice) => {
+                                const selected = selectedInvoices.has(invoice.invoiceNumber);
+                                const status = invoice.status || 'draft';
+                                return (
+                                    <tr key={invoice.invoiceNumber} className={selected ? ownStyles.rowSelected : undefined}>
+                                        <td>
+                                            <input type="checkbox" checked={selected} onChange={() => toggleSelectInvoice(invoice.invoiceNumber)} aria-label={`Select invoice ${invoice.invoiceNumber}`}/>
+                                        </td>
+                                        <td className={ownStyles.nowrap}>
+                                            <button type="button" className={ownStyles.linkBtn} onClick={() => setDetailInvoice(invoice)} title="Open details">
                                                 {invoice.invoiceNumber}
-                                            </span>
-                                        </span>
-                                        <span className={ownStyles.customerCell}>
-                                            <span className={ownStyles.customerAvatar} aria-hidden>
-                                                {getInitials(invoice.to?.name || '')}
-                                            </span>
-                                            <span className={ownStyles.customerName}>
-                                                {invoice.to?.name || '—'}
-                                            </span>
-                                        </span>
-                                        <span className={ownStyles.statusCell}>
-                                            {renderStatusChip(status)}
-                                        </span>
-                                        <span className={`${ownStyles.amountCell} ${ownStyles.alignRight}`}>
-                                            <span className={ownStyles.amountValue}>
-                                                {getCurrencySymbol(invoice.currency)}{invoice.total.toFixed(2)}
-                                            </span>
-                                        </span>
-                                        <span className={ownStyles.dateCell}>
-                                            {new Date(invoice.dueDate).toLocaleDateString()}
-                                        </span>
-                                        <i className={`ph ph-caret-right ${ownStyles.chevron}`} aria-hidden/>
-                                    </button>
-                                </div>
-                            );
-                        })}
-                    </div>
-                )}
-            </div>
+                                            </button>
+                                        </td>
+                                        <td className={ownStyles.muted400}>{invoice.projectName || '—'}</td>
+                                        <td>{invoice.to?.name || '—'}</td>
+                                        <td className={`${ownStyles.right} ${ownStyles.nowrap}`}>
+                                            {getCurrencySymbol(invoice.currency)}{invoice.total.toFixed(2)}
+                                        </td>
+                                        <td className={ownStyles.center}>
+                                            <select
+                                                className={`${ownStyles.statusSelect} ${STATUS_CHIP_CLASS[status] || ''}`}
+                                                value={status}
+                                                onChange={(e) => void handleStatusChange(invoice, e.target.value)}
+                                                aria-label={`Status of ${invoice.invoiceNumber}`}
+                                                disabled={loading}
+                                            >
+                                                <option value="draft">DRAFT</option>
+                                                <option value="sent">SENT</option>
+                                                {status === 'partially_paid' && <option value="partially_paid">PARTIAL</option>}
+                                                <option value="paid">PAID</option>
+                                                <option value="overdue">OVERDUE</option>
+                                            </select>
+                                        </td>
+                                        <td className={`${ownStyles.muted400} ${ownStyles.nowrap}`}>{fmtDay(invoice.issueDate)}</td>
+                                        <td className={`${ownStyles.muted500} ${ownStyles.nowrap}`}>{fmtDay(invoice.dueDate)}</td>
+                                        <td className={`${ownStyles.center} ${ownStyles.nowrap}`}>
+                                            <button type="button" className={`btn btn-ghost ${ownStyles.rowBtn}`} onClick={() => onPreviewInvoice?.(invoice.invoiceNumber)}>Preview</button>
+                                            <button type="button" className={`btn btn-ghost ${ownStyles.rowBtn}`} onClick={() => onEditInvoice?.(invoice.invoiceNumber)}>Edit</button>
+                                            <button type="button" className={`btn btn-ghost ${ownStyles.rowBtn}`} onClick={() => onDuplicateInvoice?.(invoice)}>Duplicate</button>
+                                            <button type="button" className={`btn btn-ghost ${ownStyles.rowBtn} ${ownStyles.danger}`} onClick={() => openDeleteConfirmSingle(invoice)}>Delete</button>
+                                        </td>
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
+                </div>
+            )}
 
-            {/* Pagination */}
+            {/* F26: pagination. */}
             {totalPages > 1 && (
-                <div className={ownStyles.paginationStrip}>
-                    <button className={styles.secondaryBtn}
-                            onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
-                            disabled={currentPage === 1 || loading}>Previous</button>
-                    <span className={ownStyles.paginationLabel}>
-                        Page {currentPage} of {totalPages} &bull; {totalInvoices} total
-                    </span>
-                    <button className={styles.secondaryBtn}
-                            onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
-                            disabled={currentPage === totalPages || loading}>Next</button>
+                <div className={ownStyles.pager}>
+                    <button type="button" className={`btn btn-secondary ${ownStyles.btn12}`} onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))} disabled={currentPage === 1 || loading}>Previous</button>
+                    <span>Page {currentPage} of {totalPages} · {totalInvoices} total</span>
+                    <button type="button" className={`btn btn-secondary ${ownStyles.btn12}`} onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))} disabled={currentPage === totalPages || loading}>Next</button>
                 </div>
             )}
 
@@ -929,7 +907,8 @@ const InvoiceManager = ({
                                 <dd>{getCurrencySymbol(detailInvoice.currency)}{detailInvoice.subtotal?.toFixed(2) ?? '0.00'}</dd>
                                 {detailInvoice.tax && detailInvoice.tax.amount > 0 && (
                                     <>
-                                        <dt>Tax ({(detailInvoice.tax.rate * 100).toFixed(2)}%)</dt>
+                                        {/* ak-0und: tax.rate is already a percent (BE tax_rate_pct); the old ×100 showed 18% as 1800%. */}
+                                        <dt>Tax ({Number(detailInvoice.tax.rate).toFixed(2)}%)</dt>
                                         <dd>{getCurrencySymbol(detailInvoice.currency)}{detailInvoice.tax.amount.toFixed(2)}</dd>
                                     </>
                                 )}
@@ -1051,7 +1030,7 @@ const InvoiceManager = ({
                         <div className={ownStyles.confirmActions}>
                             <button
                                 type="button"
-                                className={styles.secondaryBtn}
+                                className="btn btn-secondary"
                                 onClick={() => setDeleteConfirm(null)}
                             >
                                 Cancel
@@ -1061,7 +1040,7 @@ const InvoiceManager = ({
                                 className={ownStyles.confirmYesDestructive}
                                 onClick={() => void confirmDelete()}
                             >
-                                {deleteConfirm.kind === 'single' ? 'Confirm delete' : `Delete ${deleteConfirm.count}`}
+                                {deleteConfirm.kind === 'single' ? 'Delete invoice' : `Delete ${deleteConfirm.count} invoices`}
                             </button>
                         </div>
                     </div>
@@ -1090,7 +1069,7 @@ const InvoiceManager = ({
                         <div className={ownStyles.paymentForm}>
                             <div>
                                 <label className={ownStyles.paymentLabel}>Payment method *</label>
-                                <select className={styles.formInput} value={quickPayment.method}
+                                <select className="input" value={quickPayment.method}
                                         onChange={(e) => setQuickPayment(p => ({...p, method: e.target.value}))}>
                                     <option value="bank_transfer">Bank Transfer</option>
                                     <option value="upi">UPI</option>
@@ -1112,7 +1091,7 @@ const InvoiceManager = ({
                                 <label className={ownStyles.paymentLabel}>
                                     Amount received ({paymentDialog.invoice.currency || "USD"}) *
                                 </label>
-                                <input type="number" className={styles.formInput} value={quickPayment.amount}
+                                <input type="number" className="input" value={quickPayment.amount}
                                        onChange={(e) => setQuickPayment(p => ({...p, amount: parseFloat(e.target.value) || 0}))}
                                        min={0} step="0.01" />
                                 {paymentDialog.invoice.currency && paymentDialog.invoice.currency !== "INR" && (
@@ -1123,16 +1102,16 @@ const InvoiceManager = ({
                             </div>
                             <div>
                                 <label className={ownStyles.paymentLabel}>Payment date</label>
-                                <input type="date" className={styles.formInput} value={quickPayment.date}
+                                <input type="date" className="input" value={quickPayment.date}
                                        onChange={(e) => setQuickPayment(p => ({...p, date: e.target.value}))} />
                             </div>
                         </div>
                         <div className={ownStyles.paymentActions}>
-                            <button className={styles.secondaryBtn}
+                            <button className="btn btn-secondary"
                                     onClick={() => setPaymentDialog(null)}>
                                 Cancel
                             </button>
-                            <button className={styles.primaryBtn}
+                            <button className="btn btn-primary"
                                     onClick={handleQuickPaymentSubmit}
                                     disabled={!quickPayment.method || quickPayment.amount <= 0}>
                                 Mark as paid
