@@ -150,6 +150,30 @@
     color: var(--color-neutral-500);
 }
 
+/* ak-61kk: "All" source double-count labelling (design amber hue). */
+.heroCaution {
+    margin-left: 8px;
+    padding: 0 5px;
+    border-radius: 4px;
+    font-size: 9.5px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: oklch(0.82 0.12 75);
+    border: 1px dashed color-mix(in srgb, oklch(0.82 0.12 75) 60%, transparent);
+}
+
+.heroScopeWarn {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    color: oklch(0.82 0.12 75);
+    line-height: 1.4;
+
+    i {
+        margin-top: 2px;
+    }
+}
+
 .heroTile {
     display: flex;
     flex-direction: column;

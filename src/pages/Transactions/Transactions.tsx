@@ -758,6 +758,14 @@ const Transactions = () => {
             ? " · emails only"
             : "";
     const scopeLabel = `${hasFilters ? "Filtered view" : "All accounts · all time"}${sourceScope}`;
+    // ak-61kk: under source "All" the BE sums statement rows AND email-alert
+    // rows; a transaction that arrived both ways is counted twice. The values
+    // are shown as-is (BE-authoritative) but labelled, never silently.
+    const mayDoubleCount = state.source === "all";
+    const doubleCountTitle = "Includes email alerts: a transaction that also appears on a statement is counted twice.";
+    const doubleCountTag = mayDoubleCount ? (
+        <span className={style.heroCaution} title={doubleCountTitle}>may double-count</span>
+    ) : null;
 
     const setSort = (column: string) => {
         const same = state.sortBy.sortBy === column;
@@ -786,7 +794,7 @@ const Transactions = () => {
 
             <section className={style.hero}>
                 <div className={style.heroTile}>
-                    <span className={style.heroLabel}>Credit · in</span>
+                    <span className={style.heroLabel}>Credit · in{doubleCountTag}</span>
                     <span className={style.heroValue} style={{color: CLR_GAIN}}>
                         +₹{formatCompact(Math.abs(credit))}
                     </span>
@@ -795,7 +803,7 @@ const Transactions = () => {
                     </span>
                 </div>
                 <div className={style.heroTile}>
-                    <span className={style.heroLabel}>Debit · out</span>
+                    <span className={style.heroLabel}>Debit · out{doubleCountTag}</span>
                     <span className={style.heroValue} style={{color: CLR_LOSS}}>
                         −₹{formatCompact(Math.abs(debit))}
                     </span>
@@ -804,7 +812,7 @@ const Transactions = () => {
                     </span>
                 </div>
                 <div className={`${style.heroTile} ${style.heroTileNet}`}>
-                    <span className={style.heroLabel}>Net · in − out</span>
+                    <span className={style.heroLabel}>Net · in − out{doubleCountTag}</span>
                     <span
                         className={style.heroValue}
                         style={{color: net >= 0 ? CLR_GAIN : CLR_LOSS}}
@@ -821,6 +829,13 @@ const Transactions = () => {
                         {scopeLabel}
                     </span>
                     <span className={style.heroScopeNote}>Totals follow the filters above</span>
+                    {mayDoubleCount && (
+                        <span className={style.heroScopeWarn} role="note">
+                            <i className="ph ph-warning" aria-hidden="true"/>
+                            Includes email alerts: totals may double-count transactions that also
+                            appear on a statement. Pick Statements for exact totals.
+                        </span>
+                    )}
                 </div>
             </section>
         </>
