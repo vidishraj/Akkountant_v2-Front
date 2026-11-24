@@ -2,13 +2,13 @@ import {useEffect, useMemo, useState} from "react";
 import DestructiveConfirmDialog from "../DestructiveConfirmDialog/DestructiveConfirmDialog.tsx";
 import {deleteAllSpecFor} from "../../utils/assetDelete.ts";
 import InvestmentEmails from "../InvestmentEmails/InvestmentEmails.tsx";
-import DepositModal from "../DepositsComponent.tsx";
 import RatesModal from "../RatesModal.tsx";
 import {useMSNContext} from "../../contexts/MSNContext.tsx";
 import {fetchRates} from "../../services/investmentService.ts";
 import {useMessage} from "../../contexts/MessageContext.tsx";
 import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext.tsx";
 import AssetDetailShell, {type AssetAction, type HeroMetric} from "../AssetDetail/AssetDetailShell.tsx";
+import {sumRows, totalLabel} from "../../utils/epgTotals.ts";
 import {formatCurrency} from "../WealthDigest/formatters.ts";
 import {formatDateString} from "../../utils/util.tsx";
 import type {EPGResponse} from "../../utils/interfaces.ts";
@@ -60,6 +60,30 @@ interface EpgListRow {
 
 // Design `ADD` prompts — handed to the Investment Assistant, which asks for
 // confirmation before writing anything. EPF has no add flow in the design.
+/**
+ * ak-tvmj: table dates per design — "Oct 12, 2026" for a day, "Oct 2026" for
+ * a month (PPF accrual rows). Calendar dates and the BE's HTTP-dates are
+ * formatted in UTC so they never shift a day.
+ */
+const DAY_FMT = new Intl.DateTimeFormat("en-US", {month: "short", day: "numeric", year: "numeric", timeZone: "UTC"});
+const MONTH_FMT = new Intl.DateTimeFormat("en-US", {month: "short", year: "numeric", timeZone: "UTC"});
+function fmtEpgDate(value: string | null | undefined): string {
+    if (!value) return "—";
+    const day = /^(\d{4}-\d{2}-\d{2})/.exec(value);
+    if (day) {
+        const d = new Date(`${day[1]}T00:00:00Z`);
+        if (!Number.isNaN(d.getTime())) return DAY_FMT.format(d);
+    }
+    const month = /^(\d{4})-(\d{2})$/.exec(value);
+    if (month) {
+        const d = new Date(Date.UTC(Number(month[1]), Number(month[2]) - 1, 1));
+        if (!Number.isNaN(d.getTime())) return MONTH_FMT.format(d);
+    }
+    const parsed = new Date(value);
+    if (!Number.isNaN(parsed.getTime())) return DAY_FMT.format(parsed);
+    return formatDateString(value);
+}
+
 const ADD_PROMPT: Partial<Record<AssetKey, {label: string; prompt: string}>> = {
     ppf: {label: "Add deposit", prompt: "I want to add a new PPF deposit."},
     gold: {label: "Add purchase", prompt: "I want to add a new Gold purchase."},
@@ -184,23 +208,27 @@ const EPGHome = () => {
     const {setPayload} = useMessage();
     const {setCommand} = useAgentChatBridge();
 
-    const [depositsOpen, setDepositsOpen] = useState(false);
     const [ratesOpen, setRatesOpen] = useState(false);
     const [ratesData, setRatesData] = useState<any[]>([]);
     const [deleteConfirmation, setDeleteConfirmation] = useState(false);
     const [view, setView] = useState<"deposits" | "emails">("deposits");
 
-    const assetKey: AssetKey = state.selectedCard.ppf
+    // ak-tvmj (ak-k9d8 review MINOR): null when no EPG flag is set — never a
+    // silent default to Gold (mirrors MSNHome), so Delete all can't target
+    // the wrong asset.
+    const assetKey: AssetKey | null = state.selectedCard.ppf
         ? "ppf"
         : state.selectedCard.epf
             ? "epf"
-            : "gold";
+            : state.selectedCard.gold
+                ? "gold"
+                : null;
     const isPPF = assetKey === "ppf";
     const isEPF = assetKey === "epf";
     const isGold = assetKey === "gold";
-    const label = ASSET_LABELS[assetKey];
+    const label = assetKey ? ASSET_LABELS[assetKey] : "";
 
-    const summary = state.summaries[assetKey] as EPGResponse | undefined;
+    const summary = assetKey ? (state.summaries[assetKey] as EPGResponse | undefined) : undefined;
 
     const listState: EpgListRow[] = useMemo(() => {
         const transactions = summary?.transactions || [];
@@ -214,7 +242,13 @@ const EPGHome = () => {
         }));
     }, [summary, isEPF, isGold]);
 
-    const hero = useMemo(() => deriveHero(assetKey, summary), [assetKey, summary]);
+    // PPF: the ACTUAL deposits (were behind a "Deposit list" modal).
+    const ppfDeposits = useMemo(() => (isPPF ? summary?.deposits || [] : []), [summary, isPPF]);
+
+    const hero = useMemo(
+        () => (assetKey ? deriveHero(assetKey, summary) : deriveHero("ppf", undefined)),
+        [assetKey, summary],
+    );
 
     useEffect(() => {
         fetchAndSetUserSecurities();
@@ -261,12 +295,6 @@ const EPGHome = () => {
     }, [summary, isEPF, isPPF]);
 
 
-    // ak-k9d8: the dialog word and the delete target come from this ONE spec.
-    const deleteSpec = deleteAllSpecFor(assetKey);
-    const handleDeleteAll = () => {
-        setDeleteConfirmation(false);
-        deleteComplete(deleteSpec);
-    };
 
     const openRates = () => {
         fetchRates(getServiceType())
@@ -285,7 +313,21 @@ const EPGHome = () => {
     const emailCategory =
         isEPF ? "epf_passbook" : isGold ? "gold_receipt" : "investment_confirmation";
 
-    if (!summary) return <div className={style.empty}/>;
+    if (!assetKey || !summary) return <div className={style.empty}/>;
+
+    // ak-k9d8: the dialog word and the delete target come from this ONE spec.
+    const deleteSpec = deleteAllSpecFor(assetKey);
+    const handleDeleteAll = () => {
+        setDeleteConfirmation(false);
+        deleteComplete(deleteSpec);
+    };
+
+    // ak-tvmj: footers sum EXACTLY the rows rendered above them (paise).
+    const rowNoun: [string, string] = isGold ? ["purchase", "purchases"] : ["deposit", "deposits"];
+    const mainRowsTotal = sumRows(listState, (r) => r.amount);
+    const ppfDepositsTotal = sumRows(ppfDeposits, (d) => d.amount);
+    const accrualInterestTotal = sumRows(listState, (r) => r.interest);
+    const cols = isGold ? style.colsGold : isEPF ? style.colsEpf : style.colsPpfAccrual;
 
     const toneOf = (v: number) => (v > 0 ? "positive" : v < 0 ? "negative" : undefined) as
         | "positive"
@@ -309,8 +351,8 @@ const EPGHome = () => {
     ];
 
     // Action row (design order). Upload (EPF passbook) is omitted until
-    // ak-qjdw wires it; PPF keeps the Deposits list button until ak-tvmj
-    // folds the real deposits into the Deposits table.
+    // ak-qjdw wires it. ak-tvmj: PPF's real deposits are now the Deposits
+    // table itself, so the "Deposit list" button + modal are gone.
     const actions: AssetAction[] = [
         {
             key: "refresh",
@@ -327,15 +369,6 @@ const EPGHome = () => {
             onClick: openRates,
         },
     ];
-    if (isPPF) {
-        actions.push({
-            key: "deposit-list",
-            icon: "ph-list-bullets",
-            label: "Deposit list",
-            title: "Show every PPF deposit you've made",
-            onClick: () => setDepositsOpen(true),
-        });
-    }
     const add = ADD_PROMPT[assetKey];
     if (add) {
         actions.push({
@@ -389,55 +422,104 @@ const EPGHome = () => {
                 onViewChange={(k) => setView(k as "deposits" | "emails")}
             >
                 {view === "deposits" ? (
-                    listState.length === 0 ? (
+                    isPPF ? (
+                        <>
+                            {/* ak-tvmj: ONE Deposits table of the actual deposits
+                                (design). Per-deposit profit isn't in the BE payload,
+                                so no PROFIT column; interest stays in the accrual
+                                table below (BE values, not re-derived). */}
+                            {ppfDeposits.length === 0 ? (
+                                <div className={style.emptyPanel}>
+                                    <span className={style.emptyPrimary}>No deposits yet</span>
+                                    <span className={style.emptySub}>Add a deposit or upload a statement.</span>
+                                </div>
+                            ) : (
+                                <div className={style.table}>
+                                    <div className={`${style.tableHead} ${style.colsPpfDeposits}`}>
+                                        <span>Date</span>
+                                        <span>Description</span>
+                                        <span className={style.num}>Amount</span>
+                                    </div>
+                                    {ppfDeposits.map((d, index) => (
+                                        <div key={index} className={`${style.tableRow} ${style.colsPpfDeposits}`}>
+                                            <span>{fmtEpgDate(d.date)}</span>
+                                            <span className={style.tableMuted}>{d.description || "—"}</span>
+                                            <span className={style.num}>₹{formatCurrency(Number(d.amount))}</span>
+                                        </div>
+                                    ))}
+                                    <div className={style.tableTotal}>
+                                        {totalLabel(ppfDeposits.length, "deposit", "deposits")}{" "}
+                                        <span className={style.totalValue}>₹{formatCurrency(ppfDepositsTotal)}</span>
+                                    </div>
+                                </div>
+                            )}
+                            {listState.length > 0 && (
+                                <>
+                                    <h5 className={style.subTitle}>Monthly interest accrual</h5>
+                                    <div className={style.table}>
+                                        <div className={`${style.tableHead} ${cols}`}>
+                                            <span>Month</span>
+                                            <span className={style.num}>Amount</span>
+                                            <span className={style.num}>Interest</span>
+                                        </div>
+                                        {listState.map((item, index) => {
+                                            const profit = Number(item.interest);
+                                            return (
+                                                <div key={index} className={`${style.tableRow} ${cols}`}>
+                                                    <span>{fmtEpgDate(item.date)}</span>
+                                                    <span className={style.num}>₹{formatCurrency(item.amount)}</span>
+                                                    <span className={style.num} style={{color: profit >= 0 ? CLR_GAIN : CLR_LOSS}}>
+                                                        {profit >= 0 ? "+" : "−"}₹{formatCurrency(Math.abs(profit))}
+                                                    </span>
+                                                </div>
+                                            );
+                                        })}
+                                        <div className={style.tableTotal}>
+                                            {totalLabel(listState.length, "month", "months")} interest{" "}
+                                            <span className={style.totalValue}>
+                                                {accrualInterestTotal >= 0 ? "+" : "−"}₹{formatCurrency(Math.abs(accrualInterestTotal))}
+                                            </span>
+                                        </div>
+                                    </div>
+                                </>
+                            )}
+                        </>
+                    ) : listState.length === 0 ? (
                         <div className={style.emptyPanel}>
-                            <span className={style.emptyPrimary}>No data!</span>
-                            <span className={style.emptySub}>Upload statement or add instrument.</span>
+                            <span className={style.emptyPrimary}>No {rowNoun[1]} yet</span>
+                            <span className={style.emptySub}>
+                                {isGold ? "Add a purchase or upload a receipt." : "Upload a passbook or statement."}
+                            </span>
                         </div>
                     ) : (
                         <div className={style.table}>
-                            <div
-                                className={style.tableHead}
-                                style={{
-                                    gridTemplateColumns: isPPF
-                                        ? "1.2fr 1fr 1fr"
-                                        : isGold
-                                            ? "1fr 1.4fr 1fr 1fr 0.8fr 0.8fr"
-                                            : "1fr 1.4fr 1fr 1fr",
-                                }}
-                            >
+                            <div className={`${style.tableHead} ${cols}`}>
                                 <span>Date</span>
-                                {!isPPF && <span>Description</span>}
-                                <span>Amount</span>
-                                <span>Profit</span>
-                                {isGold && <span>Qty</span>}
-                                {isGold && <span>Type</span>}
+                                <span>Description</span>
+                                <span className={style.num}>Amount</span>
+                                <span className={style.num}>Profit</span>
+                                {isGold && <span className={style.num}>Qty</span>}
+                                {isGold && <span className={style.num}>Type</span>}
                             </div>
                             {listState.map((item, index) => {
                                 const profit = Number(item.interest);
                                 return (
-                                    <div
-                                        key={index}
-                                        className={style.tableRow}
-                                        style={{
-                                            gridTemplateColumns: isPPF
-                                                ? "1.2fr 1fr 1fr"
-                                                : isGold
-                                                    ? "1fr 1.4fr 1fr 1fr 0.8fr 0.8fr"
-                                                    : "1fr 1.4fr 1fr 1fr",
-                                        }}
-                                    >
-                                        <span>{formatDateString(item.date)}</span>
-                                        {!isPPF && <span className={style.tableMuted}>{item.description || "—"}</span>}
-                                        <span>₹{formatCurrency(item.amount)}</span>
-                                        <span style={{color: profit >= 0 ? CLR_GAIN : CLR_LOSS}}>
+                                    <div key={index} className={`${style.tableRow} ${cols}`}>
+                                        <span>{fmtEpgDate(item.date)}</span>
+                                        <span className={style.tableMuted}>{item.description || "—"}</span>
+                                        <span className={style.num}>₹{formatCurrency(item.amount)}</span>
+                                        <span className={style.num} style={{color: profit >= 0 ? CLR_GAIN : CLR_LOSS}}>
                                             {profit >= 0 ? "+" : "−"}₹{formatCurrency(Math.abs(profit))}
                                         </span>
-                                        {isGold && <span>{item.quantity}g</span>}
-                                        {isGold && <span>{item.goldType}K</span>}
+                                        {isGold && <span className={style.num}>{item.quantity}g</span>}
+                                        {isGold && <span className={style.num}>{item.goldType}K</span>}
                                     </div>
                                 );
                             })}
+                            <div className={style.tableTotal}>
+                                {totalLabel(listState.length, rowNoun[0], rowNoun[1])}{" "}
+                                <span className={style.totalValue}>₹{formatCurrency(mainRowsTotal)}</span>
+                            </div>
                         </div>
                     )
                 ) : (
@@ -445,12 +527,6 @@ const EPGHome = () => {
                 )}
             </AssetDetailShell>
 
-            <DepositModal
-                open={depositsOpen}
-                onClose={() => setDepositsOpen(false)}
-                data={summary?.deposits || []}
-                title={assetKey}
-            />
             <RatesModal
                 open={ratesOpen}
                 onClose={() => setRatesOpen(false)}
