@@ -1,7 +1,9 @@
 import {useState, useEffect, useCallback, useRef} from "react";
 import {Customer} from "../../utils/interfaces";
 import {
+    fetchAllInvoices,
     fetchCustomers,
+    fetchFreelanceDashboard,
     createCustomer,
     updateCustomer,
     deleteCustomer,
@@ -9,10 +11,18 @@ import {
 } from "../../services/freelanceService";
 import {useMessage} from "../../contexts/MessageContext";
 import useModalA11y from "../../hooks/useModalA11y";
-import styles from "../../pages/Freelance/Freelance.module.scss";
 import ownStyles from "./CustomerManager.module.scss";
 import CustomerDialog from "./CustomerDialog";
 import CustomerDetailModal from "./CustomerDetailModal";
+import {initials, pctLabel, shareOfPaid} from "../../utils/freelanceDashboardView";
+
+/**
+ * ak-mm8r: the 2026-11-24 design shows the email (or "Email not on record")
+ * on each card. ak-c453's Overseer-confirmed PII rule keeps contact fields
+ * off the list (revealed in the detail drawer). The lead kept ak-c453 until
+ * the Overseer decides; flip this to show the email per the design.
+ */
+const SHOW_EMAIL_ON_CARD = false;
 
 /**
  * ak-c453 CustomerManager — PII-contained Nocturne rewrite.
@@ -55,46 +65,6 @@ import CustomerDetailModal from "./CustomerDetailModal";
  * all the primitives already exist (FE-7 / ak-6lyp / ak-zl3o).
  */
 
-type ActivityBucket = "recent" | "moderate" | "dormant" | "none";
-
-function bucketFromLastInvoice(lastInvoiceDate?: string): ActivityBucket {
-    if (!lastInvoiceDate) return "none";
-    const days = Math.floor(
-        (Date.now() - new Date(lastInvoiceDate).getTime()) / (1000 * 60 * 60 * 24),
-    );
-    if (!Number.isFinite(days)) return "none";
-    if (days < 30) return "recent";
-    if (days < 90) return "moderate";
-    return "dormant";
-}
-
-function bucketLabel(b: ActivityBucket): string {
-    switch (b) {
-        case "recent": return "Recent";
-        case "moderate": return "Moderate";
-        case "dormant": return "Dormant";
-        case "none": return "New";
-    }
-}
-
-function bucketClass(b: ActivityBucket): string {
-    switch (b) {
-        case "recent": return ownStyles.chipRecent;
-        case "moderate": return ownStyles.chipModerate;
-        case "dormant": return ownStyles.chipDormant;
-        case "none": return ownStyles.chipNew;
-    }
-}
-
-function getInitials(name: string): string {
-    return name
-        .split(" ")
-        .map((w) => w[0] || "")
-        .slice(0, 2)
-        .join("")
-        .toUpperCase();
-}
-
 const CustomerManager = () => {
     const [customers, setCustomers] = useState<Customer[]>([]);
     const [dialogMode, setDialogMode] = useState<"add" | "edit" | null>(null);
@@ -107,6 +77,11 @@ const CustomerManager = () => {
     const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
     const [loading, setLoading] = useState(false);
     const [detailCustomer, setDetailCustomer] = useState<Customer | null>(null);
+    // ak-mm8r: card data. totalPaid = the dashboard's all-time paid earnings
+    // (same BE get_earnings_in_inr basis as customer.totalEarnings); null =
+    // unknown → share "—". overdueIds = customers with an overdue invoice.
+    const [totalPaid, setTotalPaid] = useState<number | null>(null);
+    const [overdueIds, setOverdueIds] = useState<ReadonlySet<string>>(new Set());
 
     // ak-c453: destructive delete gate state. useModalA11y adds focus-
     // trap + focus-restore to the opening trigger.
@@ -159,6 +134,21 @@ const CustomerManager = () => {
     useEffect(() => {
         void loadCustomers();
     }, [loadCustomers]);
+
+    const loadCardContext = useCallback(() => {
+        fetchFreelanceDashboard()
+            .then((d) => setTotalPaid(Number.isFinite(d?.totalEarnings) ? d.totalEarnings : null))
+            .catch(() => setTotalPaid(null));
+        fetchAllInvoices(1, 100, "overdue")
+            .then((r) => setOverdueIds(new Set(
+                (r?.invoices ?? []).map((i) => i.customerId).filter((id): id is string => !!id),
+            )))
+            .catch(() => setOverdueIds(new Set()));
+    }, []);
+
+    useEffect(() => {
+        loadCardContext();
+    }, [loadCardContext]);
 
     const handleAddCustomer = async () => {
         if (!formData.name.trim()) {
@@ -275,6 +265,10 @@ const CustomerManager = () => {
         }
     });
 
+    // Design: card bar width is relative to the largest share on screen;
+    // the leaders (≥ 80% of it) get the full accent.
+    const topShare = Math.max(0, ...customers.map((c) => shareOfPaid(c.totalEarnings, totalPaid) ?? 0));
+
     const hasActiveFilters = searchTerm !== "" || sortBy !== "name" || sortOrder !== "asc";
 
     const clearFilters = () => {
@@ -285,39 +279,44 @@ const CustomerManager = () => {
 
     return (
         <div>
-            {/* Filter Bar */}
-            <div className={styles.filterBar}>
-                <div className={styles.filterGroup} style={{flex: 2}}>
-                    <label>Search</label>
+            {/* ak-mm8r filter row (design): Search / Sort By / Order + Add customer.
+                "Sync Emails" isn't in the design; kept as a ghost button (lead:
+                Overseer live-only list L19). */}
+            <div className={ownStyles.toolbar}>
+                <div className={`field ${ownStyles.fSearch}`}>
+                    <label htmlFor="cust-search">Search</label>
                     <input
+                        id="cust-search"
+                        className="input"
                         type="text"
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
                         placeholder="Search by name, email, company…"
                     />
                 </div>
-                <div className={styles.filterGroup}>
-                    <label>Sort By</label>
-                    <select value={sortBy} onChange={(e) => setSortBy(e.target.value as typeof sortBy)}>
+                <div className={`field ${ownStyles.fSort}`}>
+                    <label htmlFor="cust-sort">Sort By</label>
+                    <select id="cust-sort" className="input" value={sortBy} onChange={(e) => setSortBy(e.target.value as typeof sortBy)}>
                         <option value="name">Name</option>
                         <option value="earnings">Total Earnings</option>
                         <option value="lastInvoice">Last Invoice</option>
                     </select>
                 </div>
-                <div className={styles.filterGroup} style={{minWidth: "100px"}}>
-                    <label>Order</label>
-                    <select value={sortOrder} onChange={(e) => setSortOrder(e.target.value as "asc" | "desc")}>
+                <div className={`field ${ownStyles.fOrder}`}>
+                    <label htmlFor="cust-order">Order</label>
+                    <select id="cust-order" className="input" value={sortOrder} onChange={(e) => setSortOrder(e.target.value as "asc" | "desc")}>
                         <option value="asc">Ascending</option>
                         <option value="desc">Descending</option>
                     </select>
                 </div>
                 {hasActiveFilters && (
-                    <button className={styles.clearFiltersBtn} onClick={clearFilters}>
-                        Clear Filters
+                    <button type="button" className={`btn btn-ghost ${ownStyles.btn13}`} onClick={clearFilters}>
+                        Clear
                     </button>
                 )}
                 <button
-                    className={styles.secondaryBtn}
+                    type="button"
+                    className={`btn btn-ghost ${ownStyles.btn13}`}
                     onClick={async () => {
                         try {
                             setLoading(true);
@@ -330,17 +329,14 @@ const CustomerManager = () => {
                         }
                     }}
                     disabled={loading}
-                    style={{padding: "8px 16px", marginLeft: "auto"}}
+                    title="Re-link invoice emails to customers"
                 >
+                    <i className="ph ph-arrows-clockwise" aria-hidden/>
                     Sync Emails
                 </button>
-                <button
-                    className={styles.primaryBtn}
-                    onClick={openAddDialog}
-                    disabled={loading}
-                    style={{padding: "8px 16px"}}
-                >
-                    + Add Customer
+                <button type="button" className={`btn btn-primary ${ownStyles.btn13}`} onClick={openAddDialog} disabled={loading}>
+                    <i className="ph ph-plus" aria-hidden/>
+                    Add customer
                 </button>
             </div>
 
@@ -356,65 +352,45 @@ const CustomerManager = () => {
                 editingName={editingCustomer?.name}
             />
 
-            {/* Customer Count */}
-            <div className={ownStyles.customerCountStrip}>
-                <span className={ownStyles.customerCountText}>
-                    {totalCustomers} customer{totalCustomers !== 1 ? "s" : ""}
-                    {debouncedSearch && ` matching "${debouncedSearch}"`}
-                </span>
-            </div>
-
-            {/* ak-c453: PII-contained customer list.
-                Each card renders ONLY: avatar + name + activity-status
-                chip + lifetime earnings + last-invoice date. Click the
-                card to open the detail drawer, which is the explicit
-                PII-reveal surface. */}
             {loading && customers.length === 0 ? (
-                <div className={styles.loadingSpinner}>
-                    <div>Loading customers…</div>
-                </div>
+                <div className={ownStyles.empty}>Loading customers…</div>
             ) : sortedCustomers.length === 0 ? (
-                <div className={styles.emptyState}>
-                    {totalCustomers === 0 ? "No customers yet. Add your first customer!" : "No customers match your search."}
+                <div className={ownStyles.empty}>
+                    {totalCustomers === 0 ? "No customers yet. Add your first customer." : "No customers match your search."}
                 </div>
             ) : (
-                <div className={ownStyles.customerGrid}>
+                <div className={ownStyles.grid}>
                     {sortedCustomers.map((customer) => {
-                        const bucket = bucketFromLastInvoice(customer.lastInvoiceDate);
+                        const share = shareOfPaid(customer.totalEarnings, totalPaid);
+                        const width = share === null || topShare <= 0 ? 0 : (share / topShare) * 100;
+                        const overdue = overdueIds.has(customer.id);
                         return (
                             <button
                                 type="button"
                                 key={customer.id}
-                                className={ownStyles.customerCard}
+                                className={ownStyles.card}
                                 onClick={() => setDetailCustomer(customer)}
                                 aria-label={`Open details for ${customer.name}`}
                             >
-                                <div className={ownStyles.customerCardRow}>
-                                    <div className={ownStyles.customerAvatar} aria-hidden>
-                                        {getInitials(customer.name)}
-                                    </div>
-                                    <div className={ownStyles.customerPrimary}>
-                                        <div className={ownStyles.customerName}>{customer.name}</div>
-                                        <div className={ownStyles.customerMetaRow}>
-                                            <span className={`${ownStyles.statusChip} ${bucketClass(bucket)}`}>
-                                                {bucketLabel(bucket)}
-                                            </span>
-                                            <span className={ownStyles.lifetimeEarnings}>
-                                                {"₹"}
-                                                {customer.totalEarnings.toLocaleString("en-IN", {
-                                                    minimumFractionDigits: 0,
-                                                    maximumFractionDigits: 0,
-                                                })}
-                                                <span className={ownStyles.lifetimeEarningsLabel}>lifetime</span>
-                                            </span>
-                                            <span className={ownStyles.lastInvoiceCell}>
-                                                {customer.lastInvoiceDate
-                                                    ? `Last: ${new Date(customer.lastInvoiceDate).toLocaleDateString()}`
-                                                    : "No invoices yet"}
-                                            </span>
-                                        </div>
-                                    </div>
-                                    <i className={`ph ph-caret-right ${ownStyles.cardChevron}`} aria-hidden/>
+                                <div className={ownStyles.cardTop}>
+                                    <span className={ownStyles.mono} aria-hidden>{initials(customer.name)}</span>
+                                    <span className={ownStyles.who}>
+                                        <span className={ownStyles.name}>{customer.name}</span>
+                                        {SHOW_EMAIL_ON_CARD && (
+                                            <span className={ownStyles.email}>{customer.email || "Email not on record"}</span>
+                                        )}
+                                    </span>
+                                    {overdue && <span className={ownStyles.overdue}>OVERDUE</span>}
+                                </div>
+                                <div className={ownStyles.shareLine}>
+                                    <span className={ownStyles.share}>{share === null ? "—" : pctLabel(share)}</span>
+                                    <span className={ownStyles.shareLabel}>of paid earnings</span>
+                                </div>
+                                <div className={ownStyles.track} aria-hidden>
+                                    <div
+                                        className={share !== null && topShare > 0 && share >= topShare * 0.8 ? ownStyles.fillTop : ownStyles.fill}
+                                        style={{width: `${width.toFixed(2)}%`}}
+                                    />
                                 </div>
                             </button>
                         );
@@ -474,7 +450,7 @@ const CustomerManager = () => {
                         <div className={ownStyles.confirmActions}>
                             <button
                                 type="button"
-                                className={styles.secondaryBtn}
+                                className="btn btn-secondary"
                                 onClick={() => setDeleteConfirmCustomer(null)}
                             >
                                 Cancel
@@ -495,10 +471,9 @@ const CustomerManager = () => {
             {totalCustomers > itemsPerPage && (
                 <div className={ownStyles.paginationStrip}>
                     <button
-                        className={styles.secondaryBtn}
+                        className="btn btn-secondary"
                         onClick={() => setCurrentPage(currentPage - 1)}
                         disabled={currentPage === 1 || loading}
-                        style={{padding: "6px 12px", fontSize: "0.85rem"}}
                     >
                         Previous
                     </button>
@@ -506,10 +481,9 @@ const CustomerManager = () => {
                         Page {currentPage} of {Math.ceil(totalCustomers / itemsPerPage)} ({totalCustomers} total)
                     </span>
                     <button
-                        className={styles.secondaryBtn}
+                        className="btn btn-secondary"
                         onClick={() => setCurrentPage(currentPage + 1)}
                         disabled={currentPage >= Math.ceil(totalCustomers / itemsPerPage) || loading}
-                        style={{padding: "6px 12px", fontSize: "0.85rem"}}
                     >
                         Next
                     </button>

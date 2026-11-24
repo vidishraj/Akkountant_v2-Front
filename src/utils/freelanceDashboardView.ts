@@ -185,3 +185,44 @@ export function statusPill(status: string | null | undefined): {tone: PillTone; 
     if (status === "overdue") return {tone: "overdue", label: "OVERDUE"};
     return {tone: "pending", label: "PENDING"};
 }
+
+// ── Export (ak-mm8r) ───────────────────────────────────────────────────────
+
+/** Invoices issued within [from, to] (YYYY-MM-DD, inclusive). String compare: TZ-immune. */
+export function invoicesInRange<T extends {issueDate?: string | null}>(invoices: T[], from: string, to: string): T[] {
+    return invoices.filter((inv) => {
+        const d = (inv.issueDate || "").slice(0, 10);
+        return d !== "" && d >= from && d <= to;
+    });
+}
+
+// ── Customers (ak-mm8r) ────────────────────────────────────────────────────
+
+/**
+ * Customer's share of ALL paid earnings, 0..100, or null when unknown
+ * (no/zero/invalid total). Both inputs are BE get_earnings_in_inr values.
+ */
+export function shareOfPaid(customerEarnings: number, totalPaid: number | null | undefined): number | null {
+    if (totalPaid === null || totalPaid === undefined || !Number.isFinite(totalPaid) || totalPaid <= 0) return null;
+    if (!Number.isFinite(customerEarnings) || customerEarnings < 0) return null;
+    return Math.min(100, (customerEarnings / totalPaid) * 100);
+}
+
+/** Up to two initials from a display name ("Movo AI, Inc." → "MA"). */
+export function initials(name: string | null | undefined): string {
+    const words = (name || "").replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean);
+    return words.slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
+}
+
+/** Invoice-level pill (design STY/LBL): PAID / OVERDUE / SENT / PARTIAL / DRAFT. */
+export type InvoicePillTone = "paid" | "overdue" | "sent" | "partial" | "draft";
+
+export function invoiceStatusPill(status: string | null | undefined): {tone: InvoicePillTone; label: string} {
+    switch (status) {
+        case "paid": return {tone: "paid", label: "PAID"};
+        case "overdue": return {tone: "overdue", label: "OVERDUE"};
+        case "sent": return {tone: "sent", label: "SENT"};
+        case "partially_paid": return {tone: "partial", label: "PARTIAL"};
+        default: return {tone: "draft", label: (status || "draft").replace(/_/g, " ").toUpperCase()};
+    }
+}

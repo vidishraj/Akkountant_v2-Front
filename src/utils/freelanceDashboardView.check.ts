@@ -7,12 +7,16 @@ import {
     clientShares,
     dayLabel,
     fyBounds,
+    initials,
+    invoiceStatusPill,
+    invoicesInRange,
     longMonthYearLabel,
     monthBars,
     monthYearLabel,
     pctLabel,
     rangeForPreset,
     rangeLabel,
+    shareOfPaid,
     statusPill,
 } from "./freelanceDashboardView.ts";
 
@@ -76,6 +80,27 @@ check("tiny non-zero share → <1%", pctLabel(0.3), "<1%");
 check("paid pill", statusPill("paid"), {tone: "paid", label: "PAID"});
 check("overdue pill", statusPill("overdue"), {tone: "overdue", label: "OVERDUE"});
 check("anything else → pending", statusPill("sent"), {tone: "pending", label: "PENDING"});
+
+// ── export range (ak-mm8r) ──
+const invs = [{issueDate: "2026-03-31"}, {issueDate: "2026-04-01"}, {issueDate: "2026-11-24T10:00:00"}, {issueDate: ""}, {issueDate: "2026-11-25"}];
+check("export: inclusive bounds, TZ-immune, blanks dropped",
+    invoicesInRange(invs, "2026-04-01", "2026-11-24").map((i) => i.issueDate), ["2026-04-01", "2026-11-24T10:00:00"]);
+
+// ── customers (ak-mm8r) ──
+check("share of paid", Math.round(shareOfPaid(300, 1000) ?? -1), 30);
+check("share: unknown total → null", shareOfPaid(300, null), null);
+check("share: zero total → null (never ÷0)", shareOfPaid(0, 0), null);
+check("share: clamps at 100", shareOfPaid(1200, 1000), 100);
+check("share: negative earnings → null", shareOfPaid(-5, 1000), null);
+check("initials: two words", initials("Movo AI, Inc."), "MA");
+check("initials: one word", initials("SoulTalk"), "S");
+check("initials: punctuation only → ?", initials("—"), "?");
+check("initials: empty → ?", initials(""), "?");
+
+check("invoice pill: partially_paid → PARTIAL", invoiceStatusPill("partially_paid"), {tone: "partial", label: "PARTIAL"});
+check("invoice pill: sent", invoiceStatusPill("sent").label, "SENT");
+check("invoice pill: missing → DRAFT", invoiceStatusPill(undefined), {tone: "draft", label: "DRAFT"});
+check("invoice pill: unknown keeps its name, draft tone", invoiceStatusPill("void"), {tone: "draft", label: "VOID"});
 
 if (failures > 0) {
     console.log(`\n${failures} freelanceDashboardView check(s) FAILED`);

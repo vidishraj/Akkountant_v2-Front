@@ -1,8 +1,9 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import useModalA11y from '../../hooks/useModalA11y';
 import { ProcessedEmail } from '../../utils/interfaces';
 import { searchProcessedEmails, linkEmailToCustomer } from '../../services/freelanceService';
 import styles from './CustomerManager.module.scss';
-import sharedStyles from '../../pages/Freelance/Freelance.module.scss';
 
 interface EmailLinkModalProps {
     customerId: string;
@@ -17,7 +18,21 @@ const EmailLinkModal: React.FC<EmailLinkModalProps> = ({ customerId, open, onClo
     const [loading, setLoading] = useState(false);
     const [linking, setLinking] = useState<number | null>(null);
     const [error, setError] = useState('');
-    const contentRef = useRef<HTMLDivElement>(null);
+    const panelRef = useRef<HTMLDivElement>(null);
+    const searchRef = useRef<HTMLInputElement>(null);
+    useModalA11y({
+        open,
+        panelRef: panelRef as React.RefObject<HTMLElement>,
+        firstFocusableRef: searchRef as React.RefObject<HTMLElement>,
+    });
+    useEffect(() => {
+        if (!open) return;
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') onClose();
+        };
+        document.addEventListener('keydown', onKey);
+        return () => document.removeEventListener('keydown', onKey);
+    }, [open, onClose]);
     const debounceRef = useRef<ReturnType<typeof setTimeout>>();
 
     const handleSearch = useCallback((searchQuery: string) => {
@@ -60,72 +75,63 @@ const EmailLinkModal: React.FC<EmailLinkModalProps> = ({ customerId, open, onClo
         }
     };
 
-    const handleBackdropClick = (e: React.MouseEvent) => {
-        if (contentRef.current && !contentRef.current.contains(e.target as Node)) {
-            onClose();
-        }
-    };
-
     if (!open) return null;
 
-    return (
-        <div className={sharedStyles.modal} onClick={handleBackdropClick}>
-            <div className={sharedStyles.modalContent} ref={contentRef} style={{ maxWidth: '650px' }}>
-                <h3>Link Email to Customer</h3>
+    // ak-mm8r: Nocturne dialog per Freelance.dc.html › dlg link.
+    return createPortal(
+        <div className={`dialog-backdrop ${styles.dlgBackdrop}`} onMouseDown={onClose} role="presentation">
+            <div
+                ref={panelRef}
+                className={`dialog ${styles.dlgPanel} ${styles.dlgLink}`}
+                role="dialog"
+                aria-modal="true"
+                aria-label="Link email to customer"
+                onMouseDown={e => e.stopPropagation()}
+            >
+                <span className={styles.dlgTitle}>Link Email to Customer</span>
+                <input
+                    ref={searchRef}
+                    className="input"
+                    type="text"
+                    aria-label="Search emails"
+                    placeholder="Search by subject or sender..."
+                    value={query}
+                    onChange={e => handleSearch(e.target.value)}
+                />
 
-                <div className={sharedStyles.formGroup}>
-                    <input
-                        className={sharedStyles.input}
-                        type="text"
-                        placeholder="Search by subject or sender..."
-                        value={query}
-                        onChange={e => handleSearch(e.target.value)}
-                        autoFocus
-                    />
-                </div>
+                {error && <div className={styles.dlgError} role="alert">{error}</div>}
+                {loading && <div className={styles.dlgMuted}>Searching…</div>}
 
-                {error && <div className={sharedStyles.errorMessage}>{error}</div>}
-
-                {loading && <div className={styles.detailLoading}>Searching...</div>}
-
-                {!loading && results.length > 0 && (
-                    <div className={styles.emailSearchResults}>
-                        {results.map(email => (
-                            <div key={email.id} className={styles.emailSearchRow}>
-                                <div className={styles.emailSearchInfo}>
-                                    <div className={styles.emailSearchSubject}>{email.subject || '(No subject)'}</div>
-                                    <div className={styles.emailSearchMeta}>
-                                        <span>{email.sender}</span>
-                                        {email.received_date && (
-                                            <span>{new Date(email.received_date).toLocaleDateString()}</span>
-                                        )}
-                                        {email.category && (
-                                            <span className={styles.emailCategoryBadge}>{email.category}</span>
-                                        )}
-                                    </div>
-                                </div>
-                                <button
-                                    className={sharedStyles.primaryBtn}
-                                    style={{ padding: '6px 14px', fontSize: '0.8rem' }}
-                                    onClick={() => handleLink(email.id)}
-                                    disabled={linking === email.id}
-                                >
-                                    {linking === email.id ? 'Linking...' : 'Link'}
-                                </button>
-                            </div>
-                        ))}
+                {!loading && results.map(email => (
+                    <div key={email.id} className={styles.linkRow}>
+                        <span className={styles.linkInfo}>
+                            <span className={styles.linkSubject}>{email.subject || '(No subject)'}</span>
+                            <span className={styles.linkMeta}>
+                                {email.sender}
+                                {email.received_date ? ` · ${new Date(email.received_date).toLocaleDateString('en-IN', {day: 'numeric', month: 'short', year: 'numeric'})}` : ''}
+                            </span>
+                        </span>
+                        <button
+                            type="button"
+                            className={`btn btn-secondary ${styles.btn12}`}
+                            onClick={() => handleLink(email.id)}
+                            disabled={linking === email.id}
+                        >
+                            {linking === email.id ? 'Linking…' : 'Link'}
+                        </button>
                     </div>
-                )}
+                ))}
 
                 {!loading && query.length >= 2 && results.length === 0 && (
-                    <div className={styles.detailEmpty}>No emails found matching "{query}"</div>
+                    <div className={styles.dlgMuted}>No emails found matching "{query}"</div>
                 )}
 
-                <div className={sharedStyles.modalActions}>
-                    <button className={sharedStyles.secondaryBtn} onClick={onClose}>Close</button>
+                <div className={styles.dlgActions}>
+                    <button type="button" className="btn btn-secondary" onClick={onClose}>Close</button>
                 </div>
             </div>
-        </div>
+        </div>,
+        document.body,
     );
 };
 

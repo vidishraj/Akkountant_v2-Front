@@ -5,6 +5,8 @@ import { fetchAllInvoices, fetchCustomerEmails, unlinkEmailFromCustomer } from '
 import { fetchEmailBody } from '../../services/investmentService';
 import useModalA11y from '../../hooks/useModalA11y';
 import EmailLinkModal from './EmailLinkModal';
+import { withEmailBodyCsp } from '../../utils/emailSandbox';
+import { initials, invoiceStatusPill } from '../../utils/freelanceDashboardView';
 import styles from './CustomerManager.module.scss';
 
 interface CustomerDetailModalProps {
@@ -37,6 +39,20 @@ const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({ customer, ope
     const [bodyLoading, setBodyLoading] = useState(false);
     const iframeRef = useRef<HTMLIFrameElement>(null);
     const emailViewerRef = useRef<HTMLDivElement>(null);
+    // The email viewer has its own Esc (closes just the viewer).
+    useEffect(() => {
+        if (!viewingEmail) return;
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') {
+                e.stopImmediatePropagation();
+                setViewingEmail(null);
+                setEmailBodyHtml(null);
+                setEmailBodyText(null);
+            }
+        };
+        document.addEventListener('keydown', onKey, true);
+        return () => document.removeEventListener('keydown', onKey, true);
+    }, [viewingEmail]);
 
     // ak-c453: shared modal-a11y hook (FE-7 / ak-6lyp). Focus-on-open to
     // the first focusable inside the drawer, focus-restore on close,
@@ -155,251 +171,183 @@ const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({ customer, ope
         setEmailBodyText(null);
     };
 
-    const handleBackdropClick = (e: React.MouseEvent) => {
-        if (contentRef.current && !contentRef.current.contains(e.target as Node)) {
-            onClose();
-        }
-    };
-
-    const handleEmailViewerBackdropClick = (e: React.MouseEvent) => {
-        if (emailViewerRef.current && !emailViewerRef.current.contains(e.target as Node)) {
-            closeEmailViewer();
-        }
-    };
-
     if (!open || !customer) return null;
 
-    const getInitials = (name: string) =>
-        name.split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase();
+    const fmtDay = (v: string | null | undefined): string => {
+        if (!v) return '—';
+        const d = new Date(v);
+        return Number.isNaN(d.getTime())
+            ? v
+            : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+    };
 
     const currencySymbol: Record<string, string> = { USD: '$', INR: '\u20B9', GBP: '\u00A3', EUR: '\u20AC', AUD: 'A$' };
 
     const formatCurrency = (amount: number, currency: string) =>
         `${currencySymbol[currency] || currency + ' '}${amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+    // ak-mm8r: Nocturne dialog per Freelance.dc.html › dlg cust (720px):
+    // header (initials, name, Edit, Delete, close), contact grid, stat tiles,
+    // Invoices / Linked emails segment. Behaviour is unchanged.
     return createPortal(
-        <div
-            className={styles.detailModal}
-            onClick={handleBackdropClick}
-            role="presentation"
-        >
+        <div className={`dialog-backdrop ${styles.dlgBackdrop}`} onMouseDown={onClose} role="presentation">
             <div
-                className={styles.detailModalContent}
+                className={`dialog ${styles.dlgPanel} ${styles.dlgDetail}`}
                 ref={contentRef}
                 role="dialog"
                 aria-modal="true"
                 aria-label={`Customer detail: ${customer.name}`}
                 tabIndex={-1}
+                onMouseDown={e => e.stopPropagation()}
             >
-                {/* Header */}
-                <div className={styles.detailHeader}>
-                    <div className={styles.customerAvatar}>{getInitials(customer.name)}</div>
-                    <div className={styles.detailHeaderInfo}>
-                        <h3>{customer.name}</h3>
-                        {customer.company && <div className={styles.detailCompany}>{customer.company}</div>}
-                    </div>
-                    {/* ak-c453: Edit + Delete moved into the drawer from
-                        the pre-ak-c453 list card. The drawer-open is the
-                        user's explicit identify-the-customer action; both
-                        secondary actions sit in that context. */}
+                <div className={styles.cdHead}>
+                    <span className={styles.cdMono} aria-hidden>{initials(customer.name)}</span>
+                    <span className={styles.cdName}>
+                        {customer.name}
+                        {customer.company && <span className={styles.cdCompany}>{customer.company}</span>}
+                    </span>
+                    {/* ak-c453: Edit + Delete live here, not on the list card. */}
                     {onEdit && (
-                        <button
-                            type="button"
-                            className={styles.detailEditBtn}
-                            onClick={() => onEdit(customer)}
-                            aria-label="Edit customer"
-                            title="Edit customer"
-                        >
+                        <button type="button" className={`btn btn-ghost ${styles.btn125}`} onClick={() => onEdit(customer)} title="Edit customer">
                             <i className="ph ph-pencil-simple" aria-hidden/>
-                            <span>Edit</span>
+                            Edit
                         </button>
                     )}
                     {onDelete && (
-                        <button
-                            type="button"
-                            className={styles.detailDeleteBtn}
-                            onClick={() => onDelete(customer)}
-                            aria-label="Delete customer"
-                            title="Delete customer"
-                        >
+                        <button type="button" className={`btn btn-ghost ${styles.btn125} ${styles.cdDelete}`} onClick={() => onDelete(customer)} title="Delete customer">
                             <i className="ph ph-trash" aria-hidden/>
-                            <span>Delete</span>
+                            Delete
                         </button>
                     )}
-                    <button
-                        type="button"
-                        className={styles.detailCloseBtn}
-                        onClick={onClose}
-                        aria-label="Close detail"
-                    >&times;</button>
+                    <button type="button" className={`btn btn-icon ${styles.cdClose}`} onClick={onClose} aria-label="Close detail">
+                        <i className="ph ph-x" aria-hidden/>
+                    </button>
                 </div>
 
-                {/* Body */}
-                <div className={styles.detailBody}>
-                    {/* Contact Info */}
-                    <div className={styles.detailContactGrid}>
-                        <div className={styles.detailContactItem}>
-                            <span className={styles.contactLabel}>Email</span>
-                            <span className={styles.contactValue}>{customer.email || '—'}</span>
+                <div className={styles.cdContact}>
+                    {([
+                        ['Email', customer.email || '—'],
+                        ['Phone', customer.phone || '—'],
+                        ['Address', customer.address || '—'],
+                        ['Since', fmtDay(customer.createdAt)],
+                    ] as const).map(([l, v]) => (
+                        <div key={l} className={styles.cdKv}>
+                            <span className={styles.cdKey}>{l}</span>
+                            <span>{v}</span>
                         </div>
-                        <div className={styles.detailContactItem}>
-                            <span className={styles.contactLabel}>Phone</span>
-                            <span className={styles.contactValue}>{customer.phone || '—'}</span>
-                        </div>
-                        <div className={styles.detailContactItem}>
-                            <span className={styles.contactLabel}>Address</span>
-                            <span className={styles.contactValue}>{customer.address || '—'}</span>
-                        </div>
-                        <div className={styles.detailContactItem}>
-                            <span className={styles.contactLabel}>Since</span>
-                            <span className={styles.contactValue}>{new Date(customer.createdAt).toLocaleDateString()}</span>
-                        </div>
-                    </div>
+                    ))}
+                </div>
 
-                    {/* Stats */}
-                    <div className={styles.detailStatsBar}>
-                        <div className={`${styles.detailStat} ${styles.green}`}>
-                            <div className={styles.statValue}>
-                                {'\u20B9'}{customer.totalEarnings.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
-                            </div>
-                            <div className={styles.statLabel}>Total Earnings</div>
+                <div className={styles.cdStats}>
+                    {([
+                        ['Total Earnings', `\u20B9${customer.totalEarnings.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`],
+                        ['Projects', String(customer.projectCount)],
+                        ['Invoices', String(totalInvoices)],
+                        ['Last Invoice', fmtDay(customer.lastInvoiceDate)],
+                    ] as const).map(([l, v]) => (
+                        <div key={l} className={styles.cdStat}>
+                            <span className={styles.cdStatValue}>{v}</span>
+                            <span className={styles.cdKey}>{l}</span>
                         </div>
-                        <div className={styles.detailStat}>
-                            <div className={styles.statValue}>{customer.projectCount}</div>
-                            <div className={styles.statLabel}>Projects</div>
-                        </div>
-                        <div className={styles.detailStat}>
-                            <div className={styles.statValue}>{totalInvoices}</div>
-                            <div className={styles.statLabel}>Invoices</div>
-                        </div>
-                        {customer.lastInvoiceDate && (
-                            <div className={styles.detailStat}>
-                                <div className={styles.statValue} style={{ fontSize: '1rem' }}>
-                                    {new Date(customer.lastInvoiceDate).toLocaleDateString()}
-                                </div>
-                                <div className={styles.statLabel}>Last Invoice</div>
-                            </div>
-                        )}
-                    </div>
+                    ))}
+                </div>
 
-                    {/* Tab Switcher */}
-                    <div className={styles.detailTabBar}>
+                <div className={styles.cdTabs} role="tablist" aria-label="Customer sections">
+                    {([['invoices', `Invoices (${totalInvoices})`], ['emails', `Linked emails (${emails.length})`]] as const).map(([k, label]) => (
                         <button
-                            className={`${styles.detailTab} ${activeTab === 'invoices' ? styles.activeDetailTab : ''}`}
-                            onClick={() => setActiveTab('invoices')}
+                            key={k}
+                            type="button"
+                            role="tab"
+                            aria-selected={activeTab === k}
+                            className={`${styles.cdTab} ${activeTab === k ? styles.cdTabActive : ''}`}
+                            onClick={() => setActiveTab(k)}
                         >
-                            Invoices ({totalInvoices})
+                            {label}
                         </button>
-                        <button
-                            className={`${styles.detailTab} ${activeTab === 'emails' ? styles.activeDetailTab : ''}`}
-                            onClick={() => setActiveTab('emails')}
-                        >
-                            Emails ({emails.length})
-                        </button>
-                    </div>
+                    ))}
+                </div>
 
-                    {/* Invoice History */}
-                    {activeTab === 'invoices' && (
-                        <div className={styles.detailInvoiceSection}>
-                            {loading ? (
-                                <div className={styles.detailLoading}>Loading invoices...</div>
-                            ) : invoices.length === 0 ? (
-                                <div className={styles.detailEmpty}>No invoices found for this customer.</div>
-                            ) : (
-                                <div className={styles.detailInvoiceTableWrapper}>
-                                    <table className={styles.detailInvoiceTable}>
-                                        <thead>
-                                            <tr>
-                                                <th>Invoice #</th>
-                                                <th>Project</th>
-                                                <th>Date</th>
-                                                <th>Amount</th>
-                                                <th>Status</th>
+                {activeTab === 'invoices' && (
+                    loading ? (
+                        <div className={styles.dlgMuted}>Loading invoices…</div>
+                    ) : invoices.length === 0 ? (
+                        <div className={styles.dlgMuted}>No invoices found for this customer.</div>
+                    ) : (
+                        <div className={styles.cdTableWrap}>
+                            <table className={`table ${styles.cdTable}`}>
+                                <thead>
+                                    <tr>
+                                        <th>Invoice #</th>
+                                        <th>Project</th>
+                                        <th>Date</th>
+                                        <th className={styles.right}>Amount</th>
+                                        <th>Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {invoices.map(inv => {
+                                        const pill = invoiceStatusPill(inv.status);
+                                        return (
+                                            <tr key={inv.invoiceNumber}>
+                                                <td>{inv.invoiceNumber}</td>
+                                                <td className={styles.cdMutedCell}>{inv.projectName}</td>
+                                                <td>{fmtDay(inv.issueDate)}</td>
+                                                <td className={styles.right}>{formatCurrency(inv.total, inv.currency)}</td>
+                                                <td><span className={`${styles.pill} ${styles[`pill_${pill.tone}`]}`}>{pill.label}</span></td>
                                             </tr>
-                                        </thead>
-                                        <tbody>
-                                            {invoices.map(inv => (
-                                                <tr key={inv.invoiceNumber}>
-                                                    <td>{inv.invoiceNumber}</td>
-                                                    <td>{inv.projectName}</td>
-                                                    <td>{new Date(inv.issueDate).toLocaleDateString()}</td>
-                                                    <td>{formatCurrency(inv.total, inv.currency)}</td>
-                                                    <td>
-                                                        <span className={`${styles.statusBadge} ${inv.status ? styles[inv.status] : ''}`}>
-                                                            {inv.status || 'draft'}
-                                                        </span>
-                                                    </td>
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            )}
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
                         </div>
-                    )}
+                    )
+                )}
 
-                    {/* Emails Tab */}
-                    {activeTab === 'emails' && (
-                        <div className={styles.detailInvoiceSection}>
-                            <div className={styles.emailTabHeader}>
+                {activeTab === 'emails' && (
+                    <>
+                        <div className={styles.cdMailHead}>
+                            <span className={styles.cdMailLead}>Emails you've linked to this customer</span>
+                            <button type="button" className={`btn btn-secondary ${styles.btn12}`} onClick={() => setShowLinkModal(true)}>
+                                <i className="ph ph-link" aria-hidden/>
+                                Link email
+                            </button>
+                        </div>
+                        {emailsLoading ? (
+                            <div className={styles.dlgMuted}>Loading emails…</div>
+                        ) : emails.length === 0 ? (
+                            <div className={styles.dlgMuted}>No emails linked to this customer yet.</div>
+                        ) : emails.map(link => (
+                            <div key={link.id} className={styles.cdMail}>
                                 <button
-                                    className={styles.linkEmailBtn}
-                                    onClick={() => setShowLinkModal(true)}
+                                    type="button"
+                                    className={styles.cdMailOpen}
+                                    onClick={() => link.email?.gmail_id && handleViewEmail(link)}
+                                    disabled={!link.email?.gmail_id}
                                 >
-                                    + Link Email
+                                    <span className={styles.linkSubject}>{link.email?.subject || '(No subject)'}</span>
+                                    <span className={styles.linkMeta}>
+                                        {link.email?.sender}
+                                        {link.email?.received_date ? ` · ${fmtDay(link.email.received_date)}` : ''}
+                                        {link.email?.category ? ` · ${link.email.category.replace(/_/g, ' ')}` : ''}
+                                        {link.linked_by ? ` · linked ${link.linked_by}` : ''}
+                                    </span>
+                                </button>
+                                <button
+                                    type="button"
+                                    className={`btn btn-icon ${styles.cdUnlink}`}
+                                    onClick={(e) => handleUnlink(link.email_id, e)}
+                                    disabled={unlinking === link.email_id}
+                                    title="Unlink email"
+                                    aria-label="Unlink email"
+                                >
+                                    <i className={`ph ${unlinking === link.email_id ? 'ph-circle-notch' : 'ph-link-break'}`} aria-hidden/>
                                 </button>
                             </div>
-
-                            {emailsLoading ? (
-                                <div className={styles.detailLoading}>Loading emails...</div>
-                            ) : emails.length === 0 ? (
-                                <div className={styles.detailEmpty}>No emails linked to this customer yet.</div>
-                            ) : (
-                                <div className={styles.emailList}>
-                                    {emails.map(link => (
-                                        <div
-                                            key={link.id}
-                                            className={styles.emailCard}
-                                            style={{ cursor: link.email?.gmail_id ? 'pointer' : 'default' }}
-                                            onClick={() => link.email?.gmail_id && handleViewEmail(link)}
-                                        >
-                                            <div className={styles.emailCardInfo}>
-                                                <div className={styles.emailCardSubject}>
-                                                    {link.email?.subject || '(No subject)'}
-                                                </div>
-                                                <div className={styles.emailCardMeta}>
-                                                    <span>{link.email?.sender}</span>
-                                                    {link.email?.received_date && (
-                                                        <span>{new Date(link.email.received_date).toLocaleDateString()}</span>
-                                                    )}
-                                                    {link.email?.category && (
-                                                        <span className={styles.emailCategoryBadge}>
-                                                            {link.email.category.replace(/_/g, ' ')}
-                                                        </span>
-                                                    )}
-                                                    <span className={`${styles.linkedByBadge} ${styles[link.linked_by]}`}>
-                                                        {link.linked_by}
-                                                    </span>
-                                                </div>
-                                            </div>
-                                            <button
-                                                className={styles.unlinkBtn}
-                                                onClick={(e) => handleUnlink(link.email_id, e)}
-                                                disabled={unlinking === link.email_id}
-                                                title="Unlink email"
-                                            >
-                                                {unlinking === link.email_id ? '...' : '\u00D7'}
-                                            </button>
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-                    )}
-                </div>
+                        ))}
+                    </>
+                )}
             </div>
 
-            {/* Email Link Modal */}
             {showLinkModal && (
                 <EmailLinkModal
                     customerId={customer.id}
@@ -409,53 +357,57 @@ const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({ customer, ope
                 />
             )}
 
-            {/* Email Viewer Modal */}
             {viewingEmail && (
-                <div className={styles.emailViewerOverlay} onClick={handleEmailViewerBackdropClick}>
-                    <div className={styles.emailViewerContent} ref={emailViewerRef}>
-                        <div className={styles.emailViewerHeader}>
-                            <span>{viewingEmail.email?.subject || 'Email Details'}</span>
-                            <button onClick={closeEmailViewer}>&times;</button>
+                <div
+                    className={`dialog-backdrop ${styles.dlgBackdrop}`}
+                    onMouseDown={(e) => { e.stopPropagation(); closeEmailViewer(); }}
+                    role="presentation"
+                >
+                    <div
+                        ref={emailViewerRef}
+                        className={`dialog ${styles.dlgPanel} ${styles.dlgDetail}`}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label={viewingEmail.email?.subject || 'Email details'}
+                        onMouseDown={e => e.stopPropagation()}
+                    >
+                        <div className={styles.cdHead}>
+                            <span className={styles.cdName}>{viewingEmail.email?.subject || 'Email details'}</span>
+                            <button type="button" className={`btn btn-icon ${styles.cdClose}`} onClick={closeEmailViewer} aria-label="Close email">
+                                <i className="ph ph-x" aria-hidden/>
+                            </button>
                         </div>
-                        <div className={styles.emailViewerBody}>
-                            <div className={styles.emailMetaRow}>
-                                <span className={styles.emailMetaKey}>From</span>
-                                <span>{viewingEmail.email?.sender}</span>
-                            </div>
-                            <div className={styles.emailMetaRow}>
-                                <span className={styles.emailMetaKey}>Date</span>
-                                <span>
-                                    {viewingEmail.email?.received_date
-                                        ? new Date(viewingEmail.email.received_date).toLocaleString()
-                                        : '—'}
-                                </span>
-                            </div>
+                        <div className={styles.cdMeta}>
+                            <span className={styles.cdKey}>From</span>
+                            <span>{viewingEmail.email?.sender || '—'}</span>
+                            <span className={styles.cdKey}>Date</span>
+                            <span>{fmtDay(viewingEmail.email?.received_date)}</span>
                             {viewingEmail.email?.category && (
-                                <div className={styles.emailMetaRow}>
-                                    <span className={styles.emailMetaKey}>Category</span>
-                                    <span className={styles.emailCategoryBadge}>
-                                        {viewingEmail.email.category.replace(/_/g, ' ')}
-                                    </span>
-                                </div>
+                                <>
+                                    <span className={styles.cdKey}>Category</span>
+                                    <span>{viewingEmail.email.category.replace(/_/g, ' ')}</span>
+                                </>
                             )}
-                            <div className={styles.emailBodyArea}>
-                                {bodyLoading ? (
-                                    <div className={styles.emailBodyLoader}>Loading email...</div>
-                                ) : emailBodyHtml ? (
-                                    <iframe
-                                        ref={iframeRef}
-                                        srcDoc={emailBodyHtml}
-                                        className={styles.emailIframe}
-                                        sandbox="allow-same-origin"
-                                        title="Email content"
-                                    />
-                                ) : emailBodyText ? (
-                                    <pre className={styles.emailTextPre}>{emailBodyText}</pre>
-                                ) : (
-                                    <div className={styles.emailBodyLoader}>No email content available.</div>
-                                )}
-                            </div>
                         </div>
+                        <div className={styles.cdBody}>
+                            {bodyLoading ? (
+                                <span className={styles.dlgMuted}>Loading email…</span>
+                            ) : emailBodyHtml ? (
+                                <iframe
+                                    ref={iframeRef}
+                                    // ak-36mz CSP: no remote images / pixels / CSS.
+                                    srcDoc={withEmailBodyCsp(emailBodyHtml)}
+                                    className={styles.emailIframe}
+                                    sandbox="allow-same-origin"
+                                    title="Email content"
+                                />
+                            ) : emailBodyText ? (
+                                <pre className={styles.emailTextPre}>{emailBodyText}</pre>
+                            ) : (
+                                <span className={styles.dlgMuted}>No email content available.</span>
+                            )}
+                        </div>
+                        <span className={styles.dlgMuted}>Email content loads when opened — never cached.</span>
                     </div>
                 </div>
             )}

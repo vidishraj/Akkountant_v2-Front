@@ -1,152 +1,156 @@
-import { useEffect, useRef } from "react";
-import styles from "../../pages/Freelance/Freelance.module.scss";
+import {useEffect, useRef} from "react";
+import {createPortal} from "react-dom";
+import useModalA11y from "../../hooks/useModalA11y";
 import ownStyles from "./CustomerManager.module.scss";
 
+/**
+ * ak-mm8r: add/edit customer form per Freelance.dc.html › dlg custForm
+ * (480px Nocturne dialog: Name *, Email | Company, Phone, Address;
+ * Cancel / Save customer). Behaviour and fields are unchanged.
+ */
+
 interface CustomerFormData {
-  name: string;
-  email: string;
-  company: string;
-  address: string;
-  phone: string;
+    name: string;
+    email: string;
+    company: string;
+    address: string;
+    phone: string;
 }
 
 interface CustomerDialogProps {
-  open: boolean;
-  mode: "add" | "edit";
-  formData: CustomerFormData;
-  onFormChange: (data: CustomerFormData) => void;
-  onSubmit: () => void;
-  onCancel: () => void;
-  loading: boolean;
-  editingName?: string;
+    open: boolean;
+    mode: "add" | "edit";
+    formData: CustomerFormData;
+    onFormChange: (data: CustomerFormData) => void;
+    onSubmit: () => void;
+    onCancel: () => void;
+    loading: boolean;
+    editingName?: string;
 }
 
 const CustomerDialog = ({
-  open,
-  mode,
-  formData,
-  onFormChange,
-  onSubmit,
-  onCancel,
-  loading,
-  editingName,
+    open,
+    mode,
+    formData,
+    onFormChange,
+    onSubmit,
+    onCancel,
+    loading,
+    editingName,
 }: CustomerDialogProps) => {
-  const contentRef = useRef<HTMLDivElement>(null);
+    const panelRef = useRef<HTMLDivElement>(null);
+    const nameRef = useRef<HTMLInputElement>(null);
+    useModalA11y({
+        open,
+        panelRef: panelRef as React.RefObject<HTMLElement>,
+        firstFocusableRef: nameRef as React.RefObject<HTMLElement>,
+    });
 
-  useEffect(() => {
-    if (!open) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onCancel();
+    useEffect(() => {
+        if (!open) return;
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === "Escape") onCancel();
+        };
+        document.addEventListener("keydown", handleKeyDown);
+        return () => document.removeEventListener("keydown", handleKeyDown);
+    }, [open, onCancel]);
+
+    if (!open) return null;
+
+    const updateField = (field: keyof CustomerFormData, value: string) => {
+        onFormChange({...formData, [field]: value});
     };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [open, onCancel]);
+    const title = mode === "add" ? "Add customer" : "Edit customer";
 
-  const handleBackdropClick = (e: React.MouseEvent) => {
-    if (contentRef.current && !contentRef.current.contains(e.target as Node)) {
-      onCancel();
-    }
-  };
-
-  if (!open) return null;
-
-  const updateField = (field: keyof CustomerFormData, value: string) => {
-    onFormChange({ ...formData, [field]: value });
-  };
-
-  return (
-    <div className={styles.modal} onClick={handleBackdropClick}>
-      <div className={styles.modalContent} ref={contentRef} style={{ maxWidth: "560px" }}>
-        <h3>
-          {mode === "add" ? "Add New Customer" : `Edit Customer: ${editingName}`}
-        </h3>
-
-        <div className={ownStyles.dialogFormGrid}>
-          <div className={styles.formGroup}>
-            <label className={styles.formLabel}>Name *</label>
-            <input
-              type="text"
-              className={styles.formInput}
-              value={formData.name}
-              onChange={(e) => updateField("name", e.target.value)}
-              placeholder="Customer name"
-              autoFocus
-            />
-          </div>
-          <div className={styles.formGroup}>
-            <label className={styles.formLabel}>Email</label>
-            <input
-              type="email"
-              className={styles.formInput}
-              value={formData.email}
-              onChange={(e) => updateField("email", e.target.value)}
-              placeholder="customer@email.com"
-            />
-          </div>
-        </div>
-
-        <div className={ownStyles.dialogFormGrid}>
-          <div className={styles.formGroup}>
-            <label className={styles.formLabel}>Company</label>
-            <input
-              type="text"
-              className={styles.formInput}
-              value={formData.company}
-              onChange={(e) => updateField("company", e.target.value)}
-              placeholder="Company name"
-            />
-          </div>
-          <div className={styles.formGroup}>
-            <label className={styles.formLabel}>Phone</label>
-            <input
-              type="tel"
-              className={styles.formInput}
-              value={formData.phone}
-              onChange={(e) => updateField("phone", e.target.value)}
-              placeholder="+1 (555) 123-4567"
-            />
-          </div>
-        </div>
-
-        <div className={styles.formGroup}>
-          <label className={styles.formLabel}>Address</label>
-          <textarea
-            className={styles.formInput}
-            rows={3}
-            value={formData.address}
-            onChange={(e) => updateField("address", e.target.value)}
-            placeholder="Customer address"
-            style={{ resize: "vertical" }}
-          />
-        </div>
-
-        <div className={styles.modalActions}>
-          <button
-            className={styles.secondaryBtn}
-            onClick={onCancel}
-            disabled={loading}
-            style={{ padding: "10px 20px" }}
-          >
-            Cancel
-          </button>
-          <button
-            className={styles.primaryBtn}
-            onClick={onSubmit}
-            disabled={loading || !formData.name.trim()}
-            style={{ padding: "10px 20px" }}
-          >
-            {loading
-              ? mode === "add"
-                ? "Adding..."
-                : "Updating..."
-              : mode === "add"
-              ? "Add Customer"
-              : "Update Customer"}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
+    return createPortal(
+        <div className={`dialog-backdrop ${ownStyles.dlgBackdrop}`} onMouseDown={onCancel} role="presentation">
+            <div
+                ref={panelRef}
+                className={`dialog ${ownStyles.dlgPanel} ${ownStyles.dlgForm}`}
+                role="dialog"
+                aria-modal="true"
+                aria-label={mode === "edit" && editingName ? `Edit customer ${editingName}` : title}
+                onMouseDown={(e) => e.stopPropagation()}
+            >
+                <span className={ownStyles.dlgTitle}>{title}</span>
+                <form
+                    className={ownStyles.dlgFormBody}
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        if (!loading && formData.name.trim()) onSubmit();
+                    }}
+                >
+                    <div className="field">
+                        <label htmlFor="cf-name">Name *</label>
+                        <input
+                            id="cf-name"
+                            ref={nameRef}
+                            className="input"
+                            type="text"
+                            value={formData.name}
+                            onChange={(e) => updateField("name", e.target.value)}
+                            placeholder="Customer name"
+                        />
+                    </div>
+                    <div className={ownStyles.dlgTwoCol}>
+                        <div className="field">
+                            <label htmlFor="cf-email">Email</label>
+                            <input
+                                id="cf-email"
+                                className="input"
+                                type="email"
+                                value={formData.email}
+                                onChange={(e) => updateField("email", e.target.value)}
+                                placeholder="customer@email.com"
+                            />
+                        </div>
+                        <div className="field">
+                            <label htmlFor="cf-company">Company</label>
+                            <input
+                                id="cf-company"
+                                className="input"
+                                type="text"
+                                value={formData.company}
+                                onChange={(e) => updateField("company", e.target.value)}
+                                placeholder="Company name"
+                            />
+                        </div>
+                    </div>
+                    <div className="field">
+                        <label htmlFor="cf-phone">Phone</label>
+                        <input
+                            id="cf-phone"
+                            className="input"
+                            type="tel"
+                            value={formData.phone}
+                            onChange={(e) => updateField("phone", e.target.value)}
+                            placeholder="+1 (555) 123-4567"
+                        />
+                    </div>
+                    <div className="field">
+                        <label htmlFor="cf-address">Address</label>
+                        <textarea
+                            id="cf-address"
+                            className={`input ${ownStyles.dlgTextarea}`}
+                            rows={2}
+                            value={formData.address}
+                            onChange={(e) => updateField("address", e.target.value)}
+                            placeholder="Customer address"
+                        />
+                    </div>
+                    <div className={ownStyles.dlgActions}>
+                        <button type="button" className="btn btn-secondary" onClick={onCancel} disabled={loading}>
+                            Cancel
+                        </button>
+                        <button type="submit" className="btn btn-primary" disabled={loading || !formData.name.trim()}>
+                            {loading ? "Saving…" : "Save customer"}
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>,
+        document.body,
+    );
 };
 
 export default CustomerDialog;
