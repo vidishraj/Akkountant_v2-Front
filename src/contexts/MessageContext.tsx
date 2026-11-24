@@ -1,9 +1,14 @@
 import React, {createContext, useState, useContext, ReactNode} from 'react';
 
 // Define the interface for the context state
-interface MessagePayload {
+export interface MessagePayload {
     message: string;
+    /** "success" | "error" | "warning" | "info" (anything else → info). */
     type: string;
+    /** ak-7n5n: optional Undo action shown in the toast (design Files toast). */
+    onUndo?: () => void;
+    /** Label for the undo button (default "Undo"). */
+    undoLabel?: string;
 }
 
 interface MessageContextProp {

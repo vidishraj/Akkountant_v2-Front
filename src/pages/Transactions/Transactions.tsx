@@ -26,7 +26,6 @@ import {formatCompact, formatCurrency} from "../../components/WealthDigest/forma
 import {formatDateString} from "../../utils/util.tsx";
 import type {FileDetails, Transaction} from "../../utils/interfaces.ts";
 import style from "./Transaction.module.scss";
-import "react-toastify/dist/ReactToastify.css";
 import React, {useRef} from "react";
 
 /**
