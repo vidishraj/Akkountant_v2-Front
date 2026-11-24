@@ -9,33 +9,67 @@ export function bankDisplayName(key: string | null | undefined): string {
     return bankName(key);
 }
 
-/** "Thu, Oct 1, 2026" in IST, or "" for an unparseable date. */
+const DAY_FMT_UTC = new Intl.DateTimeFormat("en-US", {
+    timeZone: "UTC", weekday: "short", month: "short", day: "numeric", year: "numeric",
+});
+const DAY_FMT_IST = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Kolkata", weekday: "short", month: "short", day: "numeric", year: "numeric",
+});
+
+/** A real calendar day (rejects 2026-02-30), formatted without any tz shift. */
+function calendarDay(y: number, m: number, d: number): string {
+    if (m < 1 || m > 12 || d < 1 || d > 31) return "";
+    const t = new Date(Date.UTC(y, m - 1, d));
+    if (t.getUTCFullYear() !== y || t.getUTCMonth() !== m - 1 || t.getUTCDate() !== d) return "";
+    return DAY_FMT_UTC.format(t);
+}
+
+/**
+ * "Thu, Oct 1, 2026", or "" for an unparseable date. ak-ojuw#3: parsed
+ * explicitly (never browser-local):
+ * - "2026-10-01"                → that calendar day
+ * - "2026-10-01 23:30[:00]"     → naive BE stamp = IST wall time → its date part
+ * - "01-10-2026" / "01/10/2026" → DD-MM-YYYY (Indian order), not MM-DD
+ * - ISO with Z/offset, RFC-1123 ("Thu, 01 Oct 2026 18:00:00 GMT") → the IST day
+ */
 export function activityDate(value: string | null | undefined): string {
     if (!value) return "";
-    const d = new Date(value);
-    if (Number.isNaN(d.getTime())) return "";
-    return new Intl.DateTimeFormat("en-US", {
-        timeZone: "Asia/Kolkata",
-        weekday: "short",
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-    }).format(d);
+    const v = value.trim();
+    let m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+    if (m) return calendarDay(+m[1], +m[2], +m[3]);
+    m = /^(\d{4})-(\d{2})-(\d{2})[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.exec(v);
+    if (m) return calendarDay(+m[1], +m[2], +m[3]);
+    m = /^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/.exec(v);
+    if (m) return calendarDay(+m[3], +m[2], +m[1]);
+    const zoned = /(?:Z|[+-]\d{2}:?\d{2}|\bGMT|\bUTC)$/i.test(v) || /^[A-Za-z]{3},\s/.test(v);
+    if (!zoned) return "";
+    const d = new Date(v);
+    return Number.isNaN(d.getTime()) ? "" : DAY_FMT_IST.format(d);
 }
 
 /**
  * Invoice amount in its ORIGINAL currency, locale-formatted ("$757.50",
  * "₹4,28,312.70", "£1,234.50") instead of "USD757.50". No conversion.
- * Missing/zero amount → "—". Unknown currency code → "CODE 1,234.00".
+ * ak-ojuw#1:
+ * - a genuine 0 is shown ("$0.00"); "—" only when the amount is missing or
+ *   not a number;
+ * - thousands separators / spaces are stripped first ("1,234.50" → 1234.5);
+ * - no currency → the bare number ("1,234.50"), never an asserted ₹.
+ * Unknown currency code → "CODE 1,234.00".
  */
 export function invoiceAmount(amount: number | string | null | undefined, currency: string | null | undefined): string {
-    const n = Number(amount);
-    if (amount === null || amount === undefined || amount === "" || !Number.isFinite(n) || n === 0) return "—";
-    const code = (currency || "INR").toUpperCase();
+    if (amount === null || amount === undefined) return "—";
+    const raw = typeof amount === "string" ? amount.replace(/[,\s]/g, "") : amount;
+    if (raw === "") return "—";
+    const n = Number(raw);
+    if (!Number.isFinite(n)) return "—";
+    const plain = new Intl.NumberFormat("en-IN", {minimumFractionDigits: 2, maximumFractionDigits: 2}).format(n);
+    const code = (currency || "").trim().toUpperCase();
+    if (!code) return plain;
     try {
         return new Intl.NumberFormat("en-IN", {style: "currency", currency: code}).format(n);
     } catch {
-        return `${code} ${new Intl.NumberFormat("en-IN", {minimumFractionDigits: 2, maximumFractionDigits: 2}).format(n)}`;
+        return `${code} ${plain}`;
     }
 }
 

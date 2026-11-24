@@ -553,7 +553,9 @@ const Home = () => {
             icon: "ph-vault",
             label: "Files",
             sub: vaultCounts
-                ? `${vaultCounts.files} document${vaultCounts.files === 1 ? "" : "s"} · ${vaultCounts.folders} folder${vaultCounts.folders === 1 ? "" : "s"}`
+                // ak-ojuw#4: the vault API lists one folder level, so say so
+                // rather than presenting a top-level count as the total.
+                ? `${vaultCounts.files} top-level document${vaultCounts.files === 1 ? "" : "s"} · ${vaultCounts.folders} folder${vaultCounts.folders === 1 ? "" : "s"}`
                 : "Documents + statements",
             subColor: "var(--color-neutral-500)",
             href: "/files",

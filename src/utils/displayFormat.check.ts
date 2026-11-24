@@ -20,8 +20,11 @@ check("USD", invoiceAmount(757.5, "USD"), "$757.50");
 check("INR (en-IN grouping)", invoiceAmount(428312.7, "INR"), "₹4,28,312.70");
 check("lowercase code", invoiceAmount(10, "usd"), "$10.00");
 check("string amount", invoiceAmount("1234.5", "GBP"), "£1,234.50");
-check("missing currency → INR", invoiceAmount(100, null), "₹100.00");
-check("zero → —", invoiceAmount(0, "USD"), "—");
+check("missing currency → bare number, no asserted ₹ (ak-ojuw#1)", invoiceAmount(100, null), "100.00");
+check("genuine zero is shown (ak-ojuw#1)", invoiceAmount(0, "USD"), "$0.00");
+check("INR zero", invoiceAmount(0, "INR"), "₹0.00");
+check("separators stripped", invoiceAmount("1,234.50", "INR"), "₹1,234.50");
+check("empty string → —", invoiceAmount("", "INR"), "—");
 check("missing → —", invoiceAmount(null, "USD"), "—");
 check("garbage → —", invoiceAmount("abc", "USD"), "—");
 check("unknown code → CODE n", invoiceAmount(5, "ZZZZ"), "ZZZZ 5.00");
@@ -38,6 +41,15 @@ check("empty → —", bankDisplayName(""), "—");
 
 // Dates (IST).
 check("design date shape", activityDate("2026-10-01"), "Thu, Oct 1, 2026");
+// ak-ojuw#3: explicit parsing, independent of the browser's timezone.
+check("naive 23:30 stamp keeps its IST date", activityDate("2026-10-01 23:30:00"), "Thu, Oct 1, 2026");
+check("naive ISO-T stamp", activityDate("2026-10-01T00:15"), "Thu, Oct 1, 2026");
+check("DD-MM-YYYY is day first", activityDate("01-10-2026"), "Thu, Oct 1, 2026");
+check("DD/MM/YYYY", activityDate("1/10/2026"), "Thu, Oct 1, 2026");
+check("UTC evening → next IST day", activityDate("2026-09-30T20:00:00Z"), "Thu, Oct 1, 2026");
+check("RFC-1123 GMT", activityDate("Wed, 30 Sep 2026 20:00:00 GMT"), "Thu, Oct 1, 2026");
+check("impossible date → ''", activityDate("2026-02-30"), "");
+check("ambiguous text → ''", activityDate("October 1"), "");
 check("UTC late evening → next IST day", activityDate("2026-09-30T20:00:00Z"), "Thu, Oct 1, 2026");
 check("bad date → ''", activityDate("nope"), "");
 
