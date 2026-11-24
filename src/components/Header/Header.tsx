@@ -114,18 +114,29 @@ const Header = () => {
         setAvatarOpen(false);
     }, [location.pathname]);
 
-    // Click-outside: any click outside the <header> closes every popover.
+    // Click-outside + Esc close every popover (ak-b0lt, prod FAIL A10).
+    // Capture phase + pointerdown: page content that stops mousedown
+    // propagation (drawers, editors) can no longer swallow the close, and
+    // touch/pen count too.
     useEffect(() => {
         if (!mobileMenuOpen && !inboxOpen && !avatarOpen) return;
-        const onDocClick = (e: MouseEvent) => {
-            if (headerRef.current && !headerRef.current.contains(e.target as Node)) {
-                setMobileMenuOpen(false);
-                setInboxOpen(false);
-                setAvatarOpen(false);
-            }
+        const closeAll = () => {
+            setMobileMenuOpen(false);
+            setInboxOpen(false);
+            setAvatarOpen(false);
         };
-        document.addEventListener("mousedown", onDocClick);
-        return () => document.removeEventListener("mousedown", onDocClick);
+        const onPointer = (e: Event) => {
+            if (headerRef.current && !headerRef.current.contains(e.target as Node)) closeAll();
+        };
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === "Escape") closeAll();
+        };
+        document.addEventListener("pointerdown", onPointer, true);
+        document.addEventListener("keydown", onKey);
+        return () => {
+            document.removeEventListener("pointerdown", onPointer, true);
+            document.removeEventListener("keydown", onKey);
+        };
     }, [mobileMenuOpen, inboxOpen, avatarOpen]);
 
     // Only exactly one popover open at a time — opening one closes the others.
@@ -259,6 +270,10 @@ const Header = () => {
                     type="button"
                     className={`btn btn-secondary ${styles.assistantPill}`}
                     onClick={() => setCommand({type: "open_drawer", payload: "", timestamp: Date.now()})}
+                    // ak-b0lt (A5): the text collapses to icon-only ≤1000px,
+                    // so the button carries its own accessible name + tooltip.
+                    aria-label={ASSISTANT_LABEL[activeAgentType]}
+                    title={ASSISTANT_LABEL[activeAgentType]}
                 >
                     <i className="ph ph-sparkle" aria-hidden/>
                     <span>{ASSISTANT_LABEL[activeAgentType]}</span>
