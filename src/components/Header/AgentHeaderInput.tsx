@@ -73,6 +73,8 @@ const AgentHeaderInput = ({ agentType }: AgentHeaderInputProps) => {
 
   return (
     <div className={styles.headerInput} ref={wrapperRef}>
+      {/* ak-c2f9 (A7): design sparkle inside the ask input. */}
+      <i className={`ph ph-sparkle ${styles.headerInputIcon}`} aria-hidden="true"/>
       <input
         className={styles.headerInputField}
         type="text"

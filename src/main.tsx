@@ -58,8 +58,10 @@ createRoot(document.getElementById("root")!).render(
                                                         <SessionExpiredDialog/>
                                                     </div>
                                                 </ErrorBoundary>
+                                                {/* ak-c2f9 (A12): footer in the page flow at the end of
+                                                    the content (design), not pinned over the viewport. */}
+                                                <footer className="footer">© 2025 Akkountant</footer>
                                             </div>
-                                            <div className="footer">© 2025 Akkountant</div>
                                         </div>
                                     </NotificationMessage>
                                     </WealthDigestProvider>

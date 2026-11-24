@@ -11,6 +11,7 @@ import ChangepasswordDialog from "../ChangePasswordDialog/ChangepasswordDialog";
 import JobsDialog from "../JobsDialogComponent/JobsDialogComponent";
 import PortfolioVisitorsModal from "../PortfolioVisitorsModal/PortfolioVisitorsModal";
 import FileTimestampsDialog from "../FileTimestampsDialog/FileTimestampsDialog";
+import KiteConnectDialog from "./KiteConnectDialog";
 import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext";
 import {useAttentionItems} from "../../hooks/useAttentionItems";
 import styles from "./Header.module.scss";
@@ -95,6 +96,8 @@ const Header = () => {
     const [jobsOpen, setJobsOpen] = useState(false);
     const [timestampsOpen, setTimestampsOpen] = useState(false);
     const [visitorsOpen, setVisitorsOpen] = useState(false);
+    // ak-c2f9: "Connect to Zerodha Kite" confirm (design dlg "kite").
+    const [kiteDialogOpen, setKiteDialogOpen] = useState(false);
     const headerRef = useRef<HTMLElement | null>(null);
 
     // Per-page agent input — same gating as before: null on Home (omni lives
@@ -291,17 +294,28 @@ const Header = () => {
                         generateKiteSession + syncHoldings, and the pill
                         auto-clears via CLEAR_RECONNECT inside the
                         context. */}
-                    {kiteState.reconnect.reconnectRequired && (
+                    {/* ak-c2f9 (A8 / X1): design Kite chip. Shown once
+                        /kite/status has answered (no cold-load flash) and the
+                        session needs a reconnect or isn't connected. Opens the
+                        "Connect to Zerodha Kite" confirm instead of jumping
+                        straight to Zerodha. */}
+                    {kiteState.reconnect.checked
+                        && (kiteState.reconnect.reconnectRequired || !kiteState.isAuthenticated) && (
                         <button
                             type="button"
-                            onClick={() => void beginReconnect()}
+                            onClick={() => setKiteDialogOpen(true)}
                             disabled={kiteState.loading.auth}
                             className={styles.kiteReconnectPill}
-                            title="Kite tokens expire daily at 6:00 AM IST. Reconnect to refresh live holdings."
-                            aria-label="Reconnect Kite"
+                            title="Kite tokens expire daily"
+                            aria-label={kiteState.reconnect.reconnectRequired
+                                ? "Kite session expired — reconnect"
+                                : "Kite not connected — connect"}
                         >
-                            <i className="ph ph-plugs" aria-hidden/>
-                            <span>Reconnect Kite</span>
+                            {/* <i>, not <span>: the narrow-width rule hides spans. */}
+                            <i className={styles.kiteDot} aria-hidden/>
+                            <span className={styles.kiteLabel}>Kite</span>
+                            <span>{kiteState.reconnect.reconnectRequired ? "session expired" : "not connected"}</span>
+                            <span className={styles.kiteAction}>Reconnect</span>
                         </button>
                     )}
                     <button
@@ -498,6 +512,11 @@ const Header = () => {
             <PortfolioVisitorsModal
                 open={visitorsOpen}
                 onClose={() => setVisitorsOpen(false)}
+            />
+            <KiteConnectDialog
+                open={kiteDialogOpen}
+                onClose={() => setKiteDialogOpen(false)}
+                onConnect={beginReconnect}
             />
         </header>
     );
