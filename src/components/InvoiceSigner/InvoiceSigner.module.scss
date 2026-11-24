@@ -139,3 +139,171 @@
     outline-offset: 2px;
   }
 }
+
+/* ── ak-0und design pass (Freelance.dc.html › Sign invoice / Sign doc) ──── */
+.signLayout {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+.signMain {
+  flex: 999 1 520px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.cardTitle {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.summary {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: var(--color-neutral-300);
+}
+
+.k {
+  color: var(--color-neutral-500);
+}
+
+.placeRow {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+.placeCard {
+  flex: 1 1 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.hint {
+  font-size: 12px;
+  color: var(--color-neutral-500);
+}
+
+.sub {
+  font-size: 12px;
+  color: var(--color-neutral-400);
+}
+
+.two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.btn12 { font-size: 12px; }
+.btn125 { font-size: 12.5px; }
+.btn13 { font-size: 13px; }
+
+.previewCol {
+  flex: 2 1 320px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cantPlace {
+  padding: 30px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--color-neutral-500);
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--color-neutral-700);
+}
+
+.previewHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.docDrop {
+  all: unset;
+  cursor: pointer;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--color-neutral-600);
+
+  &:focus-visible {
+    outline: 2px solid var(--color-accent);
+  }
+}
+
+.docRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.docIcon {
+  font-size: 20px;
+  color: var(--color-accent);
+}
+
+.docLabel {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.pageSelect {
+  width: 100px;
+  min-height: 30px;
+}
+
+.textRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 80px 32px;
+  gap: 8px;
+  align-items: center;
+}
+
+.sizeSelect {
+  min-height: 34px;
+}
+
+.iconBtn {
+  width: 30px;
+  height: 30px;
+  color: var(--color-neutral-500);
+}
+
+.addText {
+  align-self: flex-start;
+}

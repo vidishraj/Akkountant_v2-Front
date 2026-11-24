@@ -4,8 +4,9 @@ import {fetchUserSignatures, uploadSignature, deleteSignature, setDefaultSignatu
 import {Signature} from "../../utils/interfaces";
 import {useMessage} from "../../contexts/MessageContext";
 import useModalA11y from "../../hooks/useModalA11y";
-import styles from "../../pages/Freelance/Freelance.module.scss";
 import ownStyles from "../InvoiceSigner/InvoiceSigner.module.scss";
+import {SignatureLibraryPanel, SignLegalPanel} from "../SignatureLibrary/SignatureLibrary";
+import {signatureDataUrl} from "../../utils/signatureUrl";
 // ak-phfs: destructive-gate classes land in a local SCSS file (not
 // InvoiceSigner.module.scss) so this bead stays independent of ak-17w0
 // per the ak-zyli N3/N4 parallel-development spec.
@@ -25,8 +26,9 @@ const DocumentSigner = () => {
     const [pageCount, setPageCount] = useState(1);
     const [targetPage, setTargetPage] = useState(0);
     const [textBoxes, setTextBoxes] = useState<TextBox[]>([]);
-    const sigFileInputRef = useRef<HTMLInputElement>(null);
     const pdfFileInputRef = useRef<HTMLInputElement>(null);
+    // ak-0und F30: "I have reviewed this document" gates Apply.
+    const [agreed, setAgreed] = useState(false);
     // ak-phfs: Nocturne destructive gate for signature delete.
     // Replaces pre-ak-phfs window.confirm. Shape mirrors ak-17w0
     // InvoiceSigner (same SCSS module via ownStyles, so the dialog
@@ -62,13 +64,12 @@ const DocumentSigner = () => {
 
     const MAX_SIGNATURES = 3;
 
-    const getSignatureDataUrl = (signature: Signature): string => {
-        if (signature.signature_data.startsWith('data:')) return signature.signature_data;
-        // Detect JPEG by base64 magic bytes (/9j/ = FFD8FF)
-        const isJpeg = signature.signature_data.startsWith('/9j/');
-        const mime = isJpeg ? 'image/jpeg' : 'image/png';
-        return `data:${mime};base64,${signature.signature_data}`;
-    };
+    const getSignatureDataUrl = signatureDataUrl;
+
+    // A different document, page or signature needs a fresh review.
+    useEffect(() => {
+        setAgreed(false);
+    }, [pdfBlobUrl, targetPage, selectedSignature]);
 
     useEffect(() => {
         loadSignatures();
@@ -93,9 +94,8 @@ const DocumentSigner = () => {
         }
     };
 
-    const handleSigUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-        const file = event.target.files?.[0];
-        if (!file) return;
+    // ak-0und: one upload path for Upload and Draw (same checks + limit).
+    const handleSigUpload = async (file: File) => {
         if (signatures.length >= MAX_SIGNATURES) {
             setPayload({type: "error", message: `Max ${MAX_SIGNATURES} signatures. Delete one first.`});
             return;
@@ -118,7 +118,6 @@ const DocumentSigner = () => {
             setPayload({type: "error", message: "Failed to upload signature"});
         } finally {
             setUploading(false);
-            if (sigFileInputRef.current) sigFileInputRef.current.value = "";
         }
     };
 
@@ -263,171 +262,142 @@ const DocumentSigner = () => {
         }
     };
 
-    return (
-        <div>
-            {/* Signature Management */}
-            <div className={styles.invoiceForm} style={{marginBottom: "20px"}}>
-                <h4 style={{color: "var(--color-text)", marginBottom: "15px"}}>
-                    Manage Signatures
-                    <span style={{color: "var(--color-neutral-400)", fontSize: "0.8rem", marginLeft: "10px"}}>
-                        ({signatures.length}/{MAX_SIGNATURES} used)
-                    </span>
-                </h4>
-                <div className={ownStyles.signatureManagementGrid}>
-                    <div>
-                        <h5 style={{color: "var(--color-text)", marginBottom: "15px"}}>Upload Signature</h5>
-                        <div style={{textAlign: "center", marginBottom: "15px"}}>
-                            <p style={{color: "var(--color-neutral-400)", margin: 0, fontSize: "0.9rem"}}>Upload your signature image</p>
-                            <p style={{color: "var(--color-neutral-500)", fontSize: "0.8rem", margin: "5px 0 0 0"}}>PNG, JPG (Max 5MB)</p>
-                        </div>
-                        <input ref={sigFileInputRef} type="file" accept="image/*" onChange={handleSigUpload} style={{display: "none"}} />
-                        <div style={{textAlign: "center"}}>
-                            <button
-                                className={styles.primaryBtn}
-                                onClick={() => sigFileInputRef.current?.click()}
-                                disabled={uploading || signatures.length >= MAX_SIGNATURES}
-                                style={{opacity: uploading || signatures.length >= MAX_SIGNATURES ? 0.6 : 1}}
-                            >
-                                {uploading ? "Uploading..." : "Upload Signature"}
-                            </button>
-                        </div>
-                    </div>
-                    <div>
-                        <h5 style={{color: "var(--color-text)", marginBottom: "15px"}}>Signature Library</h5>
-                        {signatures.length > 0 ? (
-                            <div style={{display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: "10px", maxHeight: "400px", overflowY: "auto"}}>
-                                {signatures.map((sig) => (
-                                    <div
-                                        key={sig.id}
-                                        style={{
-                                            padding: "10px",
-                                            backgroundColor: selectedSignature === getSignatureDataUrl(sig) ? "var(--color-neutral-700)" : "var(--color-neutral-900)",
-                                            borderRadius: "8px",
-                                            border: selectedSignature === getSignatureDataUrl(sig) ? "2px solid var(--color-accent)" : "1px solid var(--color-neutral-800)",
-                                            cursor: "pointer",
-                                        }}
-                                        onClick={() => setSelectedSignature(getSignatureDataUrl(sig))}
-                                    >
-                                        <div style={{backgroundColor: "var(--color-text)", padding: "8px", borderRadius: "4px", marginBottom: "8px", textAlign: "center", minHeight: "60px", display: "flex", alignItems: "center", justifyContent: "center"}}>
-                                            <img src={getSignatureDataUrl(sig)} alt="Signature" style={{maxWidth: "100%", maxHeight: "50px", objectFit: "contain"}} />
-                                        </div>
-                                        <div style={{display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", marginBottom: "6px"}}>
-                                            <span style={{color: "var(--color-text)", fontSize: "0.8rem"}}>{sig.name}</span>
-                                            {sig.is_default && <span className={styles.defaultBadge}>Default</span>}
-                                        </div>
-                                        <div style={{display: "flex", justifyContent: "center", gap: "4px"}}>
-                                            {!sig.is_default && (
-                                                <button className={styles.secondaryBtn} onClick={(e) => { e.stopPropagation(); handleSetDefault(sig.id); }} style={{padding: "2px 8px", fontSize: "0.7rem"}}>
-                                                    Set Default
-                                                </button>
-                                            )}
-                                            <button className={styles.deleteBtn} onClick={(e) => { e.stopPropagation(); handleDeleteSig(sig.id, sig); }} disabled={deletingSignature === sig.id} style={{padding: "2px 6px", fontSize: "0.7rem"}}>
-                                                {deletingSignature === sig.id ? "..." : "Delete"}
-                                            </button>
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-                        ) : (
-                            <div style={{textAlign: "center", padding: "30px", color: "var(--color-neutral-400)", backgroundColor: "var(--color-neutral-900)", borderRadius: "8px", border: "1px dashed var(--color-neutral-800)"}}>
-                                <p style={{margin: 0}}>No signatures uploaded yet</p>
-                            </div>
-                        )}
-                    </div>
-                </div>
-            </div>
+    const pos = signaturePosition;
+    const setPos = (k: keyof typeof pos, v: string) => {
+        const n = parseFloat(v);
+        if (Number.isFinite(n)) setSignaturePosition(prev => ({...prev, [k]: n}));
+    };
+    const replaceDocument = () => {
+        if (pdfBlobUrl) URL.revokeObjectURL(pdfBlobUrl);
+        setPdfFile(null);
+        setPdfBytes(null);
+        setPdfBlobUrl(null);
+        setPageCount(1);
+        setTargetPage(0);
+        setTextBoxes([]);
+        pdfFileInputRef.current?.click();
+    };
 
-            {/* PDF Upload */}
-            <div className={styles.invoiceForm} style={{marginBottom: "20px"}}>
-                <h4 style={{color: "var(--color-text)", marginBottom: "15px"}}>Upload Document</h4>
-                <input ref={pdfFileInputRef} type="file" accept=".pdf" onChange={handlePdfUpload} style={{display: "none"}} />
-                <div style={{display: "flex", alignItems: "center", gap: "15px", flexWrap: "wrap"}}>
-                    <button className={styles.primaryBtn} onClick={() => pdfFileInputRef.current?.click()}>
-                        Choose PDF
-                    </button>
-                    {pdfFile && (
-                        <span style={{color: "var(--color-neutral-400)", fontSize: "0.9rem"}}>
-                            {pdfFile.name} ({pageCount} page{pageCount > 1 ? 's' : ''}, {(pdfFile.size / 1024 / 1024).toFixed(1)}MB)
-                        </span>
+    return (
+        <div className={ownStyles.signLayout} data-screen-label="Sign document">
+            <SignatureLibraryPanel
+                signatures={signatures}
+                max={MAX_SIGNATURES}
+                selectedUrl={selectedSignature}
+                onSelect={setSelectedSignature}
+                onMakeDefault={(id) => void handleSetDefault(id)}
+                onDelete={(sig) => handleDeleteSig(sig.id, sig)}
+                onUpload={(file) => void handleSigUpload(file)}
+                uploading={uploading}
+                deletingId={deletingSignature}
+            />
+
+            <section className={ownStyles.signMain}>
+                {/* F29: Upload Document / page select / Replace. */}
+                <div className={ownStyles.card}>
+                    <span className={ownStyles.cardTitle}>Upload Document</span>
+                    <input ref={pdfFileInputRef} type="file" accept=".pdf,application/pdf" onChange={handlePdfUpload} hidden/>
+                    {!pdfFile ? (
+                        <button type="button" className={ownStyles.docDrop} onClick={() => pdfFileInputRef.current?.click()}>
+                            <i className={`ph ph-file-pdf ${ownStyles.docIcon}`} aria-hidden/>
+                            <span className={ownStyles.docLabel}>Choose a PDF to sign</span>
+                            <span className={ownStyles.hint}>PDF · max 50MB</span>
+                        </button>
+                    ) : (
+                        <div className={ownStyles.docRow}>
+                            <i className={`ph ph-file-pdf ${ownStyles.docIcon}`} aria-hidden/>
+                            <span className={ownStyles.docLabel}>
+                                {pdfFile.name}
+                                <span className={ownStyles.hint}> · {pageCount} page{pageCount > 1 ? 's' : ''}, {(pdfFile.size / 1024 / 1024).toFixed(1)}MB</span>
+                            </span>
+                            {pageCount > 1 && (
+                                <>
+                                    <label htmlFor="doc-page" className={ownStyles.sub}>Place signature on page:</label>
+                                    <select id="doc-page" className={`input ${ownStyles.pageSelect}`} value={targetPage} onChange={(e) => setTargetPage(Number(e.target.value))}>
+                                        {Array.from({length: pageCount}, (_, i) => (
+                                            <option key={i} value={i}>{i + 1}{i === pageCount - 1 ? ' (last)' : ''}</option>
+                                        ))}
+                                    </select>
+                                </>
+                            )}
+                            <button type="button" className={`btn btn-ghost ${ownStyles.btn12}`} onClick={replaceDocument}>Replace</button>
+                        </div>
                     )}
                 </div>
-                {pageCount > 1 && pdfFile && (
-                    <div className={styles.formGroup} style={{marginTop: "15px", maxWidth: "300px"}}>
-                        <label className={styles.formLabel}>Place signature on page:</label>
-                        <select className={styles.formInput} value={targetPage} onChange={(e) => setTargetPage(Number(e.target.value))}>
-                            {Array.from({length: pageCount}, (_, i) => (
-                                <option key={i} value={i}>Page {i + 1}{i === pageCount - 1 ? ' (last)' : ''}</option>
-                            ))}
-                        </select>
-                    </div>
-                )}
-            </div>
 
-            {/* Signature & Text Placement */}
-            {pdfBlobUrl && selectedSignature && (
-                <div className={styles.invoiceForm} style={{marginBottom: "20px"}}>
-                    <div style={{display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "15px", flexWrap: "wrap", gap: "8px"}}>
-                        <h4 style={{color: "var(--color-text)", margin: 0}}>Place Signature & Text</h4>
-                        <button className={styles.secondaryBtn} onClick={addTextBox} style={{padding: "5px 12px", fontSize: "0.8rem"}}>
-                            + Add Text
-                        </button>
-                    </div>
-
-                    {textBoxes.length > 0 && (
-                        <div style={{display: "flex", flexDirection: "column", gap: "8px", marginBottom: "15px"}}>
+                {pdfBlobUrl && selectedSignature ? (
+                    <div className={ownStyles.placeRow}>
+                        {/* F30: placement (mm) + text on page + legal + Apply. */}
+                        <div className={ownStyles.placeCard}>
+                            <span className={ownStyles.cardTitle}>Place signature &amp; text</span>
+                            <span className={ownStyles.hint}>Drag the signature on the page, or type exact values.</span>
+                            <span className={ownStyles.sub}>Position (mm)</span>
+                            <div className={ownStyles.two}>
+                                <div className="field"><label htmlFor="dsig-x">X</label><input id="dsig-x" className="input" type="number" min={0} value={pos.x} onChange={(e) => setPos('x', e.target.value)}/></div>
+                                <div className="field"><label htmlFor="dsig-y">Y</label><input id="dsig-y" className="input" type="number" min={0} value={pos.y} onChange={(e) => setPos('y', e.target.value)}/></div>
+                            </div>
+                            <span className={ownStyles.sub}>Size (mm)</span>
+                            <div className={ownStyles.two}>
+                                <div className="field"><label htmlFor="dsig-w">Width</label><input id="dsig-w" className="input" type="number" min={1} value={pos.width} onChange={(e) => setPos('width', e.target.value)}/></div>
+                                <div className="field"><label htmlFor="dsig-h">Height</label><input id="dsig-h" className="input" type="number" min={1} value={pos.height} onChange={(e) => setPos('height', e.target.value)}/></div>
+                            </div>
+                            <span className={ownStyles.sub}>Text on page</span>
                             {textBoxes.map((box) => (
-                                <div key={box.id} style={{display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap"}}>
+                                <div key={box.id} className={ownStyles.textRow}>
                                     <input
-                                        className={styles.formInput}
+                                        className="input"
+                                        aria-label="Text on page"
                                         value={box.text}
                                         onChange={(e) => updateTextBox(box.id, {text: e.target.value})}
                                         placeholder="Enter text (e.g. date, address)"
-                                        style={{flex: 1, minWidth: "150px"}}
                                     />
                                     <select
-                                        className={styles.formInput}
+                                        className={`input ${ownStyles.sizeSelect}`}
+                                        aria-label="Font size"
                                         value={box.fontSize}
                                         onChange={(e) => updateTextBox(box.id, {fontSize: Number(e.target.value)})}
-                                        style={{width: "70px"}}
                                     >
-                                        {[7, 8, 9, 10, 11, 12, 14, 16, 18, 20, 24].map(s => (
-                                            <option key={s} value={s}>{s}pt</option>
+                                        {[7, 8, 9, 10, 11, 12, 14, 16, 18, 20, 24].map(sz => (
+                                            <option key={sz} value={sz}>{sz}pt</option>
                                         ))}
                                     </select>
-                                    <button
-                                        className={styles.dangerBtn}
-                                        onClick={() => removeTextBox(box.id)}
-                                        style={{padding: "4px 8px", fontSize: "0.8rem"}}
-                                    >
-                                        Remove
+                                    <button type="button" className={`btn btn-icon ${ownStyles.iconBtn}`} onClick={() => removeTextBox(box.id)} aria-label="Remove text">
+                                        <i className="ph ph-x" aria-hidden/>
                                     </button>
                                 </div>
                             ))}
+                            <button type="button" className={`btn btn-ghost ${ownStyles.btn12} ${ownStyles.addText}`} onClick={addTextBox}>
+                                <i className="ph ph-plus" aria-hidden/>
+                                Add text
+                            </button>
+                            <SignLegalPanel agreed={agreed} onChange={setAgreed}/>
+                            <button type="button" className={`btn btn-primary ${ownStyles.btn13}`} onClick={handleSignAndDownload} disabled={loading || !agreed}>
+                                <i className="ph ph-signature" aria-hidden/>
+                                {loading ? 'Signing…' : 'Apply signature & download'}
+                            </button>
                         </div>
-                    )}
-
-                    <SignaturePlacer
-                        pdfBlobUrl={pdfBlobUrl}
-                        signatureUrl={selectedSignature}
-                        onPositionChange={(pos) => setSignaturePosition(pos)}
-                        initialPosition={signaturePosition}
-                        currentPage={targetPage}
-                        textBoxes={textBoxes}
-                        onTextBoxChange={updateTextBox}
-                    />
-                </div>
-            )}
-
-            {/* Action Button */}
-            {pdfBlobUrl && selectedSignature && (
-                <div className={styles.invoiceForm} style={{marginBottom: "20px"}}>
-                    <div style={{display: "flex", justifyContent: "center"}}>
-                        <button className={styles.primaryBtn} onClick={handleSignAndDownload} disabled={loading} style={{minWidth: "200px"}}>
-                            {loading ? "Signing..." : "Sign & Download"}
-                        </button>
+                        {/* F31: draggable placement preview. */}
+                        <div className={ownStyles.previewCol}>
+                            <span className={ownStyles.hint}>PDF Preview · page {targetPage + 1}</span>
+                            <SignaturePlacer
+                                pdfBlobUrl={pdfBlobUrl}
+                                signatureUrl={selectedSignature}
+                                onPositionChange={(p) => setSignaturePosition(p)}
+                                initialPosition={signaturePosition}
+                                currentPage={targetPage}
+                                textBoxes={textBoxes}
+                                onTextBoxChange={updateTextBox}
+                            />
+                        </div>
                     </div>
-                </div>
-            )}
+                ) : (
+                    <div className={ownStyles.cantPlace}>
+                        {!selectedSignature
+                            ? 'Add or pick a signature in the library to place it.'
+                            : 'Choose a PDF to place your signature.'}
+                    </div>
+                )}
+            </section>
 
             {/* ak-phfs: Nocturne destructive gate for signature delete.
                 Replaces pre-ak-phfs window.confirm. Shape matches
@@ -466,7 +436,7 @@ const DocumentSigner = () => {
                         <div className={gateStyles.confirmActions}>
                             <button
                                 type="button"
-                                className={styles.secondaryBtn}
+                                className="btn btn-secondary"
                                 onClick={() => setDeleteConfirmSignature(null)}
                             >
                                 Cancel
