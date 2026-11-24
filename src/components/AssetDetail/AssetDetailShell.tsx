@@ -114,6 +114,39 @@ const AssetDetailShell: React.FC<AssetDetailShellProps> = ({
     const navigate = useNavigate();
     const hero = inrParts(heroValue);
 
+    // View nav + content, defined once; wrapped beside the rail when present
+    // (ak-v6xr), rendered as-is otherwise.
+    const body = (
+        <>
+            <div className={style.viewNav}>
+                <button
+                    type="button"
+                    className={`${style.viewHeading} ${activeView === primaryView.key ? style.viewHeadingActive : ""}`}
+                    onClick={() => onViewChange(primaryView.key)}
+                    aria-pressed={activeView === primaryView.key}
+                >
+                    {primaryView.label}
+                </button>
+                {viewTools}
+                <span className={style.spacer}/>
+                {lookups.length > 0 && <span className={style.lookupLabel}>Look up</span>}
+                {lookups.map((l) => (
+                    <button
+                        key={l.key}
+                        type="button"
+                        className={`btn btn-ghost ${style.lookupBtn} ${activeView === l.key ? style.lookupActive : ""}`}
+                        onClick={() => onViewChange(l.key)}
+                        aria-pressed={activeView === l.key}
+                    >
+                        {l.label}
+                    </button>
+                ))}
+            </div>
+
+            <div className={style.content}>{children}</div>
+        </>
+    );
+
     return (
         <div className={style.root} data-asset={asset}>
             <div className={style.switchRow}>
@@ -187,65 +220,11 @@ const AssetDetailShell: React.FC<AssetDetailShellProps> = ({
 
             {rail ? (
                 <div className={style.withRail}>
-                    <section className={style.railMain}>
-                    <div className={style.viewNav}>
-                        <button
-                            type="button"
-                            className={`${style.viewHeading} ${activeView === primaryView.key ? style.viewHeadingActive : ""}`}
-                            onClick={() => onViewChange(primaryView.key)}
-                            aria-pressed={activeView === primaryView.key}
-                        >
-                            {primaryView.label}
-                        </button>
-                        {viewTools}
-                        <span className={style.spacer}/>
-                        {lookups.length > 0 && <span className={style.lookupLabel}>Look up</span>}
-                        {lookups.map((l) => (
-                            <button
-                                key={l.key}
-                                type="button"
-                                className={`btn btn-ghost ${style.lookupBtn} ${activeView === l.key ? style.lookupActive : ""}`}
-                                onClick={() => onViewChange(l.key)}
-                                aria-pressed={activeView === l.key}
-                            >
-                                {l.label}
-                            </button>
-                        ))}
-                    </div>
-
-                    <div className={style.content}>{children}</div>
-                    </section>
+                    <section className={style.railMain}>{body}</section>
                     <aside className={style.rail} aria-label="Account and monitoring">{rail}</aside>
                 </div>
             ) : (
-                <>
-            <div className={style.viewNav}>
-                <button
-                    type="button"
-                    className={`${style.viewHeading} ${activeView === primaryView.key ? style.viewHeadingActive : ""}`}
-                    onClick={() => onViewChange(primaryView.key)}
-                    aria-pressed={activeView === primaryView.key}
-                >
-                    {primaryView.label}
-                </button>
-                {viewTools}
-                <span className={style.spacer}/>
-                {lookups.length > 0 && <span className={style.lookupLabel}>Look up</span>}
-                {lookups.map((l) => (
-                    <button
-                        key={l.key}
-                        type="button"
-                        className={`btn btn-ghost ${style.lookupBtn} ${activeView === l.key ? style.lookupActive : ""}`}
-                        onClick={() => onViewChange(l.key)}
-                        aria-pressed={activeView === l.key}
-                    >
-                        {l.label}
-                    </button>
-                ))}
-            </div>
-
-            <div className={style.content}>{children}</div>
-                </>
+                body
             )}
         </div>
     );
