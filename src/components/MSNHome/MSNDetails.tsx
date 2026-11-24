@@ -3,7 +3,6 @@ import {MSNListResponse} from "../../utils/interfaces.ts";
 import {useMSNContext} from "../../contexts/MSNContext.tsx";
 import {formatDateString} from "../../utils/util.tsx";
 import {
-    buildT1Tooltip,
     formatCurrency,
     formatQuantity,
     getRowCurrentValue,
@@ -11,6 +10,8 @@ import {
     getRowInvested,
     getRowUnrealizedPnL,
     getT1Quantity,
+    type CostBasisDivergence,
+    type PledgeInfo,
 } from "../../utils/holdings.ts";
 import style from "./MSNDetails.module.scss";
 
@@ -19,7 +20,25 @@ const PRICE_UNAVAILABLE_TOOLTIP =
 
 interface MSNDetailsProps {
     details: MSNListResponse;
+    /** Name as shown on the table row (scheme name for MF/NPS). */
+    displayName: string;
+    pledge?: PledgeInfo | null;
+    costBasisDivergence?: CostBasisDivergence | null;
+    onAsk?: () => void;
 }
+
+/**
+ * ak-amhf: technicals never print a fake price. Stocks OHLC of 0 / missing
+ * is "—" (the feed returns 0.00 when it has nothing); MF/NPS reference
+ * NAVs are "—" when absent.
+ */
+const priceOrDash = (v: unknown, digits = 2): string => {
+    const n = typeof v === "number" ? v : Number(v);
+    if (v === null || v === undefined || v === "" || !Number.isFinite(n) || n <= 0) return "—";
+    return `₹${n.toLocaleString("en-IN", {minimumFractionDigits: digits, maximumFractionDigits: digits})}`;
+};
+const textOrDash = (v: unknown): string =>
+    v === null || v === undefined || String(v).trim() === "" ? "—" : String(v);
 
 export interface Transaction {
     date: string;
@@ -40,7 +59,7 @@ export interface Transaction {
  * `getRowCurrentValue` / `getRowInvested` / `getRowUnrealizedPnL` /
  * `getT1Quantity`, preserving Overseer's reconcile invariant.
  */
-const MSNDetails: React.FC<MSNDetailsProps> = ({details}) => {
+const MSNDetails: React.FC<MSNDetailsProps> = ({details, displayName, pledge, costBasisDivergence, onAsk}) => {
     const {state, fetchTransactions, getServiceType, getContextKey} = useMSNContext();
     const isMfOrNps = state.selectedCard.mf || state.selectedCard.nps;
     const [activeTab, setActiveTab] = useState<number>(0);
@@ -136,37 +155,174 @@ const MSNDetails: React.FC<MSNDetailsProps> = ({details}) => {
         };
     })();
 
-    const technicalRows = (() => {
-        if (state.selectedCard.stocks) {
-            return [
-                ["Open", details.info.open],
-                ["Close", details.info.close],
-                ["Day High", details.info.dayHigh],
-                ["Day Low", details.info.dayLow],
-            ];
+    const isStocks = !!state.selectedCard.stocks;
+    const isNps = !!state.selectedCard.nps;
+
+    // ── Technicals: "—" for anything missing; never a zero-style price.
+    let technicalRows: {k: string; v: string; missing: boolean}[] = [];
+    let techNote = "";
+    if (isStocks) {
+        const raw: [string, unknown][] = [
+            ["Open", details.info.open],
+            ["Close", details.info.close],
+            ["Day High", details.info.dayHigh],
+            ["Day Low", details.info.dayLow],
+        ];
+        technicalRows = raw.map(([k, v]) => {
+            const shown = priceOrDash(v);
+            return {k, v: shown, missing: shown === "—"};
+        });
+        const missing = technicalRows.filter((r) => r.missing).length;
+        const anyZero = raw.some(([, v]) => v !== null && v !== undefined && v !== "" && Number(v) === 0);
+        if (missing > 0) {
+            techNote = anyZero
+                ? "The feed returned 0.00 for open/close/high/low — shown as missing, not as a price."
+                : "Not reported by the feed for this holding.";
         }
-        if (state.selectedCard.mf) {
-            return [
-                ["Prev. Close", details.info.previousClose],
-                ["Scheme Type", details.info.schemeType],
-                ["Units", formatQuantity(details.buyQuant)],
-                ["Avg. NAV", `₹${formatCurrency(details.buyPrice)}`],
-            ];
-        }
-        if (state.selectedCard.nps) {
-            return [
-                ["Yesterday", details.info.yesterday],
-                ["Last Week", details.info.lastWeek],
-                ["6 Months Ago", details.info.sixMonthsAgo],
-                ["Units", formatQuantity(details.buyQuant)],
-            ];
-        }
-        return [];
-    })();
+    } else if (state.selectedCard.mf) {
+        technicalRows = [
+            {k: "Prev. Close", v: priceOrDash(details.info.previousClose), missing: false},
+            {k: "Scheme Type", v: textOrDash(details.info.schemeType), missing: false},
+            {k: "Units", v: formatQuantity(details.buyQuant), missing: false},
+            {k: "Avg. NAV", v: priceOrDash(details.buyPrice), missing: false},
+        ].map((r) => ({...r, missing: r.v === "—"}));
+    } else if (isNps) {
+        technicalRows = [
+            {k: "Yesterday", v: priceOrDash(details.info.yesterday, 4), missing: false},
+            {k: "Last Week", v: priceOrDash(details.info.lastWeek, 4), missing: false},
+            {k: "6 Months Ago", v: priceOrDash(details.info.sixMonthsAgo, 4), missing: false},
+            {k: "Units", v: formatQuantity(details.buyQuant), missing: false},
+        ].map((r) => ({...r, missing: r.v === "—"}));
+    }
+    if (!techNote && technicalRows.some((r) => r.missing)) {
+        techNote = "“—” means the feed didn't report this value.";
+    }
+
+    // ── Notes under the figures (design order).
+    const dayKnown = isNps ? !!npsChange : getRowDayChangeDisplay(details, pChangeForFallback).known;
+    const notes: {icon: string; tone: "accent" | "muted" | "warn"; text: string}[] = [];
+    if (t1 > 0) {
+        notes.push({
+            icon: "ph-hourglass-medium",
+            tone: "accent",
+            text: `${formatQuantity(details.buyQuant)} settled · ${formatQuantity(t1)} pending (T+1) · included in the figures above.`,
+        });
+    }
+    if (costBasisDivergence) {
+        // ak-amhf: neutral wording. For Kite-synced rows the BE values the
+        // holding at Kite's average_price (StocksService Path A), so calling
+        // the recorded price "our basis used for all P&L" would be untrue.
+        notes.push({
+            icon: "ph-info",
+            tone: "muted",
+            text:
+                `Broker average is ₹${formatCurrency(costBasisDivergence.broker)} ` +
+                `(${costBasisDivergence.percent >= 0 ? "+" : "−"}${Math.abs(costBasisDivergence.percent).toFixed(2)}% ` +
+                `vs the recorded buy price ₹${formatCurrency(costBasisDivergence.ours)}). Informational cross-check.`,
+        });
+    }
+    if (pledge && (pledge.pledged > 0 || pledge.authorised > 0)) {
+        const parts: string[] = [];
+        if (pledge.pledged > 0) parts.push(`${formatQuantity(pledge.pledged)} pledged`);
+        if (pledge.authorised > 0) parts.push(`${formatQuantity(pledge.authorised)} authorised`);
+        notes.push({icon: "ph-lock-simple", tone: "muted", text: parts.join(" · ")});
+    }
+    if (!priceUnavailable && !dayKnown) {
+        notes.push({
+            icon: "ph-minus-circle",
+            tone: "muted",
+            text: "Day change unknown — the broker basis is missing, so this is not shown as flat.",
+        });
+    }
+    if (priceUnavailable) {
+        notes.push({
+            icon: "ph-warning-circle",
+            tone: "warn",
+            text: `${PRICE_UNAVAILABLE_TOOLTIP} Value and P&L are withheld rather than shown as a loss.`,
+        });
+    }
+
+    const caption = state.selectedCard.mf
+        ? details.info.fundHouse
+        : isNps
+            ? details.info.pfm_name
+            : details.info.industry;
+    const askLabel = `Ask about ${(displayName || "").split(" ")[0] || "this holding"}`;
 
     return (
         <div className={style.container}>
-            <nav className={style.tabs} role="tablist">
+            <div className={style.hero}>
+                <div className={style.heroLeft}>
+                    <span className={style.heroTitle}>{displayName}</span>
+                    {caption && <span className={style.heroSub}>{caption}</span>}
+                </div>
+                <div className={style.heroRight}>
+                    {priceUnavailable ? (
+                        <span className={style.priceUnavailable} title={PRICE_UNAVAILABLE_TOOLTIP}>
+                            <i className="ph ph-warning"/>
+                            <span>Price unavailable</span>
+                        </span>
+                    ) : (
+                        <>
+                            <span className={style.heroPrice}>₹{formatCurrency(activePrice)}</span>
+                            {heroDayChange ? (
+                                <span
+                                    className={style.heroPct}
+                                    style={{color: heroDayChange.positive ? CLR_GAIN : CLR_LOSS}}
+                                >
+                                    {heroDayChange.rupee}
+                                    {heroDayChange.percent ? ` (${heroDayChange.percent})` : ""}
+                                    {isNps ? " vs yesterday" : ""}
+                                    {heroDayChange.disagree && (
+                                        <i
+                                            className={`ph ph-warning ${style.sourcesDisagree}`}
+                                            title="Sources disagree: the market feed's day change points the other way. Showing the broker figure."
+                                            aria-label="Sources disagree"
+                                        />
+                                    )}
+                                </span>
+                            ) : (
+                                /* ak-7lj3: explicit-unknown → never ₹0. */
+                                <span className={`${style.heroPct} ${style.mutedText}`}>Day change unknown</span>
+                            )}
+                        </>
+                    )}
+                </div>
+            </div>
+
+            <div className={style.ivRow}>
+                <div className={style.ivCell}>
+                    <span className={style.ivLabel}>Invested</span>
+                    <span className={style.ivValue}>₹{formatCurrency(invested)}</span>
+                </div>
+                <div className={style.ivCell}>
+                    <span className={style.ivLabel}>Current</span>
+                    {priceUnavailable ? (
+                        <span className={style.ivValueMuted}>—</span>
+                    ) : (
+                        <span className={style.ivValue}>₹{formatCurrency(currentValue)}</span>
+                    )}
+                </div>
+                <div className={style.ivCell}>
+                    <span className={style.ivLabel}>P&amp;L</span>
+                    {priceUnavailable ? (
+                        <span className={style.ivValueMuted}>—</span>
+                    ) : (
+                        <span className={style.ivValue} style={{color: pnl >= 0 ? CLR_GAIN : CLR_LOSS}}>
+                            {pnl >= 0 ? "+" : "−"}₹{formatCurrency(Math.abs(pnl))}
+                        </span>
+                    )}
+                </div>
+            </div>
+
+            {notes.map((n) => (
+                <div key={n.text} className={style.note}>
+                    <i className={`ph ${n.icon} ${style[("noteIcon_" + n.tone) as "noteIcon_muted"]}`} aria-hidden/>
+                    <span>{n.text}</span>
+                </div>
+            ))}
+
+            <div className={style.segmented} role="tablist">
                 {["Technicals", "Transactions"].map((label, idx) => (
                     <button
                         key={label}
@@ -174,130 +330,29 @@ const MSNDetails: React.FC<MSNDetailsProps> = ({details}) => {
                         role="tab"
                         aria-selected={activeTab === idx}
                         onClick={() => setActiveTab(idx)}
-                        className={`${style.tab} ${activeTab === idx ? style.tabActive : ""}`}
+                        className={`${style.segment} ${activeTab === idx ? style.segmentActive : ""}`}
                     >
                         {label}
                     </button>
                 ))}
-            </nav>
+            </div>
 
             {activeTab === 0 && (
-                <div className={style.tabContent}>
-                    <div className={style.hero}>
-                        <div className={style.heroLeft}>
-                            <span className={style.heroTitle}>
-                                {state.selectedCard.mf
-                                    ? details.info.companyName
-                                    : state.selectedCard.nps
-                                        ? details.info.name
-                                        : details.buyCode}
-                            </span>
-                            <span className={style.heroSub}>
-                                {state.selectedCard.mf
-                                    ? details.info.fundHouse
-                                    : state.selectedCard.nps
-                                        ? details.info.pfm_name
-                                        : details.info.industry}
-                            </span>
-                        </div>
-                        <div className={style.heroRight}>
-                            {priceUnavailable ? (
-                                <span className={style.priceUnavailable} title={PRICE_UNAVAILABLE_TOOLTIP}>
-                                    <i className="ph ph-warning"/>
-                                    <span>Price unavailable</span>
-                                </span>
-                            ) : (
-                                <>
-                                    <span className={style.heroPrice}>
-                                        ₹{formatCurrency(activePrice)}
-                                    </span>
-                                    {heroDayChange ? (
-                                        <span
-                                            className={style.heroPct}
-                                            style={{color: heroDayChange.positive ? CLR_GAIN : CLR_LOSS}}
-                                        >
-                                            {heroDayChange.rupee}
-                                            {heroDayChange.percent ? ` (${heroDayChange.percent})` : ""}
-                                            {heroDayChange.disagree && (
-                                                <i
-                                                    className={`ph ph-warning ${style.sourcesDisagree}`}
-                                                    title="Sources disagree: the market feed's day change points the other way. Showing the broker figure."
-                                                    aria-label="Sources disagree"
-                                                />
-                                            )}
-                                        </span>
-                                    ) : (
-                                        /* ak-7lj3: explicit-unknown or no-signal
-                                           branch — strict poison per ak-quts;
-                                           never render ₹0 for an unknown row. */
-                                        <span className={style.heroPct}>
-                                            —
-                                        </span>
-                                    )}
-                                </>
-                            )}
-                        </div>
-                    </div>
-
-                    <div className={style.ivRow}>
-                        <div className={style.ivCell}>
-                            <span className={style.ivLabel}>Invested</span>
-                            <span className={style.ivValue}>₹{formatCurrency(invested)}</span>
-                        </div>
-                        <div className={style.ivCell}>
-                            <span className={style.ivLabel}>Current</span>
-                            {priceUnavailable ? (
-                                <span className={style.ivValueMuted}>—</span>
-                            ) : (
-                                <span className={style.ivValue}>₹{formatCurrency(currentValue)}</span>
-                            )}
-                        </div>
-                        <div className={style.ivCell}>
-                            <span className={style.ivLabel}>P&amp;L</span>
-                            {priceUnavailable ? (
-                                <span className={style.ivValueMuted}>—</span>
-                            ) : (
-                                <span
-                                    className={style.ivValue}
-                                    style={{color: pnl >= 0 ? CLR_GAIN : CLR_LOSS}}
-                                >
-                                    {pnl >= 0 ? "+" : "−"}₹{formatCurrency(Math.abs(pnl))}
-                                </span>
-                            )}
-                        </div>
-                    </div>
-
-                    {t1 > 0 && (
-                        <div className={style.t1Row}>
-                            <span
-                                className={style.t1Chip}
-                                title={buildT1Tooltip(details, activePrice)}
-                            >
-                                T+1 {formatQuantity(t1)}
-                            </span>
-                            <span className={style.t1Meta}>
-                                {formatQuantity(details.buyQuant)} settled · included in the figures above
-                            </span>
-                        </div>
-                    )}
-
-                    <div className={style.ohlcGrid}>
-                        {technicalRows.map(([label, value]) => (
-                            <div className={style.ohlcCell} key={String(label)}>
-                                <span className={style.ohlcLabel}>{label}</span>
-                                <span className={style.ohlcValue}>
-                                    {typeof value === "number"
-                                        ? value.toLocaleString("en-IN", {minimumFractionDigits: 2, maximumFractionDigits: 2})
-                                        : value}
-                                </span>
+                <>
+                    <div className={style.techGrid}>
+                        {technicalRows.map((r) => (
+                            <div className={style.techCell} key={r.k}>
+                                <span className={style.techLabel}>{r.k}</span>
+                                <span className={r.missing ? style.techValueMissing : style.techValue}>{r.v}</span>
                             </div>
                         ))}
                     </div>
-                </div>
+                    {techNote && <span className={style.footNote}>{techNote}</span>}
+                </>
             )}
 
             {activeTab === 1 && (
-                <div className={style.tabContent}>
+                <div className={style.tableScroll}>
                     <div className={style.table}>
                         <div className={style.tableHead}>
                             <span>Date</span>
@@ -322,18 +377,26 @@ const MSNDetails: React.FC<MSNDetailsProps> = ({details}) => {
                                             })}
                                         </span>
                                         <span>₹{formatCurrency(total)}</span>
-                                        <span
-                                            className={row.transactionType === "buy" ? style.buyAction : style.sellAction}
-                                        >
+                                        <span className={row.transactionType === "buy" ? style.buyAction : style.sellAction}>
                                             {row.transactionType.toUpperCase()}
                                         </span>
                                     </div>
                                 );
                             })
                         ) : (
-                            <div className={style.tableEmpty}>No transactions found</div>
+                            <div className={style.tableEmpty}>No transactions on record for this holding.</div>
                         )}
                     </div>
+                </div>
+            )}
+
+            {onAsk && (
+                <div className={style.actions}>
+                    {/* Row "Delete…" waits on ak-ts5r (Overseer decision + BE). */}
+                    <button type="button" className={`btn btn-primary ${style.actionBtn}`} onClick={onAsk}>
+                        <i className="ph ph-sparkle" aria-hidden/>
+                        {askLabel}
+                    </button>
                 </div>
             )}
         </div>

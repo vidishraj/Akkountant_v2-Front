@@ -124,7 +124,7 @@ const MFSips = () => {
         return (
             <div className={style.mfPanel}>
                 <div className={style.mfEmpty}>
-                    Connect Kite to see active SIPs. Use the reconnect affordance in Investments.
+                    Connect Kite to see your SIPs — use Reconnect on the Investments page.
                 </div>
             </div>
         );
@@ -142,7 +142,7 @@ const MFSips = () => {
         return (
             <div className={style.mfPanel}>
                 <div className={style.mfEmpty}>
-                    Could not load SIPs. The service will retry on next tab visit.
+                    Couldn't load your SIPs. Open this view again to retry.
                 </div>
             </div>
         );
@@ -151,7 +151,7 @@ const MFSips = () => {
     if (sorted.length === 0) {
         return (
             <div className={style.mfPanel}>
-                <div className={style.mfEmpty}>No SIPs on your account.</div>
+                <div className={style.mfEmpty}>No SIPs set up in Kite.</div>
             </div>
         );
     }

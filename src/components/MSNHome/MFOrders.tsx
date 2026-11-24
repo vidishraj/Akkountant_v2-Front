@@ -112,7 +112,7 @@ const MFOrders = () => {
         return (
             <div className={style.mfPanel}>
                 <div className={style.mfEmpty}>
-                    Connect Kite to see MF orders. Use the reconnect affordance in Investments.
+                    Connect Kite to see your mutual fund orders — use Reconnect on the Investments page.
                 </div>
             </div>
         );
@@ -130,7 +130,7 @@ const MFOrders = () => {
         return (
             <div className={style.mfPanel}>
                 <div className={style.mfEmpty}>
-                    Could not load MF orders. The service will retry on next tab visit.
+                    Couldn't load your mutual fund orders. Open this view again to retry.
                 </div>
             </div>
         );
@@ -140,7 +140,7 @@ const MFOrders = () => {
         return (
             <div className={style.mfPanel}>
                 <div className={style.mfEmpty}>
-                    No MF orders in the last 7 days. Kite's mf_orders() API is scoped to a rolling week.
+                    No mutual fund orders in the last 7 days. Kite only shares the past week of orders.
                 </div>
             </div>
         );

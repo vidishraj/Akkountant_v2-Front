@@ -1,7 +1,5 @@
 import {useEffect, useMemo, useState} from "react";
-import {ReactSearchAutocomplete} from "react-search-autocomplete";
 import MSNList from "./MSNList.tsx";
-import MSNDetails from "./MSNDetails.tsx";
 import RealizedPnL from "./RealizedPnL.tsx";
 import FOSection from "./FOSection.tsx";
 import MFOrders from "./MFOrders.tsx";
@@ -18,6 +16,7 @@ import {fetchSecurityScheme} from "../../services/investmentService.ts";
 import {getRowDayChangeAmount} from "../../utils/holdings.ts";
 import {formatCompact, formatCurrency} from "../WealthDigest/formatters.ts";
 import type {MSNListResponse, MSNSummaryResponse} from "../../utils/interfaces.ts";
+import {HOLDINGS_SORT_OPTIONS, holdingRowKey, type HoldingsSortKey} from "./holdingsSort.ts";
 import style from "./MSNHome.module.scss";
 
 /**
@@ -47,6 +46,9 @@ import style from "./MSNHome.module.scss";
 const sortByCaseInsensitive = (a: string, b: string) => a.localeCompare(b);
 
 type MsnAsset = "stocks" | "mf" | "nps";
+
+/** Scheme-master entry as mapped by MSNContext.fetchAndSetSearchItems. */
+type SearchItem = {id: number; name?: string; code?: string | number};
 type MsnView = "holdings" | "equity" | "fo" | "orders" | "sips" | "emails";
 
 /**
@@ -134,9 +136,12 @@ const MSNHome = () => {
     const {syncHoldings} = useKite();
     const {setCommand} = useAgentChatBridge();
 
-    const [searchItems, setSearchItems] = useState<MSNListResponse[]>([]);
-    const [detailState, setDetailState] = useState<MSNListResponse | undefined>(undefined);
-    const [showDetails, setShowDetails] = useState(false);
+    const [searchItems, setSearchItems] = useState<SearchItem[]>([]);
+    // ak-amhf: inline row expansion (replaces the full-page detail swap).
+    const [openKey, setOpenKey] = useState<string | null>(null);
+    const [sortKey, setSortKey] = useState<HoldingsSortKey>("pnl");
+    const [sortAsc, setSortAsc] = useState(false);
+    const [query, setQuery] = useState("");
     const [objectDialogOpen, setObjectDialogOpen] = useState(false);
     const [schemeData, setSchemeData] = useState<any>({});
     const [deleteConfirmation, setDeleteConfirmation] = useState(false);
@@ -163,7 +168,7 @@ const MSNHome = () => {
     useEffect(() => {
         fetchAndSetUserSecurities();
         fetchAndSetSearchItems()
-            .then((response) => setSearchItems(response))
+            .then((response) => setSearchItems(response as unknown as SearchItem[]))
             .catch(() => setSearchItems([]));
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
@@ -177,11 +182,11 @@ const MSNHome = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [state.selectedCard.stocks]);
 
-    // Reset view + details when the asset changes under us.
+    // Reset view / expansion / search when the asset changes under us.
     useEffect(() => {
         setView("holdings");
-        setShowDetails(false);
-        setDetailState(undefined);
+        setOpenKey(null);
+        setQuery("");
     }, [assetKey]);
 
     const hero = useMemo(() => deriveMsnHero(summary, list), [summary, list]);
@@ -197,30 +202,22 @@ const MSNHome = () => {
         }
     };
 
-    const handleRowClick = (code: string) => {
-        if (!list) return;
-        const row = list.find((r) =>
-            assetKey === "nps"
-                ? r.info.name === code
-                : assetKey === "mf"
-                    ? r.info.companyName === code
-                    : r.buyCode === code,
-        );
-        if (row) {
-            setDetailState(row);
-            setShowDetails(true);
+    const handleViewChange = (key: string) => {
+        setOpenKey(null);
+        setView(key as MsnView);
+    };
+
+    const handleSort = (key: HoldingsSortKey) => {
+        if (sortKey === key) {
+            setSortAsc(!sortAsc);
+        } else {
+            setSortKey(key);
+            setSortAsc(false);
         }
     };
 
-    const closeDetails = () => {
-        setShowDetails(false);
-        setDetailState(undefined);
-    };
-
-    const handleViewChange = (key: string) => {
-        closeDetails();
-        setView(key as MsnView);
-    };
+    const askAssistant = (text: string) =>
+        setCommand({type: "send_message", payload: text, timestamp: Date.now()});
 
     const handleRefresh = () => {
         const serviceType = getServiceType();
@@ -236,11 +233,26 @@ const MSNHome = () => {
     const emailServiceTypeFilter =
         assetKey === "stocks" ? "Stocks" : assetKey === "mf" ? "Mutual_Funds" : assetKey === "nps" ? "NPS" : undefined;
 
-    // Precompute sorted items for search autocomplete (library expects
-    // `{id, name}` shape). Keeps the autocomplete alphabetized.
-    const sortedSearchItems = useMemo(
-        () => [...searchItems].sort((a, b) => sortByCaseInsensitive((a as any).name || "", (b as any).name || "")),
-        [searchItems],
+    // ak-amhf: "Find a holding / scheme" — held matches first (opens the
+    // row inline); when nothing held matches, offer scheme-master matches
+    // (the existing look-up dialog) and point at the assistant.
+    const q = query.trim().toLowerCase();
+    const holdingName = (r: MSNListResponse): string =>
+        assetKey === "nps" ? r.info?.name || r.buyCode : assetKey === "mf" ? r.info?.companyName || r.buyCode : r.buyCode;
+    const heldResults = useMemo(
+        () => (q ? (list || []).filter((r) => holdingName(r).toLowerCase().includes(q)).slice(0, 8) : []),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [q, list, assetKey],
+    );
+    const masterResults = useMemo(
+        () =>
+            q && heldResults.length === 0
+                ? [...searchItems]
+                    .filter((it) => String(it.name || "").toLowerCase().includes(q))
+                    .sort((a, b) => sortByCaseInsensitive(a.name || "", b.name || ""))
+                    .slice(0, 6)
+                : [],
+        [q, heldResults.length, searchItems],
     );
 
     if (!summary || !list || !assetKey) return <div className={style.empty}/>;
@@ -319,7 +331,7 @@ const MSNHome = () => {
             label: "Add purchase",
             title: "Opens the Investment Assistant to record a purchase — nothing is saved until you confirm",
             variant: "primary",
-            onClick: () => setCommand({type: "send_message", payload: addPrompt, timestamp: Date.now()}),
+            onClick: () => askAssistant(addPrompt),
         });
     }
     if (deleteSpec) {
@@ -333,10 +345,41 @@ const MSNHome = () => {
         });
     }
 
+    // Footer under the holdings (design D13). Stocks: the design's
+    // "cost basis is statement-derived; broker averages are a cross-check
+    // only" claim is NOT shipped — for Kite-synced rows the BE values
+    // holdings at Kite's average_price (StocksService Path A), so it
+    // would be untrue. MF NAVs come from mfapi.in (AMFI data); NPS change
+    // is computed against last week's NAV (MSNList).
+    const holdNote =
+        assetKey === "stocks"
+            ? `Showing ${list.length} holding${list.length === 1 ? "" : "s"} · “—” means the day basis is unknown, not flat`
+            : assetKey === "nps"
+                ? "NPS change is measured against last week's NAV."
+                : "NAVs from mfapi.in (AMFI data).";
+
+    const sortTools =
+        view === "holdings" && list.length > 0 ? (
+            <div className={style.segmented} role="toolbar" aria-label="Sort holdings">
+                {HOLDINGS_SORT_OPTIONS.map(({key, label}) => {
+                    const active = sortKey === key;
+                    return (
+                        <button
+                            key={key}
+                            type="button"
+                            onClick={() => handleSort(key)}
+                            className={`${style.segment} ${active ? style.segmentActive : ""}`}
+                            aria-pressed={active}
+                        >
+                            {label}
+                            {active && <i className={`ph ${sortAsc ? "ph-arrow-up" : "ph-arrow-down"}`} aria-hidden/>}
+                        </button>
+                    );
+                })}
+            </div>
+        ) : undefined;
+
     const renderView = () => {
-        if (showDetails && detailState) {
-            return <MSNDetails details={detailState}/>;
-        }
         switch (view) {
             case "equity":
                 return assetKey === "stocks" ? <RealizedPnL/> : null;
@@ -351,27 +394,70 @@ const MSNHome = () => {
             default:
                 return (
                     <div className={style.holdingsView}>
-                        <div className={style.searchHost}>
-                            <ReactSearchAutocomplete
-                                styling={{
-                                    backgroundColor: "var(--color-surface)",
-                                    // ak-c2sy: token-driven; the !important beats the
-                                    // library's default input colour.
-                                    color: "var(--color-text) !important",
-                                    border: "1px solid var(--color-divider)",
-                                    iconColor: "var(--color-neutral-400)",
-                                    borderRadius: "var(--radius-md)",
-                                    lineColor: "var(--color-divider)",
-                                    hoverBackgroundColor: "var(--color-bg)",
-                                    zIndex: 50,
-                                }}
-                                resultStringKeyName="name"
-                                items={sortedSearchItems}
-                                onSelect={handleOnSelect}
-                                placeholder={assetKey === "stocks" ? "Look up a security…" : "Look up a scheme…"}
+                        <div className={style.findHost}>
+                            <i className={`ph ph-magnifying-glass ${style.findIcon}`} aria-hidden/>
+                            <input
+                                className={`input ${style.findInput}`}
+                                placeholder={assetKey === "stocks" ? "Find a holding" : "Find a scheme"}
+                                value={query}
+                                onChange={(e) => setQuery(e.target.value)}
+                                onKeyDown={(e) => e.key === "Escape" && setQuery("")}
+                                aria-label={assetKey === "stocks" ? "Find a holding" : "Find a scheme"}
                             />
+                            {q && (
+                                <div className={style.findResults} role="listbox">
+                                    {heldResults.map((r) => (
+                                        <button
+                                            key={holdingRowKey(r)}
+                                            type="button"
+                                            role="option"
+                                            aria-selected={false}
+                                            className={style.findResult}
+                                            onClick={() => {
+                                                setOpenKey(holdingRowKey(r));
+                                                setQuery("");
+                                            }}
+                                        >
+                                            <span>{holdingName(r)}</span>
+                                            <span className={style.findHint}>
+                                                {r.info?.error ? "Price unavailable" : "Held"}
+                                            </span>
+                                        </button>
+                                    ))}
+                                    {heldResults.length === 0 && masterResults.map((it) => (
+                                        <button
+                                            key={`${it.id}-${it.name}`}
+                                            type="button"
+                                            role="option"
+                                            aria-selected={false}
+                                            className={style.findResult}
+                                            onClick={() => {
+                                                setQuery("");
+                                                void handleOnSelect(it);
+                                            }}
+                                        >
+                                            <span>{it.name}</span>
+                                            <span className={style.findHint}>Not held · look up</span>
+                                        </button>
+                                    ))}
+                                    {heldResults.length === 0 && (
+                                        <span className={style.findEmpty}>
+                                            No held security matches — ask the assistant to look up the scheme master.
+                                        </span>
+                                    )}
+                                </div>
+                            )}
                         </div>
-                        <MSNList list={list || []} onClick={handleRowClick}/>
+                        <MSNList
+                            list={list || []}
+                            asset={assetKey}
+                            sortKey={sortKey}
+                            sortAsc={sortAsc}
+                            openKey={openKey}
+                            onToggle={(k) => setOpenKey((cur) => (cur === k ? null : k))}
+                            onAsk={(name) => askAssistant(`What moved ${name} today?`)}
+                        />
+                        {list.length > 0 && <div className={style.holdNote}>{holdNote}</div>}
                     </div>
                 );
         }
@@ -388,10 +474,9 @@ const MSNHome = () => {
                 actions={actions}
                 primaryView={{key: "holdings", label: "Holdings"}}
                 lookups={lookupsFor(assetKey)}
-                activeView={showDetails ? "" : view}
+                activeView={view}
                 onViewChange={handleViewChange}
-                onBack={showDetails ? closeDetails : undefined}
-                backLabel={showDetails ? "Back to holdings" : "Investments"}
+                viewTools={sortTools}
             >
                 {renderView()}
             </AssetDetailShell>

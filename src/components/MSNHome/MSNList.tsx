@@ -1,8 +1,7 @@
-import React, {useMemo, useState} from "react";
+import React, {useMemo} from "react";
 import {MSNListResponse} from "../../utils/interfaces.ts";
 import {useMSNContext} from "../../contexts/MSNContext.tsx";
 import {
-    buildT1Tooltip,
     formatCurrency,
     formatQuantity,
     getCostBasisDivergence,
@@ -22,17 +21,24 @@ import {
     type PledgeInfo,
 } from "../../utils/holdings.ts";
 import type {RowDayChangeDisplay} from "../../utils/holdings.ts";
-import style from "./MSNHome.module.scss";
+import MSNDetails from "./MSNDetails.tsx";
+import {holdingRowKey, type HoldingsSortKey} from "./holdingsSort.ts";
+import style from "./HoldingsTable.module.scss";
 
 const PRICE_UNAVAILABLE_TOOLTIP =
     "Live price could not be fetched from the data provider for this security.";
 
 interface MSNListProps {
     list: MSNListResponse[];
-    onClick: (buyCode: string) => void;
+    asset: "stocks" | "mf" | "nps";
+    sortKey: HoldingsSortKey;
+    sortAsc: boolean;
+    /** Row key (buyCode + buyID) of the inline-expanded holding, or null. */
+    openKey: string | null;
+    onToggle: (rowKey: string) => void;
+    /** "Ask about <name>" in the expansion → Investment Assistant. */
+    onAsk: (name: string) => void;
 }
-
-type SortKey = "name" | "pnl" | "pnlPct" | "value" | "dayChange";
 
 interface ComputedStock {
     stock: MSNListResponse;
@@ -92,10 +98,8 @@ interface ComputedStock {
  * Only the rendering surface swaps from MUI (Card/Chip/Box/Typography)
  * to plain divs with Nocturne tokens. Zero semantic drift.
  */
-const MSNList: React.FC<MSNListProps> = ({list, onClick}) => {
+const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey, onToggle, onAsk}) => {
     const {state} = useMSNContext();
-    const [sortKey, setSortKey] = useState<SortKey>("pnl");
-    const [sortAsc, setSortAsc] = useState(false);
 
     const computedList = useMemo(() => {
         if (!Array.isArray(list)) return [];
@@ -201,8 +205,10 @@ const MSNList: React.FC<MSNListProps> = ({list, onClick}) => {
                     cmp = a.profitPercentage - b.profitPercentage;
                     break;
                 case "value":
-                    // Sort on the full committed position (settled + pending at market).
-                    cmp = (a.currentValue + a.pendingValue) - (b.currentValue + b.pendingValue);
+                    // ak-amhf: sort on the Value column as displayed. For
+                    // Kite-enriched rows BE current_value already includes
+                    // T+1, so adding pendingValue double-counted it.
+                    cmp = a.currentValue - b.currentValue;
                     break;
                 case "dayChange":
                     // ak-o8p5: sort on the same % the row displays.
@@ -214,52 +220,42 @@ const MSNList: React.FC<MSNListProps> = ({list, onClick}) => {
         return sorted;
     }, [computedList, sortKey, sortAsc]);
 
-    const handleSort = (key: SortKey) => {
-        if (sortKey === key) {
-            setSortAsc(!sortAsc);
-        } else {
-            setSortKey(key);
-            setSortAsc(false);
-        }
-    };
-
-    const sortOptions: {key: SortKey; label: string}[] = [
-        {key: "name", label: "Name"},
-        {key: "pnl", label: "P&L"},
-        {key: "pnlPct", label: "P&L%"},
-        {key: "value", label: "Value"},
-        {key: "dayChange", label: "Day"},
-    ];
-
+    // ak-amhf: don't claim "no holdings" while the list is still loading.
+    const ctxKey = asset as keyof typeof state.loadingState;
+    const listLoading = Boolean(state.loadingState?.[ctxKey]?.list);
+    if (list.length === 0 && listLoading) {
+        return (
+            <div className={style.emptyPanel}>
+                <span className={style.emptySub}>Loading holdings…</span>
+            </div>
+        );
+    }
     if (list.length === 0) {
         return (
             <div className={style.emptyPanel}>
-                <span className={style.emptyPrimary}>No data!</span>
-                <span className={style.emptySub}>Upload a statement or add an instrument to get started.</span>
+                <span className={style.emptyPrimary}>No holdings yet</span>
+                <span className={style.emptySub}>Upload a statement or add a purchase to get started.</span>
             </div>
         );
     }
 
+    const isStocks = asset === "stocks";
+    const colName = isStocks ? "Holding" : "Scheme";
+    const colPrice = isStocks ? "LTP" : "NAV";
+    // NPS day change is measured against last week's NAV (see MSNList
+    // compute above: pChange = (nav − lastWeek) / lastWeek).
+    const colDay = asset === "nps" ? "1W" : "Day";
+
     return (
-        <>
-            <div className={style.sortBar} role="toolbar" aria-label="Sort holdings">
-                {sortOptions.map(({key, label}) => {
-                    const active = sortKey === key;
-                    return (
-                        <button
-                            key={key}
-                            type="button"
-                            onClick={() => handleSort(key)}
-                            className={`${style.sortChip} ${active ? style.sortChipActive : ""}`}
-                            aria-pressed={active}
-                        >
-                            {label}
-                            {active && <i className={`ph ${sortAsc ? "ph-arrow-up" : "ph-arrow-down"}`}/>}
-                        </button>
-                    );
-                })}
-            </div>
-            <div className={style.scrollContainer}>
+        <div className={style.tableScroll}>
+            <div className={style.table} role="table" aria-label={`${colName} holdings`}>
+                <div className={`${style.gridRow} ${style.head}`} role="row">
+                    <span role="columnheader">{colName}</span>
+                    <span role="columnheader" className={`${style.num} ${style.wideOnly}`}>{colPrice}</span>
+                    <span role="columnheader" className={style.num}>{colDay}</span>
+                    <span role="columnheader" className={`${style.num} ${style.wideOnly}`}>Value</span>
+                    <span role="columnheader" className={style.num}>P&amp;L</span>
+                </div>
                 {sortedList.map((item) => {
                     const {
                         stock,
@@ -269,143 +265,131 @@ const MSNList: React.FC<MSNListProps> = ({list, onClick}) => {
                         buyPrice,
                         profit,
                         profitPercentage,
+                        currentValue,
                         priceUnavailable,
                         pendingQuant,
                         totalQuant,
                         dayDisplay,
-                        pledge,
-                        costBasisDivergence,
                     } = item;
+                    const rowKey = holdingRowKey(stock);
+                    const open = openKey === rowKey;
 
-                    const profitString = formatCurrency(Math.abs(profit));
-                    const profitPercentageString = Math.abs(profitPercentage).toFixed(2);
-                    const formattedLastPrice = formatCurrency(lastPrice);
-                    // Neutral border when price feed errored — green/red would be misleading.
-                    const cardBorderColor = priceUnavailable
-                        ? "var(--color-neutral-600)"
-                        : profit >= 0
-                            ? "oklch(0.80 0.13 155)"
-                            : "oklch(0.74 0.15 25)";
-                    // Quantity shown is the committed position (settled + pending); the T+1
-                    // badge next to it discloses the split.
-                    const formattedQty = formatQuantity(pendingQuant > 0 ? totalQuant : buyQuant);
-                    const formattedBuyPrice = formatCurrency(buyPrice);
-                    // Day-change label + colour (ak-o8p5). Everything comes
-                    // from `dayDisplay` (utils/holdings getRowDayChangeDisplay):
-                    // one direction drives the ₹ sign, the % sign and the
-                    // colour, so they can never disagree. Precedence inside
-                    // the helper keeps ak-7lj3 consume-not-recompute (BE-
-                    // folded ₹ first, % on the same basis) and the ak-quts
-                    // strict unknown gate ("—", never ₹0).
+                    // Quantity shown is the committed position (settled + pending);
+                    // the T+1 tag discloses the split.
+                    const qtyNumber = pendingQuant > 0 ? totalQuant : buyQuant;
+                    const qtyText = isStocks
+                        ? `${formatQuantity(qtyNumber)} qty`
+                        : `${qtyNumber.toLocaleString("en-IN", {minimumFractionDigits: 3, maximumFractionDigits: 3})} units`;
+
+                    // Day change (ak-o8p5): ₹, % and colour from ONE source;
+                    // explicit unknown → "—" + "no basis", never ₹0 (ak-quts).
                     const signChar = dayDisplay.direction < 0 ? "−" : "+";
-                    const percentLabel = dayDisplay.percent !== null
+                    const dayPct = dayDisplay.percent !== null
                         ? `${signChar}${Math.abs(dayDisplay.percent).toFixed(2)}%`
-                        : null;
-                    const dayChangeLabel = !dayDisplay.known
+                        : "";
+                    const dayMain = !dayDisplay.known
                         ? "—"
                         : dayDisplay.amount !== null
-                            ? `${signChar}₹${formatCurrency(Math.abs(dayDisplay.amount))}${percentLabel ? ` (${percentLabel})` : ""}`
-                            : percentLabel ?? "—";
-
-                    const changeClass =
+                            ? `${signChar}₹${formatCurrency(Math.abs(dayDisplay.amount))}`
+                            : dayPct || "—";
+                    const daySub = !dayDisplay.known ? "no basis" : dayDisplay.amount !== null ? dayPct : "";
+                    const dayClass =
                         !dayDisplay.known || dayDisplay.direction === 0
-                            ? style.neutralValue
+                            ? style.muted
                             : dayDisplay.direction > 0
-                                ? style.positiveChange
-                                : style.negativeChange;
+                                ? style.pos
+                                : style.neg;
+                    const dayTitle = !dayDisplay.known
+                        ? "Day basis missing — unknown, not flat"
+                        : asset === "nps"
+                            ? "Change vs last week"
+                            : "Day change";
+
+                    const pnlClass = profit > 0 ? style.pos : profit < 0 ? style.neg : "";
 
                     return (
-                        <button
-                            key={stock.buyCode + stock.buyID}
-                            type="button"
-                            className={style.row}
-                            style={{borderLeft: `3px solid ${cardBorderColor}`}}
-                            onClick={() => onClick(buyCode)}
-                        >
-                            <span className={style.rowSymbol}>{buyCode}</span>
-
-                            <span className={style.rowCurrentBox}>
-                                {priceUnavailable ? (
-                                    <span className={style.priceUnavailable} title={PRICE_UNAVAILABLE_TOOLTIP}>
-                                        <i className="ph ph-warning"/>
-                                        <span>Price unavailable</span>
+                        <div key={rowKey} className={`${style.rowWrap} ${open ? style.rowWrapOpen : ""}`} role="rowgroup">
+                            <button
+                                type="button"
+                                role="row"
+                                className={`${style.gridRow} ${style.row} ${priceUnavailable ? style.rowMuted : ""}`}
+                                onClick={() => onToggle(rowKey)}
+                                aria-expanded={open}
+                            >
+                                <span className={style.nameCell} role="cell">
+                                    <span className={style.nameLine}>
+                                        <span className={style.name} title={buyCode}>{buyCode}</span>
+                                        {pendingQuant > 0 && (
+                                            <span
+                                                className={style.t1Tag}
+                                                title={`${formatQuantity(buyQuant)} settled · ${formatQuantity(pendingQuant)} pending settlement`}
+                                            >
+                                                T+1 {formatQuantity(pendingQuant)}
+                                            </span>
+                                        )}
                                     </span>
-                                ) : (
-                                    <>
-                                        <span className={style.rowCurrentValue}>₹{formattedLastPrice}</span>
-                                        <span className={changeClass}>
-                                            {dayChangeLabel}
-                                            {dayDisplay.sourcesDisagree && (
-                                                <i
-                                                    className={`ph ph-warning ${style.sourcesDisagree}`}
-                                                    title="Sources disagree: the market feed's day change points the other way. Showing the broker figure."
-                                                    aria-label="Sources disagree"
-                                                />
-                                            )}
-                                        </span>
-                                    </>
-                                )}
-                            </span>
-
-                            <span className={style.rowPreviousBox}>
-                                <span className={style.rowMeta}>
-                                    Avg: ₹{formattedBuyPrice}
-                                    {costBasisDivergence && (
-                                        <span
-                                            className={style.costBasisHint}
-                                            title={
-                                                `Broker average is ₹${formatCurrency(costBasisDivergence.broker)} ` +
-                                                `(${costBasisDivergence.percent >= 0 ? "+" : ""}${costBasisDivergence.percent.toFixed(2)}% ` +
-                                                `vs our ₹${formatCurrency(costBasisDivergence.ours)} statement-derived basis). ` +
-                                                `Informational cross-check only — our basis is used for all P&L.`
-                                            }
-                                        >
-                                            <i className="ph ph-info"/>
-                                        </span>
-                                    )}
-                                </span>
-                                <span className={style.rowMeta}>
-                                    Qty: {formattedQty}
-                                    {pendingQuant > 0 && (
-                                        <span
-                                            className={style.t1Chip}
-                                            title={buildT1Tooltip(stock, lastPrice)}
-                                        >
-                                            T+1 {formatQuantity(pendingQuant)}
-                                        </span>
-                                    )}
-                                </span>
-                                {pledge && (
-                                    <span className={style.pledgeLine}>
-                                        {pledge.pledged > 0 && `${formatQuantity(pledge.pledged)} pledged`}
-                                        {pledge.pledged > 0 && pledge.authorised > 0 && " · "}
-                                        {pledge.authorised > 0 && `${formatQuantity(pledge.authorised)} authorised`}
+                                    <span className={style.sub}>
+                                        {qtyText} · avg ₹{formatCurrency(buyPrice)}
                                     </span>
-                                )}
-                            </span>
+                                </span>
 
-                            <span className={style.rowChangeBox}>
                                 {priceUnavailable ? (
                                     <>
-                                        <span className={style.neutralValue}>—</span>
-                                        <span className={style.neutralValue}>—</span>
+                                        <span
+                                            role="cell"
+                                            className={`${style.num} ${style.wideOnly} ${style.warn}`}
+                                            title={PRICE_UNAVAILABLE_TOOLTIP}
+                                        >
+                                            Price unavailable
+                                        </span>
+                                        <span role="cell" className={`${style.num} ${style.muted}`} title="Price unavailable">—</span>
+                                        <span role="cell" className={`${style.num} ${style.wideOnly} ${style.muted}`}>—</span>
+                                        <span role="cell" className={`${style.num} ${style.muted}`}>—</span>
                                     </>
                                 ) : (
                                     <>
-                                        <span className={profit >= 0 ? style.positiveChange : style.negativeChange}>
-                                            {profit >= 0 ? "+" : "−"}₹{profitString}
+                                        <span role="cell" className={`${style.num} ${style.wideOnly}`}>
+                                            ₹{formatCurrency(lastPrice)}
                                         </span>
-                                        <span className={profitPercentage >= 0 ? style.positiveChange : style.negativeChange}>
-                                            {profitPercentage >= 0 ? "+" : "−"}{profitPercentageString}%
+                                        <span role="cell" className={`${style.num} ${style.stack} ${dayClass}`} title={dayTitle}>
+                                            <span>
+                                                {dayMain}
+                                                {dayDisplay.sourcesDisagree && (
+                                                    <i
+                                                        className={`ph ph-warning ${style.disagree}`}
+                                                        title="Sources disagree: the market feed's day change points the other way. Showing the broker figure."
+                                                        aria-label="Sources disagree"
+                                                    />
+                                                )}
+                                            </span>
+                                            {daySub && <span className={style.small}>{daySub}</span>}
+                                        </span>
+                                        <span role="cell" className={`${style.num} ${style.wideOnly}`}>
+                                            ₹{formatCurrency(currentValue)}
+                                        </span>
+                                        <span role="cell" className={`${style.num} ${style.stack} ${pnlClass}`}>
+                                            <span>{profit >= 0 ? "+" : "−"}₹{formatCurrency(Math.abs(profit))}</span>
+                                            <span className={style.small}>
+                                                {profitPercentage >= 0 ? "+" : "−"}{Math.abs(profitPercentage).toFixed(2)}%
+                                            </span>
                                         </span>
                                     </>
                                 )}
-                            </span>
-                        </button>
+                            </button>
+                            {open && (
+                                <MSNDetails
+                                    details={stock}
+                                    displayName={buyCode}
+                                    pledge={item.pledge}
+                                    costBasisDivergence={item.costBasisDivergence}
+                                    onAsk={() => onAsk(buyCode)}
+                                />
+                            )}
+                        </div>
                     );
                 })}
             </div>
-        </>
+        </div>
     );
 };
 
