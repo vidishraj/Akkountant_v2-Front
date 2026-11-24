@@ -3,8 +3,10 @@ import React, {
   useState,
   useContext,
   useCallback,
+  useRef,
   ReactNode,
 } from "react";
+import { CommandLike, isDuplicateSend } from "../utils/commandDedupe";
 import { AgentType, Conversation } from "../services/agentService";
 
 interface AgentChatCommand {
@@ -59,10 +61,16 @@ const AgentChatBridgeProvider: React.FC<AgentChatBridgeProviderProps> = ({
   const [conversationsAgentType, setConversationsAgentType] =
     useState<AgentType | null>(null);
 
-  const setCommand = useCallback(
-    (cmd: AgentChatCommand) => setCommandState(cmd),
-    []
-  );
+  // ak-y35w: drop an identical send_message arriving within the dedupe
+  // window (human double-tap on a dispatchAgent caller). Timed with the
+  // bridge's own clock, not the caller's timestamp.
+  const lastSend = useRef<CommandLike | null>(null);
+  const setCommand = useCallback((cmd: AgentChatCommand) => {
+    const received: CommandLike = { type: cmd.type, payload: cmd.payload, timestamp: Date.now() };
+    if (isDuplicateSend(lastSend.current, received)) return;
+    if (cmd.type === "send_message") lastSend.current = received;
+    setCommandState(cmd);
+  }, []);
   const clearCommand = useCallback(() => setCommandState(null), []);
 
   const setConversations = useCallback(
