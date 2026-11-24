@@ -20,6 +20,8 @@ import {useMessage} from "./contexts/MessageContext.tsx";
 import {useKite} from "./contexts/KiteContext.tsx";
 import {useNavigate} from "react-router-dom";
 import Hero from './pages/Hero/Hero.tsx';
+import NotFound from "./pages/NotFound/NotFound.tsx";
+import AppLoading from "./components/AppLoading/AppLoading.tsx";
 
 function App() {
 
@@ -107,10 +109,15 @@ function App() {
         handleKiteCallback();
     }, [navigate, setLoading, setPayload, kiteDispatch]);
 
+    // ak-063w: render the loader OUTSIDE <Routes> — a text child inside
+    // <Routes> is ignored by React Router, so the old "Loading....." never
+    // showed (the page was blank while auth resolved).
+    if (loading) return <AppLoading/>;
+
     return (
         <Routes>
             {
-                loading ? <>Loading.....</> : <>
+                <>
                     <Route path="/" element={<Hero />} />
                     <Route path="/login" element={<Login/>}/>
                     <Route path="/home" element={<PrivateRoute><Home/></PrivateRoute>}/>
@@ -122,6 +129,8 @@ function App() {
                     <Route path="/freelance" element={<PrivateRoute><Freelance/></PrivateRoute>}/>
                     <Route path="/files" element={<PrivateRoute><Files/></PrivateRoute>}/>
                     <Route path="/wealth-digest" element={<PrivateRoute><WealthDigest/></PrivateRoute>}/>
+                    {/* ak-063w: catch-all 404 (there was none). */}
+                    <Route path="*" element={<NotFound/>}/>
                 </>
             }
         </Routes>
