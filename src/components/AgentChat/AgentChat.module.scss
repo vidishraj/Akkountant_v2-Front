@@ -398,6 +398,160 @@
   line-height: 1.5;
 }
 
+/* ak-10f2: preview card title — design "Permission needed · <op>" is
+ * sentence case, 13.5px/500 (the uppercase kicker stays for legacy cards). */
+.confirmTitle {
+  font-size: 13.5px;
+  letter-spacing: 0;
+  text-transform: none;
+  font-weight: 500;
+  color: var(--ac-text);
+
+  .confirmDialogMutation &,
+  .confirmDialogDestructive & {
+    color: var(--ac-text);
+  }
+
+  i {
+    font-size: 16px;
+  }
+  .confirmDialogMutation & i {
+    color: var(--ac-accent);
+  }
+  .confirmDialogDestructive & i {
+    color: var(--ac-error);
+  }
+}
+
+/* ak-10f2: field-by-field preview (ak-2ye9 contract) — design
+ * "Permission needed · <op>" card: muted labels, values as stored. */
+.confirmSub {
+  font-size: 12px;
+  color: var(--color-accent-300);
+
+  .confirmDialogDestructive & {
+    color: var(--ac-text-muted);
+  }
+}
+
+.confirmChanged {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 12.5px;
+  color: oklch(0.82 0.12 75);
+
+  i {
+    margin-top: 2px;
+  }
+}
+
+.confirmFields {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 14px;
+  margin: 0;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.confirmFieldLabel {
+  color: var(--color-neutral-400);
+}
+
+.confirmFieldValue {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--ac-text);
+  overflow-wrap: anywhere;
+}
+
+.confirmFieldWarn {
+  color: oklch(0.82 0.12 75);
+}
+
+.confirmFieldNote {
+  font-size: 11.5px;
+  color: var(--color-neutral-500);
+}
+
+.confirmFieldNoteWarn {
+  font-size: 11.5px;
+  color: oklch(0.82 0.12 75);
+}
+
+/* ak-10f2: decided proposal + BE outcome line (design gate states). */
+.proposalRecord {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.proposalDecision {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--color-neutral-500);
+}
+
+.proposalPending {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--color-neutral-300);
+}
+
+.outcomeLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 1px var(--color-neutral-800);
+  font-size: 12.5px;
+  color: var(--ac-text);
+
+  i {
+    font-size: 16px;
+    flex: none;
+  }
+}
+
+.outcome_recorded i {
+  color: oklch(0.80 0.13 155);
+}
+
+.outcome_failed {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, oklch(0.82 0.12 75) 45%, transparent);
+
+  i {
+    color: oklch(0.82 0.12 75);
+  }
+}
+
+.outcome_not_executed,
+.outcome_cancelled {
+  color: var(--color-neutral-400);
+}
+
+/* ak-u8c4: revoke unconfirmed (token store errored) — subtle note. */
+.outcomeRevokeNote {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 11.5px;
+  color: oklch(0.82 0.12 75);
+
+  i {
+    margin-top: 2px;
+  }
+}
+
 .confirmActions {
   display: flex;
   gap: 10px;

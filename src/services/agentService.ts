@@ -18,7 +18,8 @@ export interface SSEEvent {
     | "error"
     | "partial_assistant"
     | "conversation_id"
-    | "file_attachment";
+    | "file_attachment"
+    | "outcome";
   content?: string;
   tool?: string;
   input?: Record<string, unknown>;
@@ -52,6 +53,52 @@ export interface SSEEvent {
   // Absent on pre-ak-npdf BE payloads; AgentChat falls back to the legacy
   // startsWith("delete") name heuristic in that case.
   destructiveness?: "destructive" | "mutation" | "read";
+  // ak-10f2 / ak-2ye9: field-by-field preview on `confirm` events, built
+  // by the BE from the SAME args the confirm_id binds (preview == write).
+  preview?: ConfirmPreview;
+  // ak-2ye9: why the gate fired — "web_fetch_prior_in_turn" (ak-6k2m) or
+  // "args_changed_since_confirm" (Apply turn called the tool with
+  // different args; nothing ran, this is a NEW proposal).
+  reason?: string;
+  // ak-2ye9 `outcome` event fields (confirm_id/tool/message shared above).
+  status?: OutcomeStatus;
+  recorded?: boolean;
+  // ak-u8c4: on cancelled / not_executed — false means the token store
+  // errored, so the revoke isn't confirmed (nothing was recorded).
+  revoked?: boolean;
+}
+
+/** ak-2ye9: one row of the confirm preview, in display order. */
+export interface ConfirmPreviewField {
+  key: string;
+  label: string;
+  /** Unformatted (numbers are JSON numbers); `changes` is a string list. */
+  value: string | number | boolean | string[];
+  /** nav: computed by the BE as amount ÷ units (stored unrounded). */
+  derived?: boolean;
+  /** date: the insert's parser can't read it — the write will reject it. */
+  unparsed?: boolean;
+}
+
+export type ConfirmOp = "insert" | "delete" | "delete_all" | "update" | "sync" | "scan";
+
+export interface ConfirmPreview {
+  op: ConfirmOp | string;
+  op_label: string;
+  fields: ConfirmPreviewField[];
+}
+
+export type OutcomeStatus = "recorded" | "failed" | "not_executed" | "cancelled";
+
+/** ak-2ye9: final line for a token-path proposal. */
+export interface ConfirmOutcome {
+  confirmId: string;
+  tool: string;
+  status: OutcomeStatus;
+  recorded: boolean;
+  message: string;
+  /** ak-u8c4: cancelled/not_executed only; false = revoke unconfirmed. */
+  revoked?: boolean;
 }
 
 /**
@@ -181,7 +228,12 @@ interface StreamCallbacks {
     message: string,
     destructiveness?: "destructive" | "mutation" | "read",
     confirmId?: string,
+    // ak-10f2: structured preview + gate reason (absent on older BEs →
+    // render the legacy single-string card from `message`).
+    extra?: { preview?: ConfirmPreview; reason?: string },
   ) => void;
+  // ak-10f2 / ak-2ye9: outcome of a token-path proposal.
+  onOutcome?: (outcome: ConfirmOutcome) => void;
   onDone: (mutations: string[]) => void;
   onError: (message: string) => void;
   onPartialAssistant?: (content: object[]) => void;
@@ -302,6 +354,23 @@ class ServerResponseError extends Error {
   }
 }
 
+/** Defensive shape check — a malformed preview falls back to the legacy card. */
+function isConfirmPreview(p: unknown): p is ConfirmPreview {
+  if (!p || typeof p !== "object") return false;
+  const o = p as { op_label?: unknown; fields?: unknown };
+  return (
+    typeof o.op_label === "string" &&
+    Array.isArray(o.fields) &&
+    o.fields.every(
+      (f) =>
+        !!f &&
+        typeof f === "object" &&
+        typeof (f as { key?: unknown }).key === "string" &&
+        typeof (f as { label?: unknown }).label === "string",
+    )
+  );
+}
+
 /**
  * POSTs a chat turn to /agent/chat and streams the SSE response through the
  * provided callbacks. Uses `@microsoft/fetch-event-source` rather than the
@@ -325,6 +394,11 @@ export async function streamAgentChat(
   // absent/empty the BE falls through to the legacy `confirmed_tools`
   // name-list (same wire envelope — dual-accept during migration).
   confirmedCalls?: string[],
+  // ak-10f2 / ak-2ye9: confirm_ids the user cancelled THIS turn. The BE
+  // revokes them before anything runs and emits outcome "cancelled".
+  // Callers must send each id at most once (revocation is best-effort
+  // across workers until ak-erkm).
+  cancelledCalls?: string[],
 ): Promise<void> {
   const authHeader = await getFirebaseAuth();
 
@@ -346,6 +420,9 @@ export async function streamAgentChat(
         confirmed_tools: confirmedTools,
         ...(confirmedCalls && confirmedCalls.length > 0
           ? { confirmed_calls: confirmedCalls }
+          : {}),
+        ...(cancelledCalls && cancelledCalls.length > 0
+          ? { cancelled_calls: cancelledCalls }
           : {}),
         // Only include attachments when present — keeps the wire format clean and
         // lets older backends ignore the field entirely.
@@ -410,7 +487,26 @@ export async function streamAgentChat(
               // Undefined on pre-ak-dixt payloads; the AgentChat consumer
               // falls back to the legacy name-list path when absent.
               event.confirm_id,
+              {
+                preview: isConfirmPreview(event.preview) ? event.preview : undefined,
+                reason: typeof event.reason === "string" ? event.reason : undefined,
+              },
             );
+            break;
+          case "outcome":
+            if (
+              typeof event.confirm_id === "string" &&
+              typeof event.status === "string"
+            ) {
+              callbacks.onOutcome?.({
+                confirmId: event.confirm_id,
+                tool: event.tool || "",
+                status: event.status,
+                recorded: event.recorded === true,
+                message: event.message || "",
+                ...(typeof event.revoked === "boolean" ? { revoked: event.revoked } : {}),
+              });
+            }
             break;
           case "partial_assistant":
             callbacks.onPartialAssistant?.(

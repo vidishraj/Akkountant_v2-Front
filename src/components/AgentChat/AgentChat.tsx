@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import { Fragment, useState, useRef, useEffect, useCallback } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
@@ -12,7 +12,10 @@ import {
   AgentMessage,
   ServerConversationMessage,
   ServerAttachmentMeta,
+  type ConfirmOutcome,
+  type ConfirmPreview,
 } from "../../services/agentService";
+import { formatPreviewField, opVerb, OUTCOME_ICON } from "./confirmPreviewFormat";
 import styles from "./AgentChat.module.scss";
 import { useAgentChatBridge } from "../../contexts/AgentChatBridgeContext";
 import { useMessage } from "../../contexts/MessageContext";
@@ -130,6 +133,27 @@ interface ConfirmState {
   // legacy `confirmedTools` safety-net list instead (one-release
   // fallback per bead).
   confirmId?: string;
+  // ak-10f2 / ak-2ye9: structured preview (absent on older BEs → legacy
+  // single-string card) and the gate reason.
+  preview?: ConfirmPreview;
+  reason?: string;
+}
+
+/**
+ * ak-10f2: a decided proposal, kept OUT of `messages` (so it never reaches
+ * the /agent/chat payload) and rendered before the message at
+ * `beforeIndex`. The outcome line fills in when the BE's `outcome` event
+ * for `confirmId` arrives.
+ */
+interface ProposalRecord {
+  id: string;
+  confirmId?: string;
+  tool: string;
+  opLabel: string;
+  verb: string;
+  decision: "confirmed" | "cancelled";
+  beforeIndex: number;
+  outcome?: ConfirmOutcome;
 }
 
 const TOOL_LABELS: Record<string, string> = {
@@ -263,6 +287,13 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
   // server-signed HMAC tokens the BE mints per tool-use.
   const [confirmedTools, setConfirmedTools] = useState<string[]>([]);
   const [confirmedCalls, setConfirmedCalls] = useState<string[]>([]);
+  // ak-10f2: decided proposals + their outcome lines.
+  const [proposals, setProposals] = useState<ProposalRecord[]>([]);
+  // ak-10f2 / ak-2ye9 delta 5: confirm_ids the user cancelled. Revocation
+  // is best-effort across BE workers (until ak-erkm), so a cancelled id is
+  // NEVER sent again — not in confirmed_calls, not in cancelled_calls.
+  // Session-lifetime on purpose (survives conversation switches).
+  const cancelledIdsRef = useRef<Set<string>>(new Set());
   const [isRecording, setIsRecording] = useState(false);
   const [activeConversationId, setActiveConversationId] = useState<number | null>(null);
   const [conversationsLoading, setConversationsLoading] = useState(false);
@@ -347,6 +378,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
     // slices in lockstep + stops consumed tokens from accumulating
     // across agent-type / conversation switches.
     setConfirmedCalls([]);
+    setProposals([]);
     partialAssistantRef.current = null;
     setPendingAttachments([]);
     void refreshConversations(agentType);
@@ -358,6 +390,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
     setMessages([]);
     setConfirmedTools([]);
     setConfirmedCalls([]);  // ak-z8uc m1
+    setProposals([]);
     partialAssistantRef.current = null;
     setPendingAttachments([]);
   }, [isLoading]);
@@ -373,6 +406,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
       setMessages([]);
       setConfirmedTools([]);
       setConfirmedCalls([]);  // ak-z8uc m1
+      setProposals([]);
       partialAssistantRef.current = null;
       setPendingAttachments([]);
       setConversationsError(null);
@@ -407,6 +441,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
         setMessages([]);
         setConfirmedTools([]);
         setConfirmedCalls([]);  // ak-z8uc m1
+        setProposals([]);
         partialAssistantRef.current = null;
         setPendingAttachments([]);
       }
@@ -602,7 +637,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
       // first-confirm click (BE then re-prompts; token lands on the
       // second click). The override argument closes the timing gap
       // deterministically. Reviewer-suggested shape.
-      overrides?: { confirmCall?: string; confirmTool?: string },
+      overrides?: { confirmCall?: string; confirmTool?: string; cancelCall?: string },
     ) => {
       const messageText = text || inputText.trim();
       // Block sends while uploads are still in flight; lets a user with only
@@ -687,9 +722,14 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
        // turns has landed yet. State setters still fire for the
        // multi-turn confirm history; the override only guarantees
        // the FIRST retry carries the arming result.
-      const effectiveCalls = overrides?.confirmCall
-        ? [...confirmedCalls, overrides.confirmCall]
-        : confirmedCalls;
+      // ak-10f2 delta 5: a cancelled id never rides along again.
+      const effectiveCalls = (
+        overrides?.confirmCall
+          ? [...confirmedCalls, overrides.confirmCall]
+          : confirmedCalls
+      ).filter((c) => !cancelledIdsRef.current.has(c));
+      // Sent exactly once — on the "No, cancel" turn that cancelled it.
+      const cancelCalls = overrides?.cancelCall ? [overrides.cancelCall] : undefined;
       const effectiveTools = overrides?.confirmTool
         ? [...confirmedTools, overrides.confirmTool]
         : confirmedTools;
@@ -736,9 +776,33 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
           onToolExec: (tool) => {
             setActiveTool(tool);
           },
-          onConfirm: (tool, input, message, destructiveness, confirmId) => {
+          onConfirm: (tool, input, message, destructiveness, confirmId, extra) => {
             setActiveTool(null);
-            setConfirmDialog({ tool, input, message, destructiveness, confirmId });
+            // ak-2ye9 delta 3: "args_changed_since_confirm" arrives as a
+            // brand-new proposal (new preview + confirm_id); the old id
+            // later closes with outcome not_executed on its own record.
+            setConfirmDialog({
+              tool,
+              input,
+              message,
+              destructiveness,
+              confirmId,
+              preview: extra?.preview,
+              reason: extra?.reason,
+            });
+          },
+          onOutcome: (outcome) => {
+            // Attach to the decided proposal it belongs to; a token whose
+            // proposal finished must not be echoed on later turns.
+            setProposals((prev) =>
+              prev.map((p) =>
+                p.confirmId === outcome.confirmId ? { ...p, outcome } : p,
+              ),
+            );
+            setConfirmedCalls((prev) => prev.filter((c) => c !== outcome.confirmId));
+            // Terminal for this id: never send it again (ak-2ye9 delta 5;
+            // matters most when ak-u8c4 reports revoked:false).
+            cancelledIdsRef.current.add(outcome.confirmId);
           },
           onPartialAssistant: (content) => {
             partialAssistantRef.current = content;
@@ -829,6 +893,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
           // persisted-tokens list so the first retry doesn't rely on
           // the setState landing before this closure reads it.
           effectiveCalls.length > 0 ? effectiveCalls : undefined,
+          cancelCalls,
         );
       } catch (err) {
         setIsLoading(false);
@@ -864,20 +929,35 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
     (approved: boolean) => {
       if (!confirmDialog) return;
 
+      const token = confirmDialog.confirmId && confirmDialog.confirmId.length > 0
+        ? confirmDialog.confirmId
+        : undefined;
+      const isDestructive =
+        confirmDialog.destructiveness === "destructive" ||
+        (confirmDialog.destructiveness === undefined &&
+          confirmDialog.tool.startsWith("delete"));
+      // ak-10f2: keep a record of the decision in the thread; its outcome
+      // line fills in from the BE `outcome` event (token path only).
+      setProposals((prev) => [
+        ...prev,
+        {
+          id: `${token ?? confirmDialog.tool}-${Date.now()}`,
+          confirmId: token,
+          tool: confirmDialog.tool,
+          opLabel: confirmDialog.preview?.op_label || TOOL_LABELS[confirmDialog.tool] || confirmDialog.tool,
+          verb: opVerb(confirmDialog.preview, isDestructive),
+          decision: approved ? "confirmed" : "cancelled",
+          // Rendered right after the "Yes, proceed / No, cancel" user
+          // message that sendMessage appends below.
+          beforeIndex: messages.length + 1,
+        },
+      ]);
+
       if (approved) {
-        // ak-z8uc / ak-dixt: prefer the server-signed token path
-        // when the confirm SSE event carried a `confirm_id`. Fall
-        // back to the legacy name-list only when the token is
-        // missing (pre-ak-dixt BE or a transient drop) — logged
-        // loudly so a persistent regression surfaces on inspection.
-        //
-        // ak-z8uc MAJOR (reviewer): pass the just-confirmed value as
-        // an explicit `overrides` arg to sendMessage so the retry's
-        // POST body contains it regardless of whether the setState
-        // for persistence has landed under this render. The setState
-        // still fires for subsequent turns in the same conversation.
-        const token = confirmDialog.confirmId;
-        if (token && token.length > 0) {
+        // ak-z8uc / ak-dixt: prefer the server-signed token path; the
+        // just-confirmed value rides as an explicit override so the
+        // retry's POST body carries it regardless of setState timing.
+        if (token && !cancelledIdsRef.current.has(token)) {
           setConfirmedCalls((prev) => [...prev, token]);
           sendMessage(`Yes, proceed with ${confirmDialog.tool}`, {
             confirmCall: token,
@@ -897,13 +977,55 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
             confirmTool: confirmDialog.tool,
           });
         }
+      } else if (token && !cancelledIdsRef.current.has(token)) {
+        // ak-2ye9: revoke server-side; remember locally so it is never
+        // re-sent (delta 5).
+        cancelledIdsRef.current.add(token);
+        setConfirmedCalls((prev) => prev.filter((c) => c !== token));
+        sendMessage("No, cancel that operation.", { cancelCall: token });
       } else {
         sendMessage("No, cancel that operation.");
       }
       setConfirmDialog(null);
     },
-    [confirmDialog, sendMessage]
+    [confirmDialog, sendMessage, messages.length]
   );
+
+  // ak-10f2: a decided proposal — "You confirmed/cancelled …" plus the BE
+  // outcome line once it arrives (design: Investment Assistant gate).
+  const renderProposalRecord = (p: ProposalRecord) => {
+    const o = p.outcome;
+    const waiting = !o && p.decision === "confirmed" && !!p.confirmId && isLoading;
+    return (
+      <div key={p.id} className={styles.proposalRecord}>
+        <span className={styles.proposalDecision}>
+          <i className="ph ph-shield-check" aria-hidden />
+          {p.decision === "confirmed" ? `You confirmed: ${p.opLabel}` : `You cancelled: ${p.opLabel}`}
+        </span>
+        {waiting && (
+          <span className={styles.proposalPending}>
+            <span className={styles.spinner} aria-hidden />
+            {`Applying ${p.verb}…`}
+          </span>
+        )}
+        {o && (
+          <div
+            className={`${styles.outcomeLine} ${styles[`outcome_${o.status}` as "outcome_recorded"]}`}
+            role="status"
+          >
+            <i className={OUTCOME_ICON[o.status]} aria-hidden />
+            <span>{o.message || (o.recorded ? "Recorded." : "Nothing recorded.")}</span>
+          </div>
+        )}
+        {o && o.revoked === false && (
+          <span className={styles.outcomeRevokeNote}>
+            <i className="ph ph-info" aria-hidden />
+            The server couldn't confirm this approval was cancelled. Nothing was recorded, and this app won't send it again.
+          </span>
+        )}
+      </div>
+    );
+  };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -1061,8 +1183,11 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
 
           <div className={styles.messages}>
             {messages.map((msg, i) => (
+              <Fragment key={i}>
+              {proposals
+                .filter((p) => p.beforeIndex === i)
+                .map((p) => renderProposalRecord(p))}
               <div
-                key={i}
                 className={`${styles.message} ${
                   msg.role === "user"
                     ? styles.userMessage
@@ -1127,7 +1252,11 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
                   )
                 )}
               </div>
+              </Fragment>
             ))}
+            {proposals
+              .filter((p) => p.beforeIndex >= messages.length)
+              .map((p) => renderProposalRecord(p))}
 
             {isLoading && !activeTool && !streamedText && !confirmDialog && (
               <div className={styles.thinkingIndicator}>
@@ -1181,25 +1310,66 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
               const yesClass = isDestructive
                 ? styles.confirmYesDestructive
                 : styles.confirmYesMutation;
-              const yesLabel = isDestructive ? "Confirm delete" : "Apply";
+              const preview = confirmDialog.preview;
+              const verb = opVerb(preview, isDestructive);
+              const yesLabel = preview
+                ? `Confirm ${verb}`
+                : isDestructive ? "Confirm delete" : "Apply";
               return (
                 <div
                   className={`${styles.confirmDialog} ${variantClass}`}
                   role="alertdialog"
                   aria-label={isDestructive ? "Confirm destructive action" : "Confirm agent action"}
                 >
-                  <div className={styles.confirmKicker}>
+                  <div className={`${styles.confirmKicker} ${preview ? styles.confirmTitle : ""}`}>
                     <i
-                      className={`ph ${isDestructive ? "ph-warning" : "ph-sparkle"}`}
+                      className={`${isDestructive ? "ph ph-warning" : "ph-fill ph-shield-check"}`}
                       aria-hidden
                     />
                     <span>
-                      {isDestructive ? "Destructive action" : "Agent wants to apply a change"}
+                      {preview
+                        ? `Permission needed · ${preview.op_label}`
+                        : isDestructive ? "Destructive action" : "Agent wants to apply a change"}
                     </span>
                   </div>
-                  <div className={styles.confirmMessage}>
-                    {confirmDialog.message}
-                  </div>
+                  {confirmDialog.reason === "args_changed_since_confirm" && (
+                    <div className={styles.confirmChanged} role="status">
+                      <i className="ph ph-arrows-clockwise" aria-hidden />
+                      <span>The details changed since you confirmed, so nothing was applied. Review the new details.</span>
+                    </div>
+                  )}
+                  {preview ? (
+                    <>
+                      <div className={styles.confirmSub}>
+                        Nothing changes until you confirm. Review exactly what will be saved:
+                      </div>
+                      <dl className={styles.confirmFields}>
+                        {preview.fields.map((f) => {
+                          const row = formatPreviewField(f);
+                          return (
+                            <Fragment key={`${f.key}-${f.label}`}>
+                              <dt className={styles.confirmFieldLabel}>{row.label}</dt>
+                              <dd className={styles.confirmFieldValue}>
+                                <span className={row.warn ? styles.confirmFieldWarn : undefined}>
+                                  {row.warn && <i className="ph ph-warning" aria-hidden />} {row.value}
+                                </span>
+                                {row.note && (
+                                  <span className={row.warn ? styles.confirmFieldNoteWarn : styles.confirmFieldNote}>
+                                    {row.note}
+                                  </span>
+                                )}
+                              </dd>
+                            </Fragment>
+                          );
+                        })}
+                      </dl>
+                    </>
+                  ) : (
+                    /* Legacy / older BE: single-string card (ak-2ye9 fallback). */
+                    <div className={styles.confirmMessage}>
+                      {confirmDialog.message}
+                    </div>
+                  )}
                   <div className={styles.confirmActions}>
                     <button
                       type="button"
