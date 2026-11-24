@@ -132,9 +132,9 @@ const RealizedPnL: React.FC = () => {
                                 aria-expanded={isExpanded}
                             >
                                 <span className={style.rowSymbol}>{group.symbol}</span>
-                                <span className={style.historicalMeta}>
-                                    <span>{group.trades.length} trade{group.trades.length !== 1 ? "s" : ""}</span>
-                                    <span>Qty: {group.totalQty}</span>
+                                {/* ak-dopp: design one-liner "N trades · Qty N". */}
+                                <span className={style.historicalMetaInline}>
+                                    {group.trades.length} trade{group.trades.length !== 1 ? "s" : ""} · Qty {group.totalQty}
                                 </span>
                                 <span className={style.historicalPnl}>
                                     <span style={{color: isPositive ? CLR_GAIN : CLR_LOSS}}>
@@ -164,6 +164,16 @@ const RealizedPnL: React.FC = () => {
                     );
                 })}
             </div>
+            {/* ak-dopp: design footer. BE totals — the same numbers as the
+                hero "Realized P&L" tile, so the two can't disagree. */}
+            <span className={style.historyFooter}>
+                Equity P&amp;L{" "}
+                <span style={{color: data.netRealizedPnL >= 0 ? CLR_GAIN : CLR_LOSS}}>
+                    {data.netRealizedPnL >= 0 ? "+" : "−"}₹{formatCurrency(Math.abs(data.netRealizedPnL))}
+                </span>{" "}
+                across {data.tradeCount.toLocaleString("en-IN")} trade{data.tradeCount !== 1 ? "s" : ""}
+                {" · "}{sortedGroups.length} symbol{sortedGroups.length !== 1 ? "s" : ""}
+            </span>
         </>
     );
 };

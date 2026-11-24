@@ -173,6 +173,15 @@ const FOSection: React.FC = () => {
                     );
                 })}
             </div>
+            {/* ak-dopp: design footer, from the BE totals that feed the hero
+                "F&O P&L" tile. */}
+            <span className={style.historyFooter}>
+                F&amp;O P&amp;L{" "}
+                <span style={{color: data.netPnL >= 0 ? CLR_GAIN : CLR_LOSS}}>
+                    {data.netPnL >= 0 ? "+" : "−"}₹{formatCurrency(Math.abs(data.netPnL))}
+                </span>{" "}
+                across {data.tradeCount.toLocaleString("en-IN")} trade{data.tradeCount !== 1 ? "s" : ""}
+            </span>
         </>
     );
 };

@@ -33,6 +33,13 @@ interface ModalProps {
 const ResponsiveDataModal: React.FC<ModalProps> = ({open, onClose, title, data}) => {
     const isObjectData = data && typeof data === "object" && !Array.isArray(data);
     const isGold = title.toLowerCase() === "gold";
+    const isPpf = title.toLowerCase() === "ppf";
+    // ak-dopp: design footnote (dlg "rates"). Wording avoids dated claims.
+    const note = isGold
+        ? "Benchmark price per 10g by purity."
+        : isPpf
+            ? "Government-notified PPF rates by period."
+            : "Declared EPFO rates by financial year.";
 
     const panelRef = useRef<HTMLDivElement>(null);
     useModalA11y({open, panelRef: panelRef as React.RefObject<HTMLElement>});
@@ -61,14 +68,6 @@ const ResponsiveDataModal: React.FC<ModalProps> = ({open, onClose, title, data})
             >
                 <div className={style.header}>
                     <span className={style.title}>{title.toUpperCase()} Rates</span>
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        className={`btn btn-icon ${style.closeBtn}`}
-                        aria-label="Close"
-                    >
-                        <i className="ph ph-x"/>
-                    </button>
                 </div>
 
                 <div className={style.body}>
@@ -118,11 +117,12 @@ const ResponsiveDataModal: React.FC<ModalProps> = ({open, onClose, title, data})
                     </div>
                 </div>
 
+                <span className={style.note}>{note}</span>
                 <div className={style.footer}>
                     <button
                         type="button"
                         onClick={onClose}
-                        className={`btn btn-primary ${style.closeAction}`}
+                        className={`btn btn-secondary ${style.closeAction}`}
                     >
                         Close
                     </button>

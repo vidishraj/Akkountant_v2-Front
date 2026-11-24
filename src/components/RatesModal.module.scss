@@ -12,14 +12,17 @@
     padding: 16px;
 }
 
+/* ak-dopp: design dlg "rates" — compact surface dialog (420px). */
 .panel {
     display: flex;
     flex-direction: column;
+    gap: 12px;
     width: 100%;
-    max-width: 440px;
+    max-width: 420px;
     max-height: 80vh;
-    border-radius: var(--radius-md);
-    background: var(--color-bg);
+    padding: 20px;
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
     box-shadow: var(--shadow-lg);
     color: var(--color-text);
     font-family: var(--font-body);
@@ -30,22 +33,13 @@
 .header {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    padding: 14px 18px;
-    border-bottom: 1px solid var(--color-divider);
 }
 
 .title {
     font-family: var(--font-heading);
-    font-size: 15px;
+    font-size: 18px;
     font-weight: 500;
     letter-spacing: -0.01em;
-}
-
-.closeBtn {
-    width: 30px !important;
-    height: 30px !important;
-    color: var(--color-neutral-400);
 }
 
 .body {
@@ -64,8 +58,9 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 10px;
-    padding: 10px 18px;
+    padding: 8px 4px;
     background: var(--color-surface);
+    border-bottom: 1px solid var(--color-divider);
     color: var(--color-neutral-400);
     font-size: 11px;
     letter-spacing: 0.06em;
@@ -80,7 +75,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 10px;
-    padding: 9px 18px;
+    padding: 8px 4px;
     font-size: 13px;
     align-items: center;
 
@@ -94,18 +89,20 @@
 }
 
 .rowAccent {
-    color: var(--color-accent-200);
+    color: var(--color-accent-300);
     font-weight: 500;
+}
+
+.note {
+    font-size: 12px;
+    color: var(--color-neutral-500);
 }
 
 .footer {
     display: flex;
-    padding: 12px 18px;
-    border-top: 1px solid var(--color-divider);
+    justify-content: flex-end;
 }
 
 .closeAction {
-    flex: 1;
-    justify-content: center;
     font-size: 13px !important;
 }
