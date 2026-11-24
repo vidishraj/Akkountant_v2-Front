@@ -146,3 +146,12 @@ button:focus-visible {
         background-color: #f9f9f9;
     }
 }
+
+/* ak-wzgi (I1): with the assistant docked (≥1280px) the page keeps a lane
+ * free for it instead of being covered. AgentChat toggles the class. */
+@media (min-width: 1280px) {
+    body.agent-docked .layout > .content {
+        padding-right: 384px;
+        box-sizing: border-box;
+    }
+}

@@ -116,6 +116,9 @@ interface ChatMessage {
   // Rendered as pills above the bubble content; not echoed to the API
   // (the API receives the ids out-of-band via streamAgentChat's attachments param).
   attachments?: AttachmentMeta[];
+  // ak-wzgi (I6): finished tool steps for this assistant reply (display
+  // only — never sent back to /agent/chat).
+  steps?: string[];
 }
 
 interface ConfirmState {
@@ -214,6 +217,55 @@ const AGENT_TITLES: Record<AgentType, string> = {
   freelance: "Freelance Assistant",
 };
 
+// ak-wzgi (I2): design subtitles. The investment line ("never places
+// trades") is checked against BE agent_tools.INVESTMENT_TOOLS — no order /
+// GTT / alert-creating tool exists (get_kite_gtts / get_kite_alerts read only).
+const AGENT_SUBTITLES: Record<AgentType, string> = {
+  investment: "Records, reads and researches your portfolio — never places trades",
+  transaction: "Searches, sums and explains your ledger",
+  freelance: "Invoices, customers and earnings",
+};
+
+// ak-wzgi (I4): empty-state prompt groups. Every prompt maps to a real BE
+// tool for that agent (agent_tools.py). Clicking SENDS at once (live
+// behaviour, lead: until the Overseer decides on "fill, do not send").
+const CAPABILITIES: Record<AgentType, { label: string; icon: string; items: string[] }[]> = {
+  investment: [
+    { label: "Record", icon: "ph-plus-circle", items: ["I want to add a new Mutual Fund investment.", "I want to add a new PPF deposit."] },
+    { label: "Read your portfolio", icon: "ph-chart-pie-slice", items: ["What's my MF allocation right now?", "How much have I booked in realized P&L this fiscal year?"] },
+    { label: "Research · cited", icon: "ph-globe-simple", items: ["What news moved my top holding this week?", "What's the current repo rate?"] },
+    { label: "Kite & monitoring", icon: "ph-plugs", items: ["My Kite token is expired — give me the reconnect link.", "What are my open GTTs and how close are they to firing?"] },
+    { label: "Emails & statements", icon: "ph-envelope-simple", items: ["Find my latest NPS statement email and show me the balance."] },
+  ],
+  transaction: [
+    { label: "Search & sum", icon: "ph-magnifying-glass", items: ["How much did I spend on food delivery last month?", "Show my largest debits this week."] },
+    { label: "Statements & emails", icon: "ph-envelope-simple", items: ["Which banks have I opted into?", "Scan my emails for new transactions."] },
+  ],
+  freelance: [
+    { label: "Invoices", icon: "ph-receipt", items: ["Which invoices are overdue?", "Draft a follow-up for my oldest overdue invoice."] },
+    { label: "Earnings", icon: "ph-chart-line-up", items: ["How much did I earn this quarter?", "Who are my top customers by revenue?"] },
+  ],
+};
+
+// ak-wzgi (I4): what the agent can't do — investment only (the design's
+// note), verified against INVESTMENT_TOOLS. The design's "scanned PDFs need
+// a text layer" line is left out: not verifiable from the tool list.
+const AGENT_LIMITS: Partial<Record<AgentType, string>> = {
+  investment:
+    "Can't place or modify orders, GTTs or alerts, edit cost basis directly, or read bank transactions (that's the Transactions assistant).",
+};
+
+// ak-wzgi (I12): two follow-up suggestions above the composer.
+const COMPOSER_PROMPTS: Record<AgentType, string[]> = {
+  investment: ["What's my MF allocation right now?", "My Kite token is expired — give me the reconnect link."],
+  transaction: ["Show my largest debits this week.", "How much did I spend last month?"],
+  freelance: ["Which invoices are overdue?", "How much did I earn this quarter?"],
+};
+
+// ak-wzgi (I1): at this width the panel docks beside the page instead of
+// covering it (design: docked aside, page stays usable).
+const DOCK_QUERY = "(min-width: 1280px)";
+
 // One-shot per browser session: clear the legacy localStorage cache that
 // ak-5v9 retires. Idempotent thereafter — repeated calls are no-ops once the
 // keys are gone.
@@ -287,6 +339,11 @@ const transformServerMessages = (
 
 const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
   const [isOpen, setIsOpen] = useState(false);
+  const [isWide, setIsWide] = useState<boolean>(
+    () => typeof window !== "undefined" && !!window.matchMedia?.(DOCK_QUERY).matches,
+  );
+  // ak-wzgi (I10): this thread was loaded from server history.
+  const [loadedFromHistory, setLoadedFromHistory] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputText, setInputText] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -343,8 +400,27 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
   // behave elsewhere (Slack, Teams, ChatGPT). Esc-to-close is NOT handled
   // by the hook (chat may want Esc to clear a draft rather than close);
   // the backdrop click already provides the explicit close.
+  // ak-wzgi (I1): track the dock breakpoint.
+  useEffect(() => {
+    const mq = window.matchMedia?.(DOCK_QUERY);
+    if (!mq) return;
+    const onChange = () => setIsWide(mq.matches);
+    onChange();
+    mq.addEventListener?.("change", onChange);
+    return () => mq.removeEventListener?.("change", onChange);
+  }, []);
+  const docked = isOpen && isWide;
+  // Docked → the page reserves room for the panel (index.css
+  // `body.agent-docked`); the drawer stays an overlay on narrow screens.
+  useEffect(() => {
+    if (!docked) return;
+    document.body.classList.add("agent-docked");
+    return () => document.body.classList.remove("agent-docked");
+  }, [docked]);
+
+  // Docked is non-modal (the page stays usable) → no focus trap there.
   useModalA11y({
-    open: isOpen,
+    open: isOpen && !isWide,
     panelRef: drawerRef,
     firstFocusableRef: inputRef as React.RefObject<HTMLElement>,
   });
@@ -385,6 +461,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
   useEffect(() => {
     setActiveConversationId(null);
     setMessages([]);
+    setLoadedFromHistory(false);
     setConfirmedTools([]);
     // ak-z8uc m1: mirror confirmedTools reset for parity. Benign at
     // runtime (BE enforces one-time-use + 300s TTL + args/user
@@ -403,6 +480,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
     if (isLoading) return;
     setActiveConversationId(null);
     setMessages([]);
+    setLoadedFromHistory(false);
     setConfirmedTools([]);
     setConfirmedCalls([]);  // ak-z8uc m1
     setProposals([]);
@@ -420,6 +498,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
       // user can retry.
       setActiveConversationId(id);
       setMessages([]);
+      setLoadedFromHistory(false);
       setConfirmedTools([]);
       setConfirmedCalls([]);  // ak-z8uc m1
       setProposals([]);
@@ -430,6 +509,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
       try {
         const conv = await getConversation(id);
         setMessages(transformServerMessages(conv.messages));
+        setLoadedFromHistory(conv.messages.length > 0);
       } catch (err) {
         setActiveConversationId(null);
         if (err instanceof AgentApiError && err.status === 404) {
@@ -456,6 +536,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
       if (activeConversationId === id) {
         setActiveConversationId(null);
         setMessages([]);
+        setLoadedFromHistory(false);
         setConfirmedTools([]);
         setConfirmedCalls([]);  // ak-z8uc m1
         setProposals([]);
@@ -718,6 +799,9 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
       const noticeId = `ingest-${Date.now()}`;
       let turnDedupRows = 0;
 
+      // ak-wzgi (I6): finished tool steps for this reply, in order.
+      const turnSteps: string[] = [];
+
       let fullText = "";
       // Per-turn accumulator that captures the interleaved order of text
       // and file_attachment blocks as SSE events arrive. Stays empty on
@@ -797,6 +881,8 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
           },
           onToolExec: (tool) => {
             setActiveTool(tool);
+            const label = TOOL_LABELS[tool] || tool;
+            if (turnSteps[turnSteps.length - 1] !== label) turnSteps.push(label);
           },
           onConfirm: (tool, input, message, destructiveness, confirmId, extra) => {
             setActiveTool(null);
@@ -856,13 +942,21 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
             if (producedFiles) {
               setMessages((prev) => [
                 ...prev,
-                { role: "assistant" as const, content: turnBlocks },
+                {
+                  role: "assistant" as const,
+                  content: turnBlocks,
+                  ...(turnSteps.length ? { steps: [...turnSteps] } : {}),
+                },
               ]);
               setStreamedText("");
             } else if (fullText) {
               setMessages((prev) => [
                 ...prev,
-                { role: "assistant" as const, content: fullText },
+                {
+                  role: "assistant" as const,
+                  content: fullText,
+                  ...(turnSteps.length ? { steps: [...turnSteps] } : {}),
+                },
               ]);
               setStreamedText("");
             }
@@ -1160,69 +1254,86 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
 
   return (
     <>
-      {/* Overlay */}
-      {isOpen && (
+      {/* Overlay — only for the narrow-screen drawer; docked (I1) the page stays usable. */}
+      {isOpen && !docked && (
         <div className={styles.overlay} onClick={() => setIsOpen(false)} />
       )}
 
       {/* Drawer */}
       {isOpen && (
         <div
-          className={styles.drawer}
+          className={`${styles.drawer} ${docked ? styles.drawerDocked : ""}`}
           ref={drawerRef}
-          role="dialog"
-          aria-modal="true"
+          role={docked ? "complementary" : "dialog"}
+          aria-modal={docked ? undefined : true}
           aria-label={AGENT_TITLES[agentType]}
         >
+          {/* I2: title + subtitle. */}
           <div className={styles.header}>
-            <h3>{AGENT_TITLES[agentType]}</h3>
+            <i className={`ph ph-sparkle ${styles.headerIcon}`} aria-hidden />
+            <div className={styles.headerText}>
+              <span className={styles.headerTitle}>{AGENT_TITLES[agentType]}</span>
+              <span className={styles.headerSub}>{AGENT_SUBTITLES[agentType]}</span>
+            </div>
             <button
-              className={styles.closeBtn}
+              type="button"
+              className={`btn btn-icon ${styles.closeBtn}`}
               onClick={() => setIsOpen(false)}
               aria-label="Close chat"
+              title="Close"
             >
-              <i className="ph ph-x"/>
+              <i className="ph ph-x" aria-hidden />
             </button>
           </div>
 
-          {(visibleConversations.length > 0 || conversationsLoading) && (
-            <div className={styles.historyBar}>
-              <button
-                className={`${styles.newChatBtn} ${
-                  !activeConversationId ? styles.newChatBtnActive : ""
+          {/* I3: "New" chip + past conversations. Delete stays one-click
+              (held for the Overseer: confirm/undo), now a real button. */}
+          <div className={styles.historyBar}>
+            <button
+              type="button"
+              className={`${styles.newChatBtn} ${
+                !activeConversationId ? styles.newChatBtnActive : ""
+              }`}
+              onClick={startNewChat}
+              disabled={isLoading}
+              title="New chat"
+            >
+              <i className="ph ph-plus" aria-hidden />
+              New
+            </button>
+            {conversationsLoading && visibleConversations.length === 0 && (
+              <span className={styles.historyLoading} role="status">Loading conversations…</span>
+            )}
+            {visibleConversations.map((conv) => (
+              <div
+                key={conv.id}
+                className={`${styles.historyChip} ${
+                  conv.id === activeConversationId
+                    ? styles.historyChipActive
+                    : ""
                 }`}
-                onClick={startNewChat}
-                disabled={isLoading}
-                title="New chat"
+                title={`${conv.title} (${conv.msg_count} msgs)`}
               >
-                +
-              </button>
-              {visibleConversations.map((conv) => (
                 <button
-                  key={conv.id}
-                  className={`${styles.historyChip} ${
-                    conv.id === activeConversationId
-                      ? styles.historyChipActive
-                      : ""
-                  }`}
+                  type="button"
+                  className={styles.chipTitle}
                   onClick={() => switchConversation(conv.id)}
                   disabled={isLoading}
-                  title={`${conv.title} (${conv.msg_count} msgs)`}
                 >
-                  <span className={styles.chipTitle}>{conv.title}</span>
-                  <span
-                    className={styles.chipDelete}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      void handleDeleteConversation(conv.id);
-                    }}
-                  >
-                    x
-                  </span>
+                  {conv.title}
                 </button>
-              ))}
-            </div>
-          )}
+                <button
+                  type="button"
+                  className={styles.chipDelete}
+                  onClick={() => void handleDeleteConversation(conv.id)}
+                  disabled={isLoading}
+                  aria-label={`Delete conversation ${conv.title}`}
+                >
+                  <i className="ph ph-x" aria-hidden />
+                </button>
+              </div>
+            ))}
+          </div>
 
           {conversationsError && (
             <div className={styles.conversationsError} role="alert">
@@ -1231,6 +1342,47 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
           )}
 
           <div className={styles.messages}>
+            {/* I10 */}
+            {loadedFromHistory && (
+              <div className={styles.historyNote}>
+                <i className="ph ph-clock-counter-clockwise" aria-hidden />
+                Earlier conversation — messages load from your history.
+              </div>
+            )}
+
+            {/* I4: empty state — grouped example prompts + limits note.
+                Prompts send at once (live behaviour; the Overseer decides
+                on "fill, don't send"). */}
+            {messages.length === 0 && !isLoading && !activeConversationId && (
+              <div className={styles.emptyState}>
+                <div className={styles.emptyHead}>
+                  <span className={styles.emptyTitle}>What can I help with?</span>
+                  <span className={styles.emptySub}>Try:</span>
+                </div>
+                {CAPABILITIES[agentType].map((g) => (
+                  <div key={g.label} className={styles.capGroup}>
+                    <span className={styles.capLabel}>
+                      <i className={`ph ${g.icon}`} aria-hidden />
+                      {g.label}
+                    </span>
+                    {g.items.map((item) => (
+                      <button
+                        key={item}
+                        type="button"
+                        className={styles.capPrompt}
+                        onClick={() => void sendMessage(item)}
+                      >
+                        {item}
+                      </button>
+                    ))}
+                  </div>
+                ))}
+                {AGENT_LIMITS[agentType] && (
+                  <span className={styles.limitsNote}>{AGENT_LIMITS[agentType]}</span>
+                )}
+              </div>
+            )}
+
             {messages.map((msg, i) => (
               <Fragment key={i}>
               {proposals
@@ -1277,6 +1429,17 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
                     })}
                   </div>
                 )}
+                {/* I6: finished tool steps kept with the reply. */}
+                {msg.role === "assistant" && msg.steps && msg.steps.length > 0 && (
+                  <ul className={styles.steps} aria-label="Steps taken">
+                    {msg.steps.map((st, si) => (
+                      <li key={si} className={styles.step}>
+                        <i className="ph ph-check-circle" aria-hidden />
+                        {st}
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 {typeof msg.content === "string" ? (
                   msg.role === "assistant" ? (
                     <ReactMarkdown remarkPlugins={[remarkGfm]}>
@@ -1320,14 +1483,14 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
                   <span />
                   <span />
                 </div>
-                Thinking...
+                Thinking…
               </div>
             )}
 
             {activeTool && (
               <div className={styles.toolChip}>
                 <div className={styles.spinner} />
-                {TOOL_LABELS[activeTool] || activeTool}...
+                {TOOL_LABELS[activeTool] || activeTool}…
               </div>
             )}
 
@@ -1499,11 +1662,22 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
                       }}
                       aria-label={`Remove ${p.filename}`}
                     >
-                      x
+                      <i className="ph ph-x" aria-hidden />
                     </button>
                   </span>
                 );
               })}
+            </div>
+          )}
+
+          {/* I12: follow-up suggestions once a conversation is going (send at once). */}
+          {messages.length > 0 && !isLoading && (
+            <div className={styles.promptChips}>
+              {COMPOSER_PROMPTS[agentType].map((pr) => (
+                <button key={pr} type="button" className={styles.promptChip} onClick={() => void sendMessage(pr)}>
+                  {pr}
+                </button>
+              ))}
             </div>
           )}
 
@@ -1523,7 +1697,8 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
                   }}
                 />
                 <button
-                  className={styles.attachBtn}
+                  type="button"
+                  className={`btn btn-icon ${styles.attachBtn}`}
                   onClick={triggerFilePicker}
                   disabled={
                     isLoading ||
@@ -1532,43 +1707,49 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
                   title={
                     pendingAttachments.length >= ATTACHMENT_MAX_COUNT
                       ? `Max ${ATTACHMENT_MAX_COUNT} attachments`
-                      : "Attach PDF or image (max 10MB)"
+                      : `Attach PDF or image (max ${Math.round(ATTACHMENT_MAX_SIZE / (1024 * 1024))} MB, up to ${ATTACHMENT_MAX_COUNT})`
                   }
+                  aria-label="Attach a file"
                 >
-                  {"\u{1F4CE}"}
+                  <i className="ph ph-paperclip" aria-hidden />
                 </button>
               </>
             )}
             <textarea
               ref={inputRef}
-              className={styles.textInput}
+              className={`input ${styles.textInput}`}
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="Ask about your data..."
+              placeholder="Ask about your data…"
               rows={1}
               disabled={isLoading}
             />
             {hasSpeechAPI && (
               <button
-                className={`${styles.micBtn} ${isRecording ? styles.micActive : ""}`}
+                type="button"
+                className={`btn btn-icon ${styles.micBtn} ${isRecording ? styles.micActive : ""}`}
                 onClick={toggleVoice}
                 title={isRecording ? "Stop recording" : "Voice input"}
+                aria-label={isRecording ? "Stop recording" : "Voice input"}
+                aria-pressed={isRecording}
               >
-                {isRecording ? "||" : "\u{1F3A4}"}
+                <i className={`ph ${isRecording ? "ph-stop" : "ph-microphone"}`} aria-hidden />
               </button>
             )}
             <button
-              className={styles.sendBtn}
+              type="button"
+              className={`btn btn-primary btn-icon ${styles.sendBtn}`}
               onClick={() => sendMessage()}
               disabled={
                 isLoading ||
                 hasUploadingAttachment ||
                 (!inputText.trim() && readyAttachmentCount === 0)
               }
-              title="Send message"
+              title="Send"
+              aria-label="Send message"
             >
-              {"\u{27A4}"}
+              <i className="ph ph-paper-plane-right" aria-hidden />
             </button>
           </div>
         </div>

@@ -20,176 +20,6 @@
   --ac-error-pale: color-mix(in srgb, oklch(0.74 0.15 25) 45%, var(--color-text));
 }
 
-.drawer {
-  position: fixed;
-  top: 0;
-  right: 0;
-  width: 420px;
-  max-width: 100vw;
-  height: 100vh;
-  height: 100dvh;
-  background-color: var(--ac-bg);
-  border-left: 1px solid var(--ac-border);
-  display: flex;
-  flex-direction: column;
-  z-index: 1100;
-  box-shadow: -4px 0 20px rgba(0, 0, 0, 0.4);
-
-  @media (max-width: 480px) {
-    width: 100vw;
-  }
-}
-
-.overlay {
-  position: fixed;
-  inset: 0;
-  background-color: rgba(0, 0, 0, 0.5);
-  z-index: 1099;
-}
-
-.header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 16px 20px;
-  border-bottom: 1px solid rgba(250, 250, 250, 0.15);
-  flex-shrink: 0;
-
-  h3 {
-    margin: 0;
-    color: var(--ac-text);
-    font-size: 1rem;
-    font-weight: 600;
-  }
-}
-
-.closeBtn {
-  background: none;
-  border: none;
-  color: var(--ac-text);
-  font-size: 20px;
-  cursor: pointer;
-  padding: 4px 8px;
-  border-radius: 4px;
-  opacity: 0.7;
-
-  &:hover {
-    opacity: 1;
-    background-color: rgba(250, 250, 250, 0.1);
-  }
-}
-
-.historyBar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 16px;
-  border-bottom: 1px solid rgba(250, 250, 250, 0.1);
-  flex-shrink: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-
-  &::-webkit-scrollbar {
-    display: none;
-  }
-}
-
-.newChatBtn {
-  width: 28px;
-  height: 28px;
-  min-width: 28px;
-  border-radius: 50%;
-  border: none;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 16px;
-  font-weight: 500;
-  color: var(--ac-text);
-  background-color: rgba(96, 122, 251, 0.15);
-  transition: all 0.2s;
-
-  &:hover {
-    background-color: rgba(96, 122, 251, 0.3);
-  }
-
-  &:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
-  }
-}
-
-.newChatBtnActive {
-  background-color: var(--ac-accent);
-
-  &:hover {
-    background-color: var(--ac-accent-strong);
-  }
-}
-
-.historyChip {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 10px;
-  border-radius: 14px;
-  border: none;
-  cursor: pointer;
-  font-size: 0.75rem;
-  white-space: nowrap;
-  max-width: 140px;
-  background-color: rgba(96, 122, 251, 0.15);
-  color: var(--ac-accent);
-  transition: all 0.2s;
-  flex-shrink: 0;
-
-  &:hover {
-    background-color: rgba(96, 122, 251, 0.25);
-  }
-
-  &:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
-  }
-}
-
-.historyChipActive {
-  background-color: var(--ac-accent);
-  color: var(--ac-text);
-
-  &:hover {
-    background-color: var(--ac-accent-strong);
-  }
-}
-
-.chipTitle {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.chipDelete {
-  width: 14px;
-  height: 14px;
-  min-width: 14px;
-  border-radius: 50%;
-  border: none;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 10px;
-  line-height: 1;
-  padding: 0;
-  background-color: rgba(250, 250, 250, 0.2);
-  color: var(--ac-text);
-  transition: all 0.15s;
-
-  &:hover {
-    background-color: rgba(255, 107, 107, 0.6);
-  }
-}
-
 .messages {
   flex: 1;
   overflow-y: auto;
@@ -247,7 +77,7 @@
   background-color: var(--ac-border-strong);
   border-radius: 12px;
   border-bottom-left-radius: 4px;
-  color: rgba(250, 250, 250, 0.6);
+  color: color-mix(in srgb, var(--color-text) 60%, transparent);
   font-size: 0.85rem;
 }
 
@@ -290,8 +120,8 @@
   align-items: center;
   gap: 8px;
   padding: 6px 14px;
-  background-color: rgba(96, 122, 251, 0.15);
-  border: 1px solid rgba(96, 122, 251, 0.3);
+  background-color: color-mix(in srgb, var(--color-accent) 15%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-accent) 30%, transparent);
   border-radius: 16px;
   color: var(--ac-accent);
   font-size: 0.8rem;
@@ -300,7 +130,7 @@
 .spinner {
   width: 14px;
   height: 14px;
-  border: 2px solid rgba(96, 122, 251, 0.3);
+  border: 2px solid color-mix(in srgb, var(--color-accent) 30%, transparent);
   border-top-color: var(--ac-accent);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
@@ -608,101 +438,12 @@
   }
 }
 
-.inputArea {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 16px;
-  border-top: 1px solid rgba(250, 250, 250, 0.15);
-  flex-shrink: 0;
-}
-
-.textInput {
-  flex: 1;
-  background-color: var(--ac-border-strong);
-  color: var(--ac-text);
-  border: 1px solid rgba(250, 250, 250, 0.15);
-  border-radius: 8px;
-  padding: 10px 14px;
-  font-size: 0.9rem;
-  resize: none;
-  font-family: inherit;
-  outline: none;
-  min-height: 20px;
-  max-height: 120px;
-
-  &:focus {
-    border-color: var(--ac-accent);
-  }
-
-  &::placeholder {
-    color: rgba(250, 250, 250, 0.4);
-  }
-}
-
-.micBtn {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background-color: var(--ac-border-strong);
-  color: var(--ac-text);
-  border: 1px solid rgba(250, 250, 250, 0.15);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 16px;
-  flex-shrink: 0;
-  transition: all 0.2s;
-
-  &:hover {
-    background-color: var(--ac-accent);
-    border-color: var(--ac-accent);
-  }
-}
-
-.micActive {
-  background-color: var(--ac-error);
-  border-color: var(--ac-error);
-  animation: pulse 1.5s ease-in-out infinite;
-
-  &:hover {
-    background-color: var(--ac-error-pale);
-    border-color: var(--ac-error-pale);
-  }
-}
-
 @keyframes pulse {
   0%, 100% {
-    box-shadow: 0 0 0 0 rgba(255, 107, 107, 0.4);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--ac-error) 40%, transparent);
   }
   50% {
-    box-shadow: 0 0 0 8px rgba(255, 107, 107, 0);
-  }
-}
-
-.sendBtn {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background-color: var(--ac-accent);
-  color: var(--ac-text);
-  border: none;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 16px;
-  flex-shrink: 0;
-  transition: all 0.2s;
-
-  &:hover {
-    background-color: var(--ac-accent-strong);
-  }
-
-  &:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
+    box-shadow: 0 0 0 8px transparent;
   }
 }
 
@@ -711,38 +452,12 @@
  * and input; pills also render inline in the user-message bubble for history.
  */
 
-.attachBtn {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background-color: var(--ac-border-strong);
-  color: var(--ac-text);
-  border: 1px solid rgba(250, 250, 250, 0.15);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 16px;
-  flex-shrink: 0;
-  transition: all 0.2s;
-
-  &:hover:not(:disabled) {
-    background-color: var(--ac-accent);
-    border-color: var(--ac-accent);
-  }
-
-  &:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
-  }
-}
-
 .attachmentRow {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   padding: 8px 16px;
-  border-top: 1px solid rgba(250, 250, 250, 0.1);
+  border-top: 1px solid color-mix(in srgb, var(--color-text) 10%, transparent);
   flex-shrink: 0;
   background-color: var(--ac-bg);
 }
@@ -753,8 +468,8 @@
   gap: 6px;
   padding: 4px 4px 4px 10px;
   border-radius: 14px;
-  background-color: rgba(96, 122, 251, 0.15);
-  border: 1px solid rgba(96, 122, 251, 0.3);
+  background-color: color-mix(in srgb, var(--color-accent) 15%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-accent) 30%, transparent);
   color: var(--ac-text);
   font-size: 0.75rem;
   max-width: 220px;
@@ -769,31 +484,31 @@
 }
 
 .attachmentPillSize {
-  color: rgba(250, 250, 250, 0.55);
+  color: color-mix(in srgb, var(--color-text) 55%, transparent);
   font-size: 0.7rem;
   flex-shrink: 0;
 }
 
 .attachmentPillUploading {
-  background-color: rgba(250, 250, 250, 0.05);
-  border-color: rgba(250, 250, 250, 0.2);
-  color: rgba(250, 250, 250, 0.7);
+  background-color: color-mix(in srgb, var(--color-text) 5%, transparent);
+  border-color: color-mix(in srgb, var(--color-text) 20%, transparent);
+  color: color-mix(in srgb, var(--color-text) 70%, transparent);
 }
 
 .attachmentPillError {
-  background-color: rgba(255, 107, 107, 0.1);
+  background-color: color-mix(in srgb, var(--ac-error) 10%, transparent);
   border-color: var(--ac-error);
   color: var(--ac-error-soft);
 
   &:hover {
-    background-color: rgba(255, 107, 107, 0.18);
+    background-color: color-mix(in srgb, var(--ac-error) 18%, transparent);
   }
 }
 
 .attachmentPillStatic {
   /* Used in user-message bubbles in the history — no remove button, lower contrast. */
-  background-color: rgba(250, 250, 250, 0.12);
-  border-color: rgba(250, 250, 250, 0.2);
+  background-color: color-mix(in srgb, var(--color-text) 12%, transparent);
+  border-color: color-mix(in srgb, var(--color-text) 20%, transparent);
   color: var(--ac-text);
 }
 
@@ -801,9 +516,9 @@
   /* Server-history pills whose /tmp upload has been swept (ak-5v9). Conveys
      "we remember what you attached, but it's no longer fetchable." */
   opacity: 0.7;
-  background-color: rgba(250, 250, 250, 0.06);
-  border-color: rgba(250, 250, 250, 0.15);
-  color: rgba(250, 250, 250, 0.7);
+  background-color: color-mix(in srgb, var(--color-text) 6%, transparent);
+  border-color: color-mix(in srgb, var(--color-text) 15%, transparent);
+  color: color-mix(in srgb, var(--color-text) 70%, transparent);
   font-style: italic;
 }
 
@@ -811,8 +526,8 @@
   font-size: 0.62rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: rgba(250, 250, 250, 0.5);
-  border: 1px solid rgba(250, 250, 250, 0.3);
+  color: color-mix(in srgb, var(--color-text) 50%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-text) 30%, transparent);
   border-radius: 8px;
   padding: 1px 6px;
   font-style: normal;
@@ -820,8 +535,8 @@
 }
 
 .conversationsError {
-  background-color: rgba(255, 107, 107, 0.1);
-  border-bottom: 1px solid rgba(255, 107, 107, 0.4);
+  background-color: color-mix(in srgb, var(--ac-error) 10%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--ac-error) 40%, transparent);
   color: var(--ac-error-soft);
   font-size: 0.78rem;
   padding: 6px 16px;
@@ -831,7 +546,7 @@
 .attachmentPillSpinner {
   width: 10px;
   height: 10px;
-  border: 2px solid rgba(96, 122, 251, 0.3);
+  border: 2px solid color-mix(in srgb, var(--color-accent) 30%, transparent);
   border-top-color: var(--ac-accent);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
@@ -851,12 +566,12 @@
   font-size: 11px;
   line-height: 1;
   padding: 0;
-  background-color: rgba(250, 250, 250, 0.15);
+  background-color: color-mix(in srgb, var(--color-text) 15%, transparent);
   color: var(--ac-text);
   transition: background-color 0.15s;
 
   &:hover {
-    background-color: rgba(255, 107, 107, 0.6);
+    background-color: color-mix(in srgb, var(--ac-error) 60%, transparent);
   }
 }
 
@@ -892,19 +607,19 @@
   th,
   td {
     padding: 6px 10px;
-    border: 1px solid rgba(250, 250, 250, 0.15);
+    border: 1px solid color-mix(in srgb, var(--color-text) 15%, transparent);
     text-align: left;
     white-space: nowrap;
     font-size: 0.82rem;
   }
 
   th {
-    background-color: rgba(96, 122, 251, 0.2);
+    background-color: color-mix(in srgb, var(--color-accent) 20%, transparent);
     font-weight: 600;
   }
 
   tr:hover td {
-    background-color: rgba(250, 250, 250, 0.04);
+    background-color: color-mix(in srgb, var(--color-text) 4%, transparent);
   }
 
   /* ── Headers ── */
@@ -922,7 +637,7 @@
 
   /* ── Inline code ── */
   code {
-    background-color: rgba(250, 250, 250, 0.08);
+    background-color: color-mix(in srgb, var(--color-text) 8%, transparent);
     padding: 1px 5px;
     border-radius: 3px;
     font-size: 0.82rem;
@@ -960,7 +675,7 @@
     border-left: 3px solid var(--ac-accent);
     margin: 8px 0;
     padding: 4px 12px;
-    color: rgba(250, 250, 250, 0.75);
+    color: color-mix(in srgb, var(--color-text) 75%, transparent);
   }
 
   /* ── Links ── */
@@ -976,7 +691,7 @@
   /* ── Horizontal rule ── */
   hr {
     border: none;
-    border-top: 1px solid rgba(250, 250, 250, 0.15);
+    border-top: 1px solid color-mix(in srgb, var(--color-text) 15%, transparent);
     margin: 10px 0;
   }
 
@@ -1010,7 +725,7 @@
   max-width: 100%;
   margin: 6px 0;
   padding: 8px 12px;
-  background: rgba(255, 255, 255, 0.04);
+  background: color-mix(in srgb, var(--color-text) 4%, transparent);
   border: 1px solid var(--ac-border-strong);
   border-radius: 6px;
   color: var(--ac-text);
@@ -1019,7 +734,7 @@
   transition: background 120ms ease, border-color 120ms ease;
 
   &:hover {
-    background: rgba(255, 255, 255, 0.08);
+    background: color-mix(in srgb, var(--color-text) 8%, transparent);
     border-color: var(--ac-accent-soft);
   }
   &:focus {
@@ -1071,7 +786,7 @@
   cursor: pointer;
   transition: background 120ms ease, border-color 120ms ease;
   &:hover {
-    background: rgba(74, 144, 226, 0.15);
+    background: color-mix(in srgb, var(--color-accent) 15%, transparent);
     border-color: var(--ac-accent-soft);
   }
   &:disabled {
@@ -1083,15 +798,344 @@
 .fileAttachmentCardGone {
   cursor: default;
   opacity: 0.6;
-  background: rgba(244, 67, 54, 0.06);
-  border-color: rgba(244, 67, 54, 0.3);
+  background: color-mix(in srgb, var(--ac-error) 6%, transparent);
+  border-color: color-mix(in srgb, var(--ac-error) 30%, transparent);
   &:hover {
-    background: rgba(244, 67, 54, 0.06);
-    border-color: rgba(244, 67, 54, 0.3);
+    background: color-mix(in srgb, var(--ac-error) 6%, transparent);
+    border-color: color-mix(in srgb, var(--ac-error) 30%, transparent);
   }
 }
 
 /* ak-cvqr: degraded-dedup banner in the thread (shared ak-dngn component). */
 .ingestNotice {
   align-self: stretch;
+}
+
+/* ── ak-wzgi design pass (Akkountant Redesign.dc.html › Investment Assistant) ─
+ * Docked aside at ≥1280px (I1), header title + subtitle (I2), New chip +
+ * history chips (I3), empty state (I4), steps (I6), history note (I10),
+ * composer chips (I12), Phosphor composer (I14). Tokens only. */
+
+.drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(100%, 420px);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  z-index: 1100;
+  color: var(--ac-text);
+  background: color-mix(in srgb, var(--color-surface) 45%, var(--color-bg));
+  box-shadow: var(--shadow-lg);
+}
+
+/* Docked beside the page, under the 54px app header; no overlay. */
+.drawerDocked {
+  top: 54px;
+  width: 384px;
+  z-index: 40;
+  box-shadow: inset 1px 0 0 var(--color-neutral-900);
+}
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1099;
+  background: color-mix(in srgb, var(--color-bg) 60%, transparent);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 12px 8px 16px;
+  flex-shrink: 0;
+}
+
+.headerIcon {
+  color: var(--ac-accent);
+  font-size: 16px;
+}
+
+.headerText {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.headerTitle {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.headerSub {
+  font-size: 11.5px;
+  color: var(--color-neutral-500);
+}
+
+.closeBtn {
+  width: 30px;
+  height: 30px;
+  color: var(--color-neutral-400);
+}
+
+.historyBar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px 10px 16px;
+  overflow-x: auto;
+  flex: none;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.newChatBtn {
+  all: unset;
+  cursor: pointer;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--color-neutral-400);
+  box-shadow: inset 0 0 0 1px var(--color-neutral-800);
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ac-accent);
+    outline-offset: 1px;
+  }
+}
+
+.newChatBtnActive {
+  color: var(--color-accent-200);
+  box-shadow: inset 0 0 0 1px var(--ac-accent);
+}
+
+.historyChip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 170px;
+  padding: 3px 4px 3px 10px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px var(--color-neutral-800);
+}
+
+.historyChipActive {
+  background: var(--color-accent-900);
+  box-shadow: inset 0 0 0 1px var(--ac-accent);
+}
+
+.chipTitle {
+  all: unset;
+  cursor: pointer;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--color-neutral-300);
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ac-accent);
+  }
+}
+
+.chipDelete {
+  all: unset;
+  cursor: pointer;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 11px;
+  color: var(--color-neutral-500);
+
+  &:hover {
+    background: color-mix(in srgb, var(--color-text) 10%, transparent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ac-accent);
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+  }
+}
+
+.historyLoading {
+  flex: none;
+  font-size: 12px;
+  color: var(--color-neutral-500);
+}
+
+.historyNote {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--color-neutral-500);
+}
+
+.emptyState {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-top: 6px;
+}
+
+.emptyHead {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.emptyTitle {
+  font-size: 15px;
+}
+
+.emptySub {
+  font-size: 12.5px;
+  color: var(--color-neutral-500);
+}
+
+.capGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.capLabel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-neutral-500);
+}
+
+.capPrompt {
+  all: unset;
+  cursor: pointer;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--color-accent-200);
+  box-shadow: inset 0 0 0 1px var(--color-accent-900);
+
+  &:hover {
+    background: var(--color-accent-900);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ac-accent);
+  }
+}
+
+.limitsNote {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--color-neutral-500);
+}
+
+.steps {
+  list-style: none;
+  margin: 0 0 6px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--color-neutral-500);
+}
+
+.promptChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 16px 0;
+}
+
+.promptChip {
+  all: unset;
+  cursor: pointer;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  color: var(--color-accent-300);
+  box-shadow: inset 0 0 0 1px var(--color-accent-800);
+
+  &:hover {
+    background: var(--color-accent-900);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ac-accent);
+  }
+}
+
+.inputArea {
+  display: flex;
+  gap: 6px;
+  align-items: flex-end;
+  padding: 10px 16px 14px;
+  flex-shrink: 0;
+}
+
+.textInput {
+  min-height: 36px;
+  max-height: 140px;
+  resize: none;
+  flex: 1;
+  font-size: 13.5px;
+}
+
+.attachBtn,
+.micBtn,
+.sendBtn {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  font-size: 16px;
+}
+
+.attachBtn,
+.micBtn {
+  color: var(--color-neutral-400);
+}
+
+.micActive {
+  color: var(--ac-error);
+  box-shadow: inset 0 0 0 1px var(--ac-error);
+  animation: pulse 1.5s infinite;
 }
