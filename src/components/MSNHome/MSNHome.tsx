@@ -5,6 +5,7 @@ import FOSection from "./FOSection.tsx";
 import MFOrders from "./MFOrders.tsx";
 import MFSips from "./MFSips.tsx";
 import ObjectDetailsDialog from "./ObjectDetailsDialog.tsx";
+import FileUploadDialog, {type UploadAsset} from "../FileUploadComponent/FileUpload.tsx";
 import InvestmentEmails from "../InvestmentEmails/InvestmentEmails.tsx";
 import DestructiveConfirmDialog from "../DestructiveConfirmDialog/DestructiveConfirmDialog.tsx";
 import {deleteAllSpecFor} from "../../utils/assetDelete.ts";
@@ -145,6 +146,8 @@ const MSNHome = () => {
     const [objectDialogOpen, setObjectDialogOpen] = useState(false);
     const [schemeData, setSchemeData] = useState<any>({});
     const [deleteConfirmation, setDeleteConfirmation] = useState(false);
+    // ak-qjdw: statement upload (design: Stocks + NPS; MF has no upload).
+    const [uploadOpen, setUploadOpen] = useState(false);
     const [view, setView] = useState<MsnView>("holdings");
 
     const contextKey = getContextKey();
@@ -303,8 +306,8 @@ const MSNHome = () => {
         }
     }
 
-    // ── Action row (design order). Every button does something real today;
-    // Upload is omitted until ak-qjdw wires the statement upload flow.
+    // ── Action row (design order). Every button does something real today.
+    // ak-qjdw: Upload (Stocks / NPS) opens the statement upload dialog.
     const actions: AssetAction[] = [
         {
             key: "refresh",
@@ -321,6 +324,16 @@ const MSNHome = () => {
             label: "Kite sync",
             title: "Sync holdings from Kite",
             onClick: () => void syncHoldings(),
+        });
+    }
+    const uploadAsset: UploadAsset | null = assetKey === "stocks" || assetKey === "nps" ? assetKey : null;
+    if (uploadAsset) {
+        actions.push({
+            key: "upload",
+            icon: "ph-upload-simple",
+            label: "Upload",
+            title: `Upload a ${assetTitle} statement (PDF, CSV, TXT, XLSX)`,
+            onClick: () => setUploadOpen(true),
         });
     }
     const addPrompt = ADD_PROMPT[assetKey];
@@ -481,6 +494,9 @@ const MSNHome = () => {
                 {renderView()}
             </AssetDetailShell>
 
+            {uploadAsset && (
+                <FileUploadDialog open={uploadOpen} onClose={() => setUploadOpen(false)} asset={uploadAsset}/>
+            )}
             <ObjectDetailsDialog
                 open={objectDialogOpen}
                 onClose={() => setObjectDialogOpen(false)}

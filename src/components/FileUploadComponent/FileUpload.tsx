@@ -1,179 +1,236 @@
-import {useState, DragEvent, useRef} from 'react';
-import {
-    Dialog,
-    DialogActions,
-    DialogContent,
-    Button,
-    CircularProgress,
-    Box,
-} from '@mui/material';
-import styles from './FileUpload.module.scss';
+import React, {DragEvent, useEffect, useRef, useState} from "react";
+import useModalA11y from "../../hooks/useModalA11y.ts";
 import {useMessage} from "../../contexts/MessageContext.tsx";
 import {useMSNContext} from "../../contexts/MSNContext.tsx";
 import axios from "../../services/AxiosConfig.tsx";
+import {uploadFile} from "../../services/investmentService.ts";
+import styles from "./FileUpload.module.scss";
+
+/**
+ * ak-qjdw: "Upload <asset> statement" dialog per Akkountant Redesign.dc.html
+ * (dlg "upload"; design_dlg_upload). Nocturne-native (was an unmounted MUI
+ * dialog). Behaviour preserved from the pre-cleanup MSNCard caller:
+ * POST /uploadSecuritiesFile {file, serviceType: Stocks|NPS|EPF}, then
+ * refresh the summary (+ realized P&L and F&O for Stocks).
+ *
+ * Fixed vs the old caller: a failed upload no longer reports success (the
+ * old onUpload swallowed the error and resolved with it), and dropped files
+ * are type-checked like picked ones.
+ */
+
+export type UploadAsset = "stocks" | "nps" | "epf";
+
+const SERVICE: Record<UploadAsset, "Stocks" | "NPS" | "EPF"> = {stocks: "Stocks", nps: "NPS", epf: "EPF"};
+const TITLE: Record<UploadAsset, string> = {stocks: "Stocks", nps: "NPS", epf: "EPF"};
+const HINT: Record<UploadAsset, string> = {
+    stocks: "Equity or F&O tradebook — detected automatically · PDF, CSV, TXT, XLSX",
+    nps: "NPS statement · PDF, CSV, TXT, XLSX",
+    epf: "EPF passbook · PDF, CSV, TXT, XLSX",
+};
+
+const ACCEPT_TYPES = new Set([
+    "application/pdf",
+    "text/csv",
+    "text/plain",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+]);
+const ACCEPT_EXT = /\.(pdf|csv|txt|xlsx)$/i;
+const isAccepted = (f: File): boolean => ACCEPT_TYPES.has(f.type) || ACCEPT_EXT.test(f.name);
+
+/** `Details` of the /uploadSecuritiesFile response (equity vs F&O tradebook). */
+interface UploadDetails {
+    inserted?: number | {buy?: number; sold?: number};
+    total_rows?: number;
+    duplicates?: number;
+    skipped?: number;
+}
+
+/** Same result wording the old dialog produced from response.data.Details. */
+function resultMessage(details: UploadDetails | undefined): string {
+    if (details?.inserted && typeof details.inserted === "object") {
+        return `File read successfully. Bought ${details.inserted.buy ?? 0} Sold ${details.inserted.sold ?? 0}`;
+    }
+    if (details?.total_rows !== undefined) {
+        return `File read successfully. Inserted ${details.inserted ?? 0}, Duplicates ${details.duplicates ?? 0}, Skipped ${details.skipped ?? 0}`;
+    }
+    return "File uploaded successfully.";
+}
+
+type Phase = "idle" | "busy" | "done" | "error";
 
 interface FileUploadProps {
     open: boolean;
     onClose: () => void;
-    cardType: string | undefined;
-    onUpload: (file: File) => Promise<void>;
+    asset: UploadAsset;
 }
 
-const FileUploadDialog: React.FC<FileUploadProps> = ({open, onClose, onUpload, cardType}) => {
-    const [selectedFile, setSelectedFile] = useState<File | undefined>(undefined);
-    const [uploading, setUploading] = useState(false);
-    const {fetchAndSetSummary, fetchAndSetRealizedPnL, fetchAndSetFOSummary} = useMSNContext()
-    const [isDragging, setIsDragging] = useState(false)
-    const inputRef: any = useRef()
-    const {setPayload} = useMessage()
+const FileUploadDialog: React.FC<FileUploadProps> = ({open, onClose, asset}) => {
+    const {fetchAndSetSummary, fetchAndSetRealizedPnL, fetchAndSetFOSummary, fetchAndSetUserSecurities} = useMSNContext();
+    const {setPayload} = useMessage();
+    const [file, setFile] = useState<File | undefined>();
+    const [phase, setPhase] = useState<Phase>("idle");
+    const [result, setResult] = useState("");
+    const [typeError, setTypeError] = useState(false);
+    const [dragging, setDragging] = useState(false);
+    const inputRef = useRef<HTMLInputElement | null>(null);
+    const panelRef = useRef<HTMLDivElement | null>(null);
+    useModalA11y({open, panelRef: panelRef as React.RefObject<HTMLElement>});
 
-    // Handle file selection from the input
-    const handleFileChange = (event: any) => {
-        const file = event.target.files[0]
-        if (
-            file &&
-            (file.type === 'application/pdf' ||
-                file.type === 'text/csv' ||
-                file.type === 'text/plain' ||
-                file.type === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-        ) {
-            setSelectedFile(file)
-        } else if (file) {
-
-            setSelectedFile(undefined)
-            event.target.value = null
+    useEffect(() => {
+        if (!open) {
+            setFile(undefined);
+            setPhase("idle");
+            setResult("");
+            setTypeError(false);
+            setDragging(false);
         }
-    }
-    const handleDragEnter = (e: any) => {
-        e.preventDefault()
-        setIsDragging(true)
-    }
+    }, [open]);
 
-    const handleDragLeave = (e: any) => {
-        e.preventDefault()
-        setIsDragging(false)
-    }
-
-    // Handle file drop
-    const handleDrop = (event: DragEvent<HTMLDivElement>) => {
-        event.preventDefault();
-        const file = event.dataTransfer.files[0];
-        if (file) {
-            setSelectedFile(file);
-        }
+    const close = () => {
+        if (phase !== "busy") onClose();
     };
 
-    // Prevent default behavior for drag events
-    const handleDragOver = (event: DragEvent<HTMLDivElement>) => {
-        event.preventDefault();
+    useEffect(() => {
+        if (!open) return;
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === "Escape" && phase !== "busy") onClose();
+        };
+        document.addEventListener("keydown", onKey);
+        return () => document.removeEventListener("keydown", onKey);
+    }, [open, phase, onClose]);
+
+    if (!open) return null;
+
+    const pick = (f: File | undefined) => {
+        if (!f) return;
+        if (!isAccepted(f)) {
+            setFile(undefined);
+            setTypeError(true);
+            return;
+        }
+        setTypeError(false);
+        setFile(f);
+        setPhase("idle");
     };
 
-    // Handle upload process
-    const handleUpload = async () => {
-        if (selectedFile) {
-            setUploading(true);
-            try {
-                onUpload(selectedFile).then((response: any) => {
-                    const details = response.data?.Details;
-                    let message = "File uploaded successfully.";
-                    if (details?.inserted) {
-                        // Equity tradebook format
-                        message = `File read successfully. Bought ${details.inserted.buy ?? 0} Sold ${details.inserted.sold ?? 0}`;
-                    } else if (details?.total_rows !== undefined) {
-                        // FO tradebook format
-                        message = `File read successfully. Inserted ${details.inserted ?? 0}, Duplicates ${details.duplicates ?? 0}, Skipped ${details.skipped ?? 0}`;
-                    }
-                    setPayload({
-                        type: 'success',
-                        message
-                    })
-                    const service = cardType === "stocks" ? "Stocks" : cardType === "nps" ? "NPS" : "EPF";
-                    fetchAndSetSummary(service, true)
-                    axios.storage.remove(`fetchUserSecurities-{\\"serviceType\\":\\"${service}\\"}`)
-                    if (cardType === "stocks") {
-                        fetchAndSetRealizedPnL(true);
-                        fetchAndSetFOSummary(true);
-                    }
-                }).catch(() => {
-                    setPayload({
-                        type: 'error',
-                        message: `Failed to read file`
-                    })
+    const onDrop = (e: DragEvent<HTMLButtonElement>) => {
+        e.preventDefault();
+        setDragging(false);
+        pick(e.dataTransfer.files[0]);
+    };
 
-                }).finally(() => {
-                    setUploading(false);
-                    setSelectedFile(undefined);
-                    onClose();
-                });
-            } catch {
-                onClose()
+    const upload = async () => {
+        if (!file || phase === "busy") return;
+        const service = SERVICE[asset];
+        setPhase("busy");
+        try {
+            // uploadFile resolves with the axios response (typed loosely in the service).
+            const response = (await uploadFile(file, {serviceType: service})) as unknown as {
+                data?: {Details?: UploadDetails};
+            };
+            const message = resultMessage(response?.data?.Details);
+            setResult(message);
+            setPhase("done");
+            setPayload({type: "success", message});
+            // Same refreshes as before (+ EPF page data, which reads user securities).
+            fetchAndSetSummary(service, true);
+            axios.storage.remove(`fetchUserSecurities-{\\"serviceType\\":\\"${service}\\"}`);
+            if (asset === "stocks") {
+                fetchAndSetRealizedPnL(true);
+                fetchAndSetFOSummary(true);
             }
+            if (asset === "epf") fetchAndSetUserSecurities(true);
+        } catch {
+            setPhase("error");
+            setPayload({type: "error", message: "Failed to read file"});
         }
     };
 
     return (
-        <Dialog open={open} onClose={onClose} maxWidth="sm" className={styles.fileUploadDialog}>
-            {uploading && (
-                <Box className={styles.loadingOverlay}>
-                    <CircularProgress size={60}/>
-                </Box>
-            )}
-            <DialogContent className={styles.dialogContent}>
-                <div
-                    className={` box ${isDragging ? 'dragging' : ''}`}
-                    onDragEnter={handleDragEnter}
-                    onDragLeave={handleDragLeave}
-                    onDragOver={handleDragOver}
-                    onDrop={handleDrop}
+        <div className={styles.backdrop} onMouseDown={close} role="presentation">
+            <div
+                ref={panelRef}
+                className={styles.panel}
+                role="dialog"
+                aria-modal="true"
+                aria-label={`Upload ${TITLE[asset]} statement`}
+                tabIndex={-1}
+                onMouseDown={(e) => e.stopPropagation()}
+            >
+                <div className={styles.title}>Upload {TITLE[asset]} statement</div>
+
+                <button
+                    type="button"
+                    className={`${styles.drop} ${dragging ? styles.dropActive : ""}`}
+                    onClick={() => inputRef.current?.click()}
+                    onDragEnter={(e) => { e.preventDefault(); setDragging(true); }}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDragLeave={(e) => { e.preventDefault(); setDragging(false); }}
+                    onDrop={onDrop}
+                    disabled={phase === "busy"}
                 >
-                    <div className={styles.box_input}>
-                        <svg
-                            className={styles.box__icon}
-                            xmlns='http://www.w3.org/2000/svg'
-                            width='50'
-                            height='43'
-                            viewBox='0 0 50 43'
-                        >
-                            <path
-                                d='M48.4 26.5c-.9 0-1.7.7-1.7 1.7v11.6h-43.3v-11.6c0-.9-.7-1.7-1.7-1.7s-1.7.7-1.7 1.7v13.2c0 .9.7 1.7 1.7 1.7h46.7c.9 0 1.7-.7 1.7-1.7v-13.2c0-1-.7-1.7-1.7-1.7zm-24.5 6.1c.3.3.8.5 1.2.5.4 0 .9-.2 1.2-.5l10-11.6c.7-.7.7-1.7 0-2.4s-1.7-.7-2.4 0l-7.1 8.3v-25.3c0-.9-.7-1.7-1.7-1.7s-1.7.7-1.7 1.7v25.3l-7.1-8.3c-.7-.7-1.7-.7-2.4 0s-.7 1.7 0 2.4l10 11.6z'></path>
-                        </svg>
-                        <label htmlFor='file'>
-                            <input
-                                ref={inputRef}
-                                onChange={handleFileChange}
-                                type='file'
-                                id='file'
-                                className={styles.box__file}
-                                data-multiple-caption='{count} files selected'
-                                multiple={false}
-                            ></input>
-                            <strong style={{cursor: 'pointer', fontWeight: 800}}>Select a PDF/CSV file</strong>
-                            <span className={`${styles.drop_zone} ${isDragging ? styles.dragging : ''}`}>
-                or drag it here
-              </span>
-                        </label>
-                        {selectedFile !== undefined ? (
-                            <p className={styles.file_preview_font}>{selectedFile.name}</p>
-                        ) : (
-                            <></>
-                        )}
+                    <i className={`ph ph-upload-simple ${styles.dropIcon}`} aria-hidden="true"/>
+                    <span className={styles.dropMain}>
+                        <span className={styles.dropLink}>Select a PDF/CSV file</span> or drag it here
+                    </span>
+                    <span className={styles.dropHint}>{HINT[asset]}</span>
+                    {file && (
+                        <span className={`tag tag-neutral ${styles.fileTag}`}>
+                            <i className="ph ph-file-text" aria-hidden="true"/>{file.name}
+                        </span>
+                    )}
+                </button>
+                <input
+                    ref={inputRef}
+                    type="file"
+                    className={styles.hiddenInput}
+                    accept=".pdf,.csv,.txt,.xlsx"
+                    onChange={(e) => {
+                        pick(e.target.files?.[0]);
+                        e.target.value = "";
+                    }}
+                    tabIndex={-1}
+                    aria-hidden="true"
+                />
+
+                {typeError && (
+                    <span className={styles.error} role="alert">Unsupported file. Use a PDF, CSV, TXT or XLSX.</span>
+                )}
+                {phase === "busy" && (
+                    <div className={styles.status} aria-live="polite">
+                        <i className={`ph ph-circle-notch ${styles.spin}`} aria-hidden="true"/>Reading statement…
                     </div>
+                )}
+                {phase === "done" && (
+                    <div className={styles.result} aria-live="polite">
+                        <span className={styles.resultLine}>
+                            <i className={`ph-fill ph-check-circle ${styles.ok}`} aria-hidden="true"/>{result}
+                        </span>
+                        <span className={styles.resultNote}>
+                            Totals refresh automatically.
+                            {asset === "stocks" && " Mismatches with Kite trades show up under Reconciliation."}
+                        </span>
+                    </div>
+                )}
+                {phase === "error" && (
+                    <span className={styles.error} role="alert">Couldn't read that file. Check it and try again.</span>
+                )}
+
+                <div className={styles.actions}>
+                    <button type="button" className="btn btn-secondary" onClick={close} disabled={phase === "busy"}>
+                        {phase === "done" ? "Close" : "Cancel"}
+                    </button>
+                    <button
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={() => void upload()}
+                        disabled={!file || phase === "busy" || phase === "done"}
+                    >
+                        {phase === "busy" ? "Uploading…" : "Upload"}
+                    </button>
                 </div>
-            </DialogContent>
-            <DialogActions className={styles.buttonContainer}>
-                <Button onClick={onClose} color="secondary" disabled={uploading}>
-                    Cancel
-                </Button>
-                <Button
-                    onClick={handleUpload}
-                    color="primary"
-                    variant="contained"
-                    disabled={!selectedFile || uploading}
-                >
-                    {uploading ? 'Uploading...' : 'Upload'}
-                </Button>
-            </DialogActions>
-        </Dialog>
+            </div>
+        </div>
     );
 };
 

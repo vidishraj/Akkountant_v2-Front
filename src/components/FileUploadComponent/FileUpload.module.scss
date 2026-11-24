@@ -1,145 +1,150 @@
-.fileUploadDialog {
-  .dialogContent {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    position: relative;
-    background-color: #121c24;
-  }
+/* ak-qjdw: Upload statement dialog — Nocturne tokens
+ * (Akkountant Redesign.dc.html dlg "upload", 480px). */
+$ok: oklch(0.80 0.13 155);
+$bad-text: oklch(0.80 0.12 25);
 
-  .dropArea {
-    width: 320px;
-    height: 300px;
-    border: 2px dashed #aaa;
-    border-radius: 10px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    text-align: center;
-    margin: 20px 0;
-    cursor: pointer;
-    transition: border-color 0.3s ease;
-    position: relative;
-  }
-
-  .dropArea:hover {
-    border-color: #1976d2;
-  }
-
-  .fileSelected {
-    background-color: #1a2b38;
-    border: 2px solid #1976d2;
-  }
-
-  .uploadLabel {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    height: 100%;
-    width: 100%;
-    text-align: center;
-  }
-
-  .uploadText {
-    color: #666;
-    font-weight: bold;
-  }
-
-  .fileDetails {
-    color: #fafafa;
-    text-align: center;
-  }
-
-  .buttonContainer {
-    margin-top: 15px;
-    display: flex;
-    gap: 10px;
-    justify-content: center;
-  }
-
-  .loadingOverlay {
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background-color: rgba(0, 0, 0, 0.5);
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    z-index: 10;
-  }
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: color-mix(in srgb, var(--color-bg) 70%, transparent);
+  backdrop-filter: blur(2px);
 }
 
-.box {
-  width: 300px !important;
-  height: 300px !important;
-  font-size: 1.25rem;
-  background-color: #c8dadf;
-
-  position: relative;
-  align-self: center;
-  /* padding: 100px 20px; */
-  outline: 2px dashed #92b0b3;
-  outline-offset: -10px;
-  -webkit-transition: outline-offset 0.15s ease-in-out,
-  background-color 0.15s linear;
-  transition: outline-offset 0.15s ease-in-out,
-  background-color 0.15s linear;
-}
-
-.box_input {
-  color: #FAFAFA !important;
-  padding: 50px 20px;
-}
-
-.box__icon {
-  width: 100%;
-  height: 80px;
-  fill: #92b0b3;
-  display: block;
-  margin-bottom: 40px;
-}
-
-svg {
-  fill: currentColor;
-  vertical-align: middle;
-  pointer-events: none;
-}
-
-.box__file {
-  //background-color: hotpink;
-  opacity: 0;
-  position: absolute;
-}
-
-label {
-  max-width: 100%;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
-  overflow: hidden;
+.panel {
+  width: min(480px, 100%);
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
   display: flex;
-  gap: 4px;
-  color: white !important;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-lg);
+  color: var(--color-text);
+  outline: none;
+}
+
+.title {
+  font-size: 18px;
+  font-weight: 500;
+}
+
+.drop {
+  all: unset;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-}
-
-.drop_zone {
-  font-weight: 2100;
-}
-
-.dragging {
-  background-color: transparent;
-}
-
-.file_preview_font {
+  gap: 8px;
+  padding: 28px 16px;
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--color-neutral-600);
   text-align: center;
-  width: 100%;
-  height: 20px;
-  color: white !important;
-  overflow: hidden;
-  font-size: small;
+
+  &:hover,
+  &:focus-visible {
+    border-color: var(--color-accent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.6;
+  }
+}
+
+.dropActive {
+  border-color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 8%, transparent);
+}
+
+.dropIcon {
+  font-size: 26px;
+  color: var(--color-accent);
+}
+
+.dropMain {
+  font-size: 14px;
+}
+
+.dropLink {
+  color: var(--color-accent);
+}
+
+.dropHint {
+  font-size: 12px;
+  color: var(--color-neutral-500);
+}
+
+.fileTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.hiddenInput {
+  display: none;
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--color-neutral-300);
+}
+
+.spin {
+  animation: spin 900ms linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.result {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.resultLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ok {
+  color: $ok;
+}
+
+.resultNote {
+  font-size: 12px;
+  color: var(--color-neutral-500);
+}
+
+.error {
+  font-size: 12.5px;
+  color: $bad-text;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }

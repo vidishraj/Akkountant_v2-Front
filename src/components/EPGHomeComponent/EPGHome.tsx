@@ -3,6 +3,7 @@ import DestructiveConfirmDialog from "../DestructiveConfirmDialog/DestructiveCon
 import {deleteAllSpecFor} from "../../utils/assetDelete.ts";
 import InvestmentEmails from "../InvestmentEmails/InvestmentEmails.tsx";
 import RatesModal from "../RatesModal.tsx";
+import FileUploadDialog from "../FileUploadComponent/FileUpload.tsx";
 import {useMSNContext} from "../../contexts/MSNContext.tsx";
 import {fetchRates} from "../../services/investmentService.ts";
 import {useMessage} from "../../contexts/MessageContext.tsx";
@@ -211,6 +212,8 @@ const EPGHome = () => {
     const [ratesOpen, setRatesOpen] = useState(false);
     const [ratesData, setRatesData] = useState<any[]>([]);
     const [deleteConfirmation, setDeleteConfirmation] = useState(false);
+    // ak-qjdw: EPF passbook upload (design: Upload · Rates · Delete all…).
+    const [uploadOpen, setUploadOpen] = useState(false);
     const [view, setView] = useState<"deposits" | "emails">("deposits");
 
     // ak-tvmj (ak-k9d8 review MINOR): null when no EPG flag is set — never a
@@ -350,9 +353,9 @@ const EPGHome = () => {
         },
     ];
 
-    // Action row (design order). Upload (EPF passbook) is omitted until
-    // ak-qjdw wires it. ak-tvmj: PPF's real deposits are now the Deposits
-    // table itself, so the "Deposit list" button + modal are gone.
+    // Action row (design order). ak-qjdw: EPF gets Upload (passbook).
+    // ak-tvmj: PPF's real deposits are now the Deposits table itself, so the
+    // "Deposit list" button + modal are gone.
     const actions: AssetAction[] = [
         {
             key: "refresh",
@@ -369,6 +372,15 @@ const EPGHome = () => {
             onClick: openRates,
         },
     ];
+    if (isEPF) {
+        actions.splice(1, 0, {
+            key: "upload",
+            icon: "ph-upload-simple",
+            label: "Upload",
+            title: "Upload an EPF passbook (PDF, CSV, TXT, XLSX)",
+            onClick: () => setUploadOpen(true),
+        });
+    }
     const add = ADD_PROMPT[assetKey];
     if (add) {
         actions.push({
@@ -527,6 +539,9 @@ const EPGHome = () => {
                 )}
             </AssetDetailShell>
 
+            {isEPF && (
+                <FileUploadDialog open={uploadOpen} onClose={() => setUploadOpen(false)} asset="epf"/>
+            )}
             <RatesModal
                 open={ratesOpen}
                 onClose={() => setRatesOpen(false)}
