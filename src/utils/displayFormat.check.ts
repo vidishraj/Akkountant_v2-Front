@@ -3,7 +3,7 @@
 //     --format=esm --outfile=node_modules/.cache/displayFormat.check.mjs \
 //     && node node_modules/.cache/displayFormat.check.mjs
 // Synthetic values only.
-import {activityDate, activityMemo, bankDisplayName, invoiceAmount} from "./displayFormat.ts";
+import {activityDate, activityMemo, bankDisplayName, invoiceAmount, stripInlineMarkdown} from "./displayFormat.ts";
 
 let failures = 0;
 const check = (label: string, actual: unknown, expected: unknown): void => {
@@ -45,6 +45,15 @@ check("bad date → ''", activityDate("nope"), "");
 check("memo kept, whitespace collapsed", activityMemo("  ATM Cash   Withdrawal\n7-11 "), "ATM Cash Withdrawal 7-11");
 check("memo account masked", activityMemo("Sweep Trf From: 84021234561746"), "Sweep Trf From: ••••1746");
 check("memo empty → 'Transaction'", activityMemo(""), "Transaction");
+
+// ak-nann: digest lede markdown.
+check("lede bold stripped", stripInlineMarkdown("Your portfolio is **up 6.97%** this week."), "Your portfolio is up 6.97% this week.");
+check("lede italic + underscore bold", stripInlineMarkdown("*Note:* __watch__ HDFC"), "Note: watch HDFC");
+check("lede link → text", stripInlineMarkdown("See [the digest](https://x/y) now"), "See the digest now");
+check("lede code + heading", stripInlineMarkdown("## Summary\nUse `INFY`"), "Summary\nUse INFY");
+check("lede keeps arithmetic", stripInlineMarkdown("2 * 3 = 6"), "2 * 3 = 6");
+check("lede keeps snake_case", stripInlineMarkdown("field net_profit stays"), "field net_profit stays");
+check("lede empty", stripInlineMarkdown(undefined), "");
 
 if (failures > 0) {
     console.log(`\n${failures} displayFormat check(s) FAILED`);

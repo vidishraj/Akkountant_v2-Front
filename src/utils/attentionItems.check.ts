@@ -29,6 +29,13 @@ check("order: digest, kite, invoices, recon", all.map((i) => i.key), ["digest-fa
 check("digest sub uses the since-label", all[0].sub, "Since 30 Aug · digests are stale");
 check("invoice title pluralises", all[2].title, "2 invoices overdue");
 check("invoice sub names the first overdue", all[2].sub, "INV-1 · Client A");
+// ak-nann: amount on the overdue card (design "RAHEE-2026-09 · Traivibe AI · $757.50").
+const withAmt = buildAttentionItems({...none, overdueInvoices: [{invoiceNumber: "INV-9", clientName: "Client Z", amountLabel: "$757.50"}]});
+check("overdue sub carries the amount", withAmt[0].sub, "INV-9 · Client Z · $757.50");
+const dashAmt = buildAttentionItems({...none, overdueInvoices: [{invoiceNumber: "INV-9", clientName: "Client Z", amountLabel: "—"}]});
+check("unknown amount is omitted, not shown as —", dashAmt[0].sub, "INV-9 · Client Z");
+const bellAmt = buildAttentionItems({...none, detail: false, overdueInvoices: [{invoiceNumber: "INV-9", clientName: "Client Z", amountLabel: "$757.50"}]});
+check("header bell stays generic (no amount)", bellAmt[0].sub, "Follow up in Freelance");
 check("recon sub pluralises", all[3].sub, "3 issues to review");
 check("recon routes to Home (hosts the drawer)", all[3].href, "/home");
 check("singulars", buildAttentionItems({...none, overdueInvoices: [{invoiceNumber: "X", clientName: "Y"}], reconIssuesCount: 1})

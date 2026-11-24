@@ -3,7 +3,7 @@
 //     --format=esm --outfile=node_modules/.cache/freelanceMetrics.check.mjs \
 //     && node node_modules/.cache/freelanceMetrics.check.mjs
 // Synthetic amounts only.
-import {currentFyMonths, monthlyAverage, toMonth, unpaidTotalInINR} from "./freelanceMetrics.ts";
+import {currentFyMonths, fyToDateDelta, monthlyAverage, toMonth, unpaidTotalInINR} from "./freelanceMetrics.ts";
 
 let failures = 0;
 const check = (label: string, actual: unknown, expected: unknown): void => {
@@ -52,6 +52,27 @@ check("toMonth junk → null", toMonth("April"), null);
 check("FY in November", currentFyMonths(new Date(2026, 10, 24)), {start: "2026-04", end: "2027-03"});
 check("FY in February belongs to previous April", currentFyMonths(new Date(2027, 1, 10)), {start: "2026-04", end: "2027-03"});
 check("FY on 1 April starts a new FY", currentFyMonths(new Date(2027, 3, 1)), {start: "2027-04", end: "2028-03"});
+
+// ak-nann: FY-to-date ▲/▼ basis — this FY's completed months vs the same
+// months last FY; the current (partial) month is excluded from both sides.
+const NOV24 = new Date(2026, 10, 24); // window Apr–Oct 2026 vs Apr–Oct 2025
+const hist = [
+    {month: "2025-04", earnings: 100}, {month: "2025-07", earnings: 100}, {month: "2025-10", earnings: 100},
+    {month: "2025-11", earnings: 999}, // prior-year Nov: outside the window
+    {month: "2026-04", earnings: 150}, {month: "2026-08", earnings: 192},
+    {month: "2026-11", earnings: 5000}, // current partial month: excluded
+];
+const d = fyToDateDelta(hist, NOV24);
+check("delta window = FY start .. last completed month", d && [d.fromMonth, d.toMonth], ["2026-04", "2026-10"]);
+check("delta sums the windows", d && [d.current, d.prior], [342, 300]);
+check("delta pct = (342-300)/300 = 14%", d && Math.round(d.pct), 14);
+check("negative delta", Math.round(fyToDateDelta([{month: "2025-05", earnings: 200}, {month: "2026-05", earnings: 150}], NOV24)?.pct ?? 0), -25);
+check("no prior-year rows → null (hidden)", fyToDateDelta([{month: "2026-05", earnings: 150}], NOV24), null);
+check("prior sums to 0 → null", fyToDateDelta([{month: "2025-05", earnings: 0}, {month: "2026-05", earnings: 150}], NOV24), null);
+check("in April (no completed FY month) → null", fyToDateDelta(hist, new Date(2027, 3, 15)), null);
+check("in May compares April only",
+    fyToDateDelta([{month: "2026-04", earnings: 100}, {month: "2027-04", earnings: 110}, {month: "2027-05", earnings: 9}], new Date(2027, 4, 2))?.prior, 100);
+check("no data → null", fyToDateDelta(undefined, NOV24), null);
 
 if (failures > 0) {
     console.log(`\n${failures} freelanceMetrics check(s) FAILED`);

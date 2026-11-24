@@ -24,7 +24,12 @@ export interface AttentionInputs {
     /** IST "Aug 30"-style label for when it started failing, or "". */
     digestStaleSinceLabel: string;
     kiteAuthenticated: boolean;
-    overdueInvoices: {invoiceNumber: string; clientName: string}[];
+    /**
+     * ak-nann: `amountLabel` is the first overdue invoice's amount, already
+     * formatted (and masked when amounts are hidden) by the caller, e.g.
+     * "$757.50". Omitted / "—" → no amount shown.
+     */
+    overdueInvoices: {invoiceNumber: string; clientName: string; amountLabel?: string}[];
     /** Open reconciliation issues; null = unknown (not fetched / failed). */
     reconIssuesCount: number | null;
     /**
@@ -74,7 +79,9 @@ export function buildAttentionItems(input: AttentionInputs): AttentionItem[] {
             title: n === 1 ? "1 invoice overdue" : `${n} invoices overdue`,
             sub: input.detail === false
                 ? "Follow up in Freelance"
-                : `${first.invoiceNumber} · ${first.clientName}`,
+                : [first.invoiceNumber, first.clientName, first.amountLabel && first.amountLabel !== "—" ? first.amountLabel : ""]
+                    .filter(Boolean)
+                    .join(" · "),
             cta: "Follow up",
             href: "/freelance",
         });

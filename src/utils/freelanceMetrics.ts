@@ -87,3 +87,60 @@ export function unpaidTotalInINR(
     }
     return {total, approx};
 }
+
+export interface FyDelta {
+    /** % change, e.g. 14.2 for ▲ 14% (null-free: the whole result is null when unknown). */
+    pct: number;
+    /** Paid in this FY's completed months (INR). */
+    current: number;
+    /** Paid in the same months of the previous FY (INR). */
+    prior: number;
+    /** "YYYY-MM" bounds of the compared window in THIS FY (inclusive). */
+    fromMonth: string;
+    toMonth: string;
+}
+
+const shiftYear = (month: string, years: number): string => {
+    const [y, m] = month.split("-");
+    return `${Number(y) + years}-${m}`;
+};
+
+/**
+ * ak-nann: basis for the Home "Freelance paid · this FY" ▲/▼ %.
+ * Paid in THIS FY's COMPLETED months (FY start .. last month) vs paid in the
+ * SAME months of the previous FY. The current, partial month is left out of
+ * both sides so a half-finished month never reads as a drop.
+ * null (hide the delta) when: no completed month yet (April), or the prior
+ * window has no rows / sums to ≤ 0 (no base to compare against).
+ */
+export function fyToDateDelta(
+    months: readonly MonthEarnings[] | null | undefined,
+    today: Date = new Date(),
+): FyDelta | null {
+    if (!months || months.length === 0) return null;
+    const fy = currentFyMonths(today);
+    const last = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+    const toMonthStr = `${last.getFullYear()}-${String(last.getMonth() + 1).padStart(2, "0")}`;
+    if (toMonthStr < fy.start) return null; // first FY month: nothing completed yet
+    const sumIn = (from: string, to: string): {sum: number; rows: number} => {
+        let sum = 0;
+        let rows = 0;
+        for (const m of months) {
+            if (m.month >= from && m.month <= to) {
+                sum += Number(m.earnings) || 0;
+                rows += 1;
+            }
+        }
+        return {sum, rows};
+    };
+    const cur = sumIn(fy.start, toMonthStr);
+    const prev = sumIn(shiftYear(fy.start, -1), shiftYear(toMonthStr, -1));
+    if (prev.rows === 0 || prev.sum <= 0) return null;
+    return {
+        pct: ((cur.sum - prev.sum) / prev.sum) * 100,
+        current: cur.sum,
+        prior: prev.sum,
+        fromMonth: fy.start,
+        toMonth: toMonthStr,
+    };
+}

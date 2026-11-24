@@ -17,8 +17,8 @@ import {fetchPortfolioTrend} from "../../services/wealthDigestService.ts";
 import {refreshReconIssuesCount, setReconIssuesCount, useReconIssuesCount} from "../../services/reconCountStore.ts";
 import {fetchOptedBanks} from "../../services/transactionService.ts";
 import {listVaultFiles} from "../../services/fileStorageService.ts";
-import {activityDate, activityMemo, bankDisplayName, invoiceAmount} from "../../utils/displayFormat.ts";
-import {currentFyMonths, monthlyAverage, toMonth, unpaidTotalInINR} from "../../utils/freelanceMetrics.ts";
+import {activityDate, activityMemo, bankDisplayName, invoiceAmount, stripInlineMarkdown} from "../../utils/displayFormat.ts";
+import {currentFyMonths, fyToDateDelta, monthlyAverage, toMonth, unpaidTotalInINR} from "../../utils/freelanceMetrics.ts";
 import {currencyService} from "../../services/currencyService.ts";
 import ReconciliationDialog from "../../components/ReconciliationDialog/ReconciliationDialog.tsx";
 import {formatCompact, formatCurrency} from "../../components/WealthDigest/formatters.ts";
@@ -353,6 +353,10 @@ const Home = () => {
             toMonth(freelance.fyEnd) ?? fy.end,
         );
     }, [freelance]);
+    // ak-nann: ▲/▼ % on the "Freelance paid · this FY" tile. Basis (see
+    // utils/freelanceMetrics.fyToDateDelta): this FY's completed months vs
+    // the same months last FY; hidden when there's no prior-year base.
+    const fyDelta = useMemo(() => fyToDateDelta(freelance?.earningsByMonth), [freelance]);
     const moneyOrUnknown = (v: number | null | undefined, compact = true): string =>
         v === null || v === undefined || !Number.isFinite(v) ? "—" : money(v, hide, compact);
 
@@ -369,10 +373,16 @@ const Home = () => {
             digestStale,
             digestStaleSinceLabel,
             kiteAuthenticated: kiteState.isAuthenticated,
-            overdueInvoices,
+            // ak-nann: amount on the overdue card, in the invoice's currency
+            // (masked with the page's hide-amounts toggle).
+            overdueInvoices: overdueInvoices.map((inv) => ({
+                invoiceNumber: inv.invoiceNumber,
+                clientName: inv.clientName,
+                amountLabel: hide ? MASK : invoiceAmount(inv.amount, inv.currency),
+            })),
             reconIssuesCount,
         }),
-        [digestStale, digestStaleSinceLabel, kiteState.isAuthenticated, overdueInvoices, reconIssuesCount],
+        [digestStale, digestStaleSinceLabel, kiteState.isAuthenticated, overdueInvoices, reconIssuesCount, hide],
     );
 
     const attentionCount = alerts.filter((a) => !a.sample).length;
@@ -421,7 +431,9 @@ const Home = () => {
         const paras = digest.text.trim().split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
         const isDisclaimer = (p: string) =>
             /^\[?\s*personal use\b.*not investment advice\s*\]?\.?$/i.test(p);
-        return paras.find((p) => !isDisclaimer(p)) ?? "";
+        // ak-nann: the renderer is plain text, so strip markdown markers
+        // (raw "**bold**" asterisks showed through).
+        return stripInlineMarkdown(paras.find((p) => !isDisclaimer(p)) ?? "");
     }, [digest]);
 
     // Recent activity: merge last transactions + recent invoices, sorted
@@ -792,6 +804,17 @@ const Home = () => {
                         </span>
                         <span className={style.kpiSub}>
                             Monthly avg {moneyOrUnknown(fyMonthlyAvg)} (incl. this month)
+                            {fyDelta && (
+                                <>
+                                    {" · "}
+                                    <span
+                                        style={{color: fyDelta.pct >= 0 ? CLR_GAIN : CLR_LOSS}}
+                                        title={`Paid ${fyDelta.fromMonth} to ${fyDelta.toMonth} vs the same months last FY (completed months only)`}
+                                    >
+                                        {fyDelta.pct >= 0 ? "▲" : "▼"} {Math.abs(Math.round(fyDelta.pct))}%
+                                    </span>
+                                </>
+                            )}
                         </span>
                     </a>
 

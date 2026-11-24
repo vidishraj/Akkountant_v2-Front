@@ -48,3 +48,24 @@ export function activityMemo(details: string | null | undefined): string {
     const collapsed = (details || "").replace(/\s+/g, " ").trim();
     return collapsed ? maskAccountIds(collapsed) : "Transaction";
 }
+
+/**
+ * ak-nann: plain-text rendering of a markdown snippet (the Home digest lede
+ * showed raw "**bold**" asterisks). Removes emphasis / code / link / heading /
+ * quote markers and keeps the words. Arithmetic like "2 * 3" and words with
+ * underscores (snake_case) are left alone.
+ */
+export function stripInlineMarkdown(text: string | null | undefined): string {
+    if (!text) return "";
+    return text
+        .replace(/^\s{0,3}#{1,6}\s+/gm, "")          // headings
+        .replace(/^\s{0,3}>\s?/gm, "")                // block quotes
+        .replace(/^\s{0,3}[-*+]\s+/gm, "")            // bullet markers
+        .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")      // [text](url) → text
+        .replace(/`([^`]+)`/g, "$1")                  // `code`
+        .replace(/(\*\*|__)(?=\S)([\s\S]*?\S)\1/g, "$2") // **bold** / __bold__
+        .replace(/(^|[^\w*])\*(?=\S)([^*\n]*?\S)\*(?!\w)/g, "$1$2") // *italic*
+        .replace(/(^|[^\w])_(?=\S)([^_\n]*?\S)_(?!\w)/g, "$1$2")    // _italic_
+        .replace(/[ \t]+\n/g, "\n")
+        .trim();
+}
