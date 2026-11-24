@@ -47,7 +47,9 @@ check("naive ISO-T stamp", activityDate("2026-10-01T00:15"), "Thu, Oct 1, 2026")
 check("DD-MM-YYYY is day first", activityDate("01-10-2026"), "Thu, Oct 1, 2026");
 check("DD/MM/YYYY", activityDate("1/10/2026"), "Thu, Oct 1, 2026");
 check("UTC evening → next IST day", activityDate("2026-09-30T20:00:00Z"), "Thu, Oct 1, 2026");
-check("RFC-1123 GMT", activityDate("Wed, 30 Sep 2026 20:00:00 GMT"), "Thu, Oct 1, 2026");
+// ak-4msw: BE HTTP-dates are naive IST mislabelled GMT → read the day as written.
+check("BE HTTP-date keeps its day (no IST shift)", activityDate("Wed, 30 Sep 2026 20:00:00 GMT"), "Wed, Sep 30, 2026");
+check("BE HTTP-date late evening", activityDate("Thu, 01 Oct 2026 23:30:00 GMT"), "Thu, Oct 1, 2026");
 check("impossible date → ''", activityDate("2026-02-30"), "");
 check("ambiguous text → ''", activityDate("October 1"), "");
 check("UTC late evening → next IST day", activityDate("2026-09-30T20:00:00Z"), "Thu, Oct 1, 2026");

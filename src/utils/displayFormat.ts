@@ -30,7 +30,11 @@ function calendarDay(y: number, m: number, d: number): string {
  * - "2026-10-01"                → that calendar day
  * - "2026-10-01 23:30[:00]"     → naive BE stamp = IST wall time → its date part
  * - "01-10-2026" / "01/10/2026" → DD-MM-YYYY (Indian order), not MM-DD
- * - ISO with Z/offset, RFC-1123 ("Thu, 01 Oct 2026 18:00:00 GMT") → the IST day
+ * - RFC-1123 / HTTP-date ("Thu, 01 Oct 2026 23:30:00 GMT") → the day in the
+ *   string. ak-4msw: the BE serialises NAIVE IST datetimes this way (Flask
+ *   http_date treats naive as UTC), so "GMT" is mislabelled IST wall time and
+ *   converting it would push late-evening rows to the next day.
+ * - ISO with an explicit Z / ±hh:mm offset → converted to the IST day
  */
 export function activityDate(value: string | null | undefined): string {
     if (!value) return "";
@@ -41,7 +45,13 @@ export function activityDate(value: string | null | undefined): string {
     if (m) return calendarDay(+m[1], +m[2], +m[3]);
     m = /^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/.exec(v);
     if (m) return calendarDay(+m[3], +m[2], +m[1]);
-    const zoned = /(?:Z|[+-]\d{2}:?\d{2}|\bGMT|\bUTC)$/i.test(v) || /^[A-Za-z]{3},\s/.test(v);
+    m = /^(?:[A-Za-z]{3},\s*)?(\d{1,2})\s+([A-Za-z]{3})[a-z]*\s+(\d{4})(?:\s|$)/.exec(v);
+    if (m) {
+        const mon = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+            .indexOf(m[2].toLowerCase()) + 1;
+        return mon ? calendarDay(+m[3], mon, +m[1]) : "";
+    }
+    const zoned = /^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(v);
     if (!zoned) return "";
     const d = new Date(v);
     return Number.isNaN(d.getTime()) ? "" : DAY_FMT_IST.format(d);
