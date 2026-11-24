@@ -1,0 +1,255 @@
+import React, {useEffect, useState} from "react";
+import {useKite} from "../../contexts/KiteContext.tsx";
+import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext.tsx";
+import {getReconciliationIssues} from "../../services/reconciliationService.ts";
+import ReconciliationDialog from "../ReconciliationDialog/ReconciliationDialog.tsx";
+import {formatCurrency} from "../WealthDigest/formatters.ts";
+import type {KiteGtt, ReconciliationIssue} from "../../utils/interfaces.ts";
+import style from "./StocksRail.module.scss";
+
+/**
+ * ak-v6xr: Stocks right rail per Akkountant Redesign.dc.html (L467-499):
+ * Kite card · Monitoring (GTT triggers + price alerts, read-only) ·
+ * Reconciliation. REAL data (the design's rows are samples):
+ * - Kite: /kite/margins equity — Available funds = `net`, Used margin =
+ *   `utilised.debits`; "—" until connected + fetched.
+ * - Monitoring: /kite/gtts (active only, BE-enriched `monitor.distance_pct`)
+ *   and /kite/alerts — the same data KiteMonitoring shows on the landing.
+ * - Reconciliation: GET /reconciliation/issues?status=open.
+ * No money is computed here; values are rendered as the BE sends them.
+ */
+
+const MAX_GTT = 4;
+const MAX_ALERTS = 3;
+const MAX_ISSUES = 3;
+
+const inr = (v: number | null | undefined): string =>
+    v === null || v === undefined || !Number.isFinite(v) ? "—" : `₹${formatCurrency(v)}`;
+
+const titleCase = (s?: string): string => (s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : "");
+
+/** First usable distance % (single-leg scalar, or first non-null OCO leg). */
+function gttDistance(g: KiteGtt): number | null {
+    const m = g.monitor as {distance_pct?: number | Array<number | null> | null} | null | undefined;
+    const d = m?.distance_pct;
+    if (typeof d === "number" && Number.isFinite(d)) return d;
+    if (Array.isArray(d)) {
+        const first = d.find((x) => typeof x === "number" && Number.isFinite(x));
+        return typeof first === "number" ? first : null;
+    }
+    return null;
+}
+
+function gttLtp(g: KiteGtt): number | null {
+    const m = g.monitor as {current_ltp?: number} | null | undefined;
+    const v = m?.current_ltp ?? g.condition?.last_price;
+    return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
+
+/** "missing_in_statement" → "Missing in statement". */
+const humanize = (s: string): string => {
+    const t = s.replace(/[_-]+/g, " ").trim().toLowerCase();
+    return t ? t.charAt(0).toUpperCase() + t.slice(1) : "Needs review";
+};
+
+function issueSymbol(i: ReconciliationIssue): string {
+    const d = i.discrepancy_detail as Record<string, unknown> | null;
+    const sym = d && (d.tradingsymbol ?? d.symbol);
+    return typeof sym === "string" && sym ? sym : i.kite_trade_id;
+}
+
+const StocksRail: React.FC = () => {
+    const {state: kite, beginReconnect, refreshMargins, refreshGtts, refreshAlerts} = useKite();
+    const {setCommand} = useAgentChatBridge();
+    const [issues, setIssues] = useState<ReconciliationIssue[] | null>(null);
+    const [issueCount, setIssueCount] = useState<number | null>(null);
+    const [reviewOpen, setReviewOpen] = useState(false);
+
+    const connected = kite.isAuthenticated;
+
+    // Fetch once on mount what isn't loaded yet (the context caches).
+    useEffect(() => {
+        if (!connected) return;
+        if (!kite.margins.checked) void refreshMargins(false);
+        if (!kite.gtts.checked) void refreshGtts(false);
+        if (!kite.alerts.checked) void refreshAlerts(false);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [connected]);
+
+    const loadIssues = () =>
+        getReconciliationIssues("open")
+            .then((res) => {
+                setIssues(Array.isArray(res?.issues) ? res.issues : []);
+                setIssueCount(Number(res?.count) || 0);
+            })
+            .catch(() => {
+                setIssues(null);
+                setIssueCount(null);
+            });
+    useEffect(() => {
+        void loadIssues();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    const equity = kite.margins.data?.equity;
+    const available = connected && kite.margins.checked ? (equity?.net ?? null) : null;
+    const used = connected && kite.margins.checked ? (equity?.utilised?.debits ?? null) : null;
+
+    const gtts = (kite.gtts.data || []).filter((g) => !g.status || g.status === "active").slice(0, MAX_GTT);
+    const alerts = (kite.alerts.data || []).filter((a) => a.status !== "disabled").slice(0, MAX_ALERTS);
+
+    return (
+        <>
+            {/* ── Kite ── */}
+            <div className={style.card}>
+                <div className={style.head}>
+                    <i className={`ph ph-plugs ${style.headIcon}`} aria-hidden="true"/>
+                    <span className={style.title}>Kite</span>
+                    <span className={style.spacer}/>
+                    {connected ? (
+                        <span className={style.ok}>Connected</span>
+                    ) : (
+                        <button type="button" className={`btn btn-primary ${style.smallBtn}`} onClick={() => void beginReconnect()}>
+                            Reconnect
+                        </button>
+                    )}
+                </div>
+                <div className={style.pair}>
+                    <div className={style.cell}>
+                        <span className={style.label}>Available funds</span>
+                        <span className={style.value}>{inr(available)}</span>
+                    </div>
+                    <div className={style.cell}>
+                        <span className={style.label}>Used margin</span>
+                        <span className={style.value}>{inr(used)}</span>
+                    </div>
+                </div>
+                <span className={style.note}>
+                    {connected ? "Margins and GTTs load when you open this page." : "Reconnect Kite to see margins and GTTs."}
+                </span>
+            </div>
+
+            {/* ── Monitoring (read-only) ── */}
+            <div className={style.card}>
+                <div className={style.head}>
+                    <i className={`ph ph-crosshair ${style.headIcon}`} aria-hidden="true"/>
+                    <span className={style.title}>Monitoring</span>
+                    <span className={style.spacer}/>
+                    <span className={style.muted}>Read-only · set in Kite</span>
+                </div>
+                <span className={style.kicker}>GTT triggers</span>
+                {!connected ? (
+                    <span className={style.muted}>Connect Kite to see your GTTs.</span>
+                ) : gtts.length === 0 ? (
+                    <span className={style.muted}>{kite.gtts.checked ? "No active GTTs." : "Loading…"}</span>
+                ) : (
+                    gtts.map((g, i) => {
+                        const sym = g.condition?.tradingsymbol || "—";
+                        const kind = titleCase(g.orders?.[0]?.transaction_type);
+                        const trig = g.condition?.trigger_values?.[0];
+                        const dist = gttDistance(g);
+                        const near = dist !== null && Math.abs(dist) < 6;
+                        return (
+                            <div key={g.id ?? i} className={style.gtt}>
+                                <div className={style.row}>
+                                    <span className={style.sym}>{sym}</span>
+                                    {kind && <span className="tag tag-neutral">{kind}</span>}
+                                    <span className={style.spacer}/>
+                                    <span className={style.num}>{inr(trig ?? null)}</span>
+                                </div>
+                                {dist !== null && (
+                                    <div className={style.bar} aria-hidden="true">
+                                        <div
+                                            className={`${style.barFill} ${near ? style.barNear : ""}`}
+                                            style={{width: `${Math.max(6, 100 - Math.abs(dist) * 8)}%`}}
+                                        />
+                                    </div>
+                                )}
+                                <div className={`${style.row} ${style.sub}`}>
+                                    <span>LTP {inr(gttLtp(g))}</span>
+                                    <span className={near ? style.nearText : undefined}>
+                                        {dist !== null ? `${Math.abs(dist).toFixed(1)}% away` : "—"}
+                                    </span>
+                                </div>
+                            </div>
+                        );
+                    })
+                )}
+                <span className={style.kicker}>Price alerts</span>
+                {!connected ? (
+                    <span className={style.muted}>Connect Kite to see your alerts.</span>
+                ) : alerts.length === 0 ? (
+                    <span className={style.muted}>{kite.alerts.checked ? "No active alerts." : "Loading…"}</span>
+                ) : (
+                    alerts.map((a, i) => (
+                        <div key={a.uuid ?? i} className={style.row}>
+                            <span className={style.sym}>{a.lhs_tradingsymbol || a.name || "—"}</span>
+                            <span className="tag tag-neutral">
+                                {a.lhs_attribute === "LastTradedPrice" ? "LTP" : a.lhs_attribute || "Value"} {a.operator || ""}
+                            </span>
+                            <span className={style.spacer}/>
+                            <span className={style.num}>
+                                {typeof a.rhs_constant === "number" ? inr(a.rhs_constant) : a.rhs_tradingsymbol || "—"}
+                            </span>
+                        </div>
+                    ))
+                )}
+            </div>
+
+            {/* ── Reconciliation ── */}
+            <div className={style.card}>
+                <div className={style.head}>
+                    <i className={`ph ph-arrows-left-right ${style.headIcon}`} aria-hidden="true"/>
+                    <span className={style.title}>Reconciliation</span>
+                    {issueCount !== null && (
+                        <span className="tag tag-accent">{issueCount === 0 ? "All matched" : `${issueCount} open`}</span>
+                    )}
+                </div>
+                <span className={style.muted}>Daily diff of Kite trades against your statements</span>
+                {issues === null ? (
+                    <span className={style.muted}>Couldn't load reconciliation issues.</span>
+                ) : (
+                    issues.slice(0, MAX_ISSUES).map((i) => (
+                        <div key={i.id} className={style.issue}>
+                            <span>
+                                <span className={style.sym}>{issueSymbol(i)}</span>
+                                <span className={style.muted}> · Kite trade</span>
+                            </span>
+                            <span className={style.issueMsg}>{humanize(i.discrepancy_type || "")}</span>
+                        </div>
+                    ))
+                )}
+                <div className={style.actions}>
+                    {issueCount !== null && issueCount > 0 && (
+                        <button type="button" className={`btn btn-secondary ${style.smallBtn}`} onClick={() => setReviewOpen(true)}>
+                            Review
+                        </button>
+                    )}
+                    <button
+                        type="button"
+                        className={`btn btn-ghost ${style.smallBtn}`}
+                        onClick={() =>
+                            setCommand({
+                                type: "send_message",
+                                payload: "Help me reconcile my open Kite trades against my statements.",
+                                timestamp: Date.now(),
+                            })}
+                    >
+                        <i className="ph ph-sparkle" aria-hidden="true"/>Reconcile with the assistant
+                    </button>
+                </div>
+            </div>
+
+            <ReconciliationDialog
+                open={reviewOpen}
+                onClose={() => {
+                    setReviewOpen(false);
+                    void loadIssues();
+                }}
+                onResolved={() => setIssueCount((c) => (c === null ? null : Math.max(0, c - 1)))}
+            />
+        </>
+    );
+};
+
+export default StocksRail;

@@ -5,6 +5,7 @@ import FOSection from "./FOSection.tsx";
 import MFOrders from "./MFOrders.tsx";
 import MFSips from "./MFSips.tsx";
 import ObjectDetailsDialog from "./ObjectDetailsDialog.tsx";
+import StocksRail from "./StocksRail.tsx";
 import FileUploadDialog, {type UploadAsset} from "../FileUploadComponent/FileUpload.tsx";
 import InvestmentEmails from "../InvestmentEmails/InvestmentEmails.tsx";
 import DestructiveConfirmDialog from "../DestructiveConfirmDialog/DestructiveConfirmDialog.tsx";
@@ -535,6 +536,8 @@ const MSNHome = () => {
                 activeView={view}
                 onViewChange={handleViewChange}
                 viewTools={sortTools}
+                // ak-v6xr: Stocks right rail (Kite · Monitoring · Reconciliation).
+                rail={assetKey === "stocks" ? <StocksRail/> : undefined}
             >
                 {renderView()}
             </AssetDetailShell>

@@ -73,6 +73,13 @@ interface AssetDetailShellProps {
     /** Override the back link (e.g. close an open holding detail first). */
     onBack?: () => void;
     backLabel?: string;
+    /**
+     * ak-v6xr: optional right rail (design: Stocks' Kite / Monitoring /
+     * Reconciliation cards). When present, the view nav + content sit in a
+     * `section` (flex 999 1 560px) beside an `aside` (flex 1 1 320px), both
+     * under the hero; when absent the layout is unchanged.
+     */
+    rail?: React.ReactNode;
     children: React.ReactNode;
 }
 
@@ -101,6 +108,7 @@ const AssetDetailShell: React.FC<AssetDetailShellProps> = ({
     viewTools,
     onBack,
     backLabel = "Investments",
+    rail,
     children,
 }) => {
     const navigate = useNavigate();
@@ -177,6 +185,40 @@ const AssetDetailShell: React.FC<AssetDetailShellProps> = ({
 
             {belowHero}
 
+            {rail ? (
+                <div className={style.withRail}>
+                    <section className={style.railMain}>
+                    <div className={style.viewNav}>
+                        <button
+                            type="button"
+                            className={`${style.viewHeading} ${activeView === primaryView.key ? style.viewHeadingActive : ""}`}
+                            onClick={() => onViewChange(primaryView.key)}
+                            aria-pressed={activeView === primaryView.key}
+                        >
+                            {primaryView.label}
+                        </button>
+                        {viewTools}
+                        <span className={style.spacer}/>
+                        {lookups.length > 0 && <span className={style.lookupLabel}>Look up</span>}
+                        {lookups.map((l) => (
+                            <button
+                                key={l.key}
+                                type="button"
+                                className={`btn btn-ghost ${style.lookupBtn} ${activeView === l.key ? style.lookupActive : ""}`}
+                                onClick={() => onViewChange(l.key)}
+                                aria-pressed={activeView === l.key}
+                            >
+                                {l.label}
+                            </button>
+                        ))}
+                    </div>
+
+                    <div className={style.content}>{children}</div>
+                    </section>
+                    <aside className={style.rail} aria-label="Account and monitoring">{rail}</aside>
+                </div>
+            ) : (
+                <>
             <div className={style.viewNav}>
                 <button
                     type="button"
@@ -203,6 +245,8 @@ const AssetDetailShell: React.FC<AssetDetailShellProps> = ({
             </div>
 
             <div className={style.content}>{children}</div>
+                </>
+            )}
         </div>
     );
 };
