@@ -808,6 +808,14 @@
     color: var(--color-neutral-500);
 }
 
+/* ak-66fe: "Ask the assistant" action under the no-match line. */
+.findAsk {
+    display: flex;
+    width: fit-content;
+    margin-top: 4px;
+    font-size: 12.5px;
+}
+
 .holdNote {
     font-size: 12px;
     color: var(--color-neutral-500);

@@ -50,6 +50,24 @@ type MsnAsset = "stocks" | "mf" | "nps";
 
 /** Scheme-master entry as mapped by MSNContext.fetchAndSetSearchItems. */
 type SearchItem = {id: number; name?: string; code?: string | number};
+
+/**
+ * ak-66fe: the scheme-master list repeats the same symbol several times
+ * (no exchange disambiguation) — keep one per case-insensitive name + code.
+ */
+function dedupeSearchItems(items: readonly SearchItem[]): SearchItem[] {
+    const seen = new Set<string>();
+    const out: SearchItem[] = [];
+    for (const it of items) {
+        const name = String(it.name ?? "").trim();
+        if (!name) continue;
+        const key = `${name.toLowerCase()}|${it.code ?? ""}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push({...it, name});
+    }
+    return out;
+}
 type MsnView = "holdings" | "equity" | "fo" | "orders" | "sips" | "emails";
 
 /**
@@ -242,15 +260,28 @@ const MSNHome = () => {
     const q = query.trim().toLowerCase();
     const holdingName = (r: MSNListResponse): string =>
         assetKey === "nps" ? r.info?.name || r.buyCode : assetKey === "mf" ? r.info?.companyName || r.buyCode : r.buyCode;
+    // ak-66fe: unique by holding name (a symbol bought in several lots used
+    // to appear once per row).
     const heldResults = useMemo(
-        () => (q ? (list || []).filter((r) => holdingName(r).toLowerCase().includes(q)).slice(0, 8) : []),
+        () => {
+            if (!q) return [];
+            const seen = new Set<string>();
+            return (list || [])
+                .filter((r) => {
+                    const n = holdingName(r).toLowerCase();
+                    if (!n.includes(q) || seen.has(n)) return false;
+                    seen.add(n);
+                    return true;
+                })
+                .slice(0, 8);
+        },
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [q, list, assetKey],
     );
     const masterResults = useMemo(
         () =>
             q && heldResults.length === 0
-                ? [...searchItems]
+                ? dedupeSearchItems(searchItems)
                     .filter((it) => String(it.name || "").toLowerCase().includes(q))
                     .sort((a, b) => sortByCaseInsensitive(a.name || "", b.name || ""))
                     .slice(0, 6)
@@ -450,12 +481,26 @@ const MSNHome = () => {
                                             }}
                                         >
                                             <span>{it.name}</span>
-                                            <span className={style.findHint}>Not held · look up</span>
+                                            <span className={style.findHint}>
+                                                Not held · {it.code !== undefined && it.code !== "" ? String(it.code) : "look up"}
+                                            </span>
                                         </button>
                                     ))}
                                     {heldResults.length === 0 && (
                                         <span className={style.findEmpty}>
                                             No held security matches — ask the assistant to look up the scheme master.
+                                            {/* ak-66fe: the line is now actionable. */}
+                                            <button
+                                                type="button"
+                                                className={`btn btn-ghost ${style.findAsk}`}
+                                                onClick={() => {
+                                                    const text = query.trim();
+                                                    setQuery("");
+                                                    askAssistant(`Look up "${text}" in the ${assetTitle} scheme master.`);
+                                                }}
+                                            >
+                                                <i className="ph ph-sparkle" aria-hidden="true"/>Ask the assistant
+                                            </button>
                                         </span>
                                     )}
                                 </div>
