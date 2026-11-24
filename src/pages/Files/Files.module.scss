@@ -92,7 +92,7 @@
   transition: background-color 0.15s;
 
   &:hover {
-    background-color: rgba(123, 104, 238, 0.1);
+    background-color: color-mix(in srgb, var(--color-accent) 10%, transparent);
   }
 }
 
@@ -138,7 +138,7 @@
   transition: all 0.2s;
 
   &:hover {
-    background-color: rgba(123, 104, 238, 0.1);
+    background-color: color-mix(in srgb, var(--color-accent) 10%, transparent);
   }
 }
 
@@ -176,7 +176,7 @@
 
   &:hover {
     border-color: var(--fv-accent);
-    background-color: rgba(123, 104, 238, 0.05);
+    background-color: color-mix(in srgb, var(--color-accent) 5%, transparent);
   }
 }
 
@@ -279,7 +279,7 @@
 
 .fileLabel {
   display: inline-block;
-  background-color: rgba(123, 104, 238, 0.15);
+  background-color: color-mix(in srgb, var(--color-accent) 15%, transparent);
   color: var(--fv-accent);
   padding: 2px 8px;
   border-radius: 10px;
@@ -323,7 +323,7 @@
   }
 
   .deleteBtn:hover {
-    background-color: rgba(239, 68, 68, 0.15);
+    background-color: color-mix(in srgb, var(--fv-error) 15%, transparent);
     border-color: var(--fv-error);
     color: var(--fv-error);
   }
@@ -338,7 +338,7 @@
   padding: 4px 0;
   min-width: 140px;
   z-index: 2000;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--shadow-md);
 
   button {
     display: block;
@@ -353,7 +353,7 @@
     transition: background-color 0.12s;
 
     &:hover {
-      background-color: rgba(123, 104, 238, 0.15);
+      background-color: color-mix(in srgb, var(--color-accent) 15%, transparent);
     }
   }
 }
@@ -384,12 +384,12 @@
   transition: background-color 0.12s;
 
   &:hover {
-    background-color: rgba(123, 104, 238, 0.1);
+    background-color: color-mix(in srgb, var(--color-accent) 10%, transparent);
   }
 }
 
 .moveItemActive {
-  background-color: rgba(123, 104, 238, 0.2);
+  background-color: color-mix(in srgb, var(--color-accent) 20%, transparent);
   border: 1px solid var(--fv-accent);
 }
 
@@ -433,7 +433,7 @@
   left: 0;
   right: 0;
   bottom: 0;
-  background-color: rgba(0, 0, 0, 0.7);
+  background-color: color-mix(in srgb, var(--color-neutral-900) 70%, transparent);
   display: flex;
   justify-content: center;
   align-items: center;
@@ -480,7 +480,7 @@
 
     &:hover {
       color: var(--fv-text);
-      background-color: rgba(255, 255, 255, 0.1);
+      background-color: color-mix(in srgb, var(--color-text) 10%, transparent);
     }
   }
 }
@@ -504,7 +504,7 @@
 
     &:hover {
       color: var(--fv-text);
-      background-color: rgba(123, 104, 238, 0.1);
+      background-color: color-mix(in srgb, var(--color-accent) 10%, transparent);
     }
 
     &.activeTab {
@@ -527,7 +527,7 @@
   &:hover,
   &.dragging {
     border-color: var(--fv-accent);
-    background-color: rgba(123, 104, 238, 0.05);
+    background-color: color-mix(in srgb, var(--color-accent) 5%, transparent);
     color: var(--fv-text);
   }
 }
@@ -537,7 +537,7 @@
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
-  background-color: rgba(42, 58, 80, 0.3);
+  background-color: var(--fv-surface-2);
   border-radius: 6px;
   color: var(--fv-text);
   font-size: 0.85rem;
@@ -639,7 +639,7 @@
   left: 0;
   right: 0;
   bottom: 0;
-  background-color: rgba(0, 0, 0, 0.9);
+  background-color: color-mix(in srgb, var(--color-neutral-900) 90%, transparent);
   z-index: 1100;
   display: flex;
   flex-direction: column;
@@ -1719,3 +1719,355 @@
   }
 }
 
+
+/* ─────────────── ak-aukp: 2026-11-24 design pass (tokens only) ─────────────── */
+
+/* Page shell: no outer border, design padding/gaps. */
+.filesPage {
+  border: 0;
+  border-radius: 0;
+  padding: 28px 32px 32px;
+  gap: 22px;
+
+  @media (max-width: 720px) { padding: 18px 16px 24px; }
+}
+
+/* Header: two rows, no heavy rule (was a 2px --fv-text bottom border). */
+.header {
+  flex-direction: column;
+  align-items: stretch;
+  padding: 0;
+  border-bottom: 0;
+  gap: 16px;
+}
+
+.heroRow {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.headerLeft { gap: 4px; }
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-accent);
+}
+
+.header .pageTitle {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 500;
+  font-family: var(--font-heading);
+  color: var(--color-text);
+}
+
+.headerActions {
+  margin-left: auto;
+  align-items: center;
+  flex-wrap: wrap;
+
+  :global(.btn) { font-size: 13px; }
+}
+
+.header .uploadBtn {
+  font-size: 14px;
+  padding: 8px 16px;
+  background: unset;
+  color: unset;
+  border: unset;
+}
+
+.toolsRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+
+  .searchHost {
+    flex: 1 1 260px;
+    max-width: none;
+    min-width: 200px;
+  }
+}
+
+/* Labelled Grid / List segment (design) — replaces the icon-only pair. */
+.segment {
+  display: inline-flex;
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 1px var(--color-divider);
+  overflow: hidden;
+}
+
+.segmentBtn {
+  all: unset;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  font-size: 12.5px;
+  color: var(--color-neutral-400);
+  border-radius: var(--radius-md);
+
+  &:hover { color: var(--color-text); }
+  &:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+}
+
+.segmentBtnActive {
+  color: var(--color-text);
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+
+.trashToggle {
+  font-size: 12.5px !important;
+  color: var(--color-neutral-400) !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+
+  &[aria-pressed="true"] { color: var(--color-text) !important; }
+}
+
+/* Renewals (design). */
+.renewals { display: flex; flex-direction: column; gap: 10px; }
+.renewalsHead { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.renewalsTitle { margin: 0; font-size: 17px; font-weight: 500; color: var(--color-text); }
+.renewalsSub { font-size: 12px; color: var(--color-neutral-500); }
+
+.renewalsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 10px;
+}
+
+.renewalCard {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 1px var(--color-neutral-800);
+
+  :global(.btn) { font-size: 12px; white-space: nowrap; }
+  :global(.btn:disabled) { opacity: 0.55; cursor: not-allowed; }
+}
+
+.renewalIcon {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--color-accent-900);
+  color: var(--color-accent-200);
+  font-size: 18px;
+}
+
+.renewalBody { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
+.renewalName { font-size: 14px; color: var(--color-text); }
+.renewalSub { font-size: 12px; color: var(--color-neutral-500); }
+
+/* Category heading: design sentence-case title + muted count. */
+.categoryHeading {
+  font-size: 16px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--color-text);
+  font-weight: 500;
+
+  i { font-size: 16px; color: var(--color-accent); }
+}
+
+.categoryCount {
+  background: none;
+  color: var(--color-neutral-500);
+  font-size: 12px;
+  padding: 0;
+}
+
+.fileGrid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
+  gap: 10px;
+  padding: 10px 0 0;
+}
+
+/* Card anatomy (design). */
+.fileCard {
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1px var(--color-neutral-800);
+  cursor: pointer;
+
+  &:hover { box-shadow: inset 0 0 0 1px var(--color-accent-700); }
+}
+
+.fileCardIdentity { box-shadow: inset 0 0 0 1px var(--color-accent-800); }
+
+.thumbnailContainer {
+  height: 120px;
+  flex-direction: column;
+  gap: 8px;
+  background: color-mix(in srgb, var(--color-accent) 6%, var(--color-surface));
+}
+
+.typeIcon {
+  font-size: 36px;
+  color: var(--color-neutral-400);
+
+  .fileCardIdentity & { color: var(--color-accent-300); }
+}
+
+.coverNote { font-size: 11px; color: var(--color-neutral-500); }
+
+.identityBadge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: 4px;
+  color: var(--color-accent-200);
+  background: var(--color-accent-800);
+}
+
+.fileInfo { padding: 12px 12px 6px; gap: 6px; }
+
+.fileTitle {
+  all: unset;
+  cursor: text;
+  font-size: 14px;
+  color: var(--color-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+
+  &:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; border-radius: 2px; }
+}
+
+.fileMeta {
+  font-size: 11.5px;
+  color: var(--color-neutral-500);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.labelEditInput {
+  min-height: 30px;
+  font-size: 13px;
+  padding: 4px 8px;
+}
+
+.suggestChip {
+  all: unset;
+  cursor: pointer;
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  padding: 4px 8px;
+  border-radius: 5px;
+  color: var(--color-accent-200);
+  box-shadow: inset 0 0 0 1px var(--color-accent-700);
+
+  &:hover { background: color-mix(in srgb, var(--color-accent) 10%, transparent); }
+  &:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+}
+
+/* Actions: Download fills, Delete + More are compact icons (the legacy
+   `.fileActions button { flex: 1 … }` rule stretched every button). */
+.fileActions {
+  gap: 4px;
+  padding: 2px 12px 12px;
+
+  button {
+    flex: none;
+    border: 0;
+    padding: 0;
+    font-size: inherit;
+  }
+
+  .downloadBtn {
+    flex: 1;
+    font-size: 12px;
+    padding: 6px 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  .iconActionBtn { color: var(--color-neutral-500); }
+}
+
+/* ak-aukp (G9): in-folder bar + drop line (design). */
+.spacer { flex: 1; }
+
+.folderBar { display: flex; flex-direction: column; gap: 12px; }
+
+.folderBarRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--color-text);
+
+  :global(.btn) { font-size: 12.5px; }
+}
+
+.folderBack {
+  color: var(--color-neutral-400) !important;
+  font-size: 13px !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.folderCrumb { display: inline-flex; align-items: center; gap: 8px; }
+.folderCrumbIcon { color: var(--color-accent); }
+.folderCrumbName { color: var(--color-text); }
+.folderRename { color: var(--color-neutral-400) !important; }
+
+.folderRenameInput {
+  min-height: 30px;
+  font-size: 13px;
+  padding: 4px 8px;
+  max-width: 260px;
+}
+
+.folderDrop {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 18px 16px;
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--color-neutral-700);
+  font-size: 12.5px;
+  color: var(--color-neutral-500);
+  text-align: center;
+
+  i { font-size: 20px; color: var(--color-neutral-500); }
+}
+
+.folderDropActive {
+  border-color: var(--color-accent);
+  color: var(--color-text);
+  background: color-mix(in srgb, var(--color-accent) 6%, transparent);
+}

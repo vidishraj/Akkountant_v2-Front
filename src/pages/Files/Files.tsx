@@ -1,3 +1,4 @@
+import {labelSuggestion, vaultCardTitle, vaultDocType} from "../../utils/vaultDocType.ts";
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import style from './Files.module.scss';
 import {TrashedFileData, UserFileData, UserFolderData} from '../../utils/interfaces';
@@ -747,6 +748,17 @@ const Files = () => {
         }
     };
 
+    // ak-aukp: one-click "Label as X?" (design) — same endpoint as the
+    // inline label edit; refreshes the list so the title updates.
+    const applyLabelSuggestion = async (fileId: string, label: string) => {
+        try {
+            await updateFileLabel(fileId, label);
+            await loadFiles(currentFolderId, true);
+        } catch {
+            setPayload({type: 'error', message: 'Failed to update label'});
+        }
+    };
+
     // Create folder
     const handleCreateFolder = async () => {
         if (!newFolderName.trim()) return;
@@ -944,177 +956,260 @@ const Files = () => {
 
     return (
         <div className={style.filesPage} onClick={closeContextMenu}>
+            {/* ak-aukp (2026-11-24 design): eyebrow + "Your documents" title
+                with the Folder / Scan / Upload actions, then a tools row:
+                search, Grid/List, Names hidden/shown, Recently deleted. The
+                old Active/Trash segmented toggle (labels overflowed its fixed
+                30px cells and overlapped the icons) is replaced by the
+                design's single "Recently deleted" toggle. */}
             <div className={style.header}>
-                <div className={style.headerLeft}>
-                    <h2 className={style.pageTitle}>
-                        <i className="ph ph-vault" aria-hidden/>
-                        Document Vault
-                    </h2>
-                    {breadcrumbs.length > 1 && (
-                        <div className={style.breadcrumbs}>
-                            {breadcrumbs.map((crumb, i) => (
-                                <span key={crumb.id ?? 'root'}>
-                                    {i > 0 && <span className={style.breadcrumbSep}>/</span>}
-                                    <button
-                                        className={`${style.breadcrumbBtn} ${i === breadcrumbs.length - 1 ? style.breadcrumbActive : ''}`}
-                                        onClick={() => navigateToBreadcrumb(i)}
-                                    >
-                                        {crumb.name}
-                                    </button>
-                                </span>
-                            ))}
+                <section className={style.heroRow}>
+                    <div className={style.headerLeft}>
+                        <span className={style.eyebrow}>
+                            <i className="ph-fill ph-lock-simple" aria-hidden/>
+                            Document vault · only you
+                        </span>
+                        <h2 className={style.pageTitle}>
+                            {vaultView === 'trash' ? 'Recently deleted' : 'Your documents'}
+                        </h2>
+                    </div>
+                    {vaultView === 'active' && (
+                        <div className={style.headerActions}>
+                            <button
+                                type="button"
+                                className="btn btn-secondary"
+                                onClick={() => setShowCreateFolder(true)}
+                            >
+                                <i className="ph ph-folder-plus" aria-hidden/>
+                                <span>Folder</span>
+                            </button>
+                            {/* ak-015p (1): Scan from phone — opens the dialog
+                                explaining the planned email-to-vault flow. */}
+                            <button
+                                type="button"
+                                onClick={() => setShowScanFromPhone(true)}
+                                className="btn btn-secondary"
+                            >
+                                <i className="ph ph-device-mobile-camera" aria-hidden/>
+                                <span>Scan from phone</span>
+                            </button>
+                            {/* Upload is the PRIMARY action per brief 07 §7 */}
+                            <button
+                                type="button"
+                                className={`btn btn-primary ${style.uploadBtn}`}
+                                onClick={() => setShowUpload(true)}
+                            >
+                                <i className="ph ph-upload-simple" aria-hidden/>
+                                <span>Upload</span>
+                            </button>
                         </div>
                     )}
-                </div>
-                {/* FE-10 search bar (brief 07 — critical for 100+ item vaults) */}
-                <label className={style.searchHost}>
-                    <i className="ph ph-magnifying-glass" aria-hidden/>
-                    <input
-                        type="text"
-                        value={searchTerm}
-                        onChange={(e) => setSearchTerm(e.target.value)}
-                        placeholder="Search filename or label…"
-                        className={style.searchInput}
-                        aria-label="Search files"
-                    />
-                    {searchTerm && (
-                        <button
-                            type="button"
-                            onClick={() => setSearchTerm('')}
-                            className={style.searchClear}
-                            aria-label="Clear search"
-                        >
-                            <i className="ph ph-x"/>
-                        </button>
-                    )}
-                </label>
-                <div className={style.headerActions}>
-                    {/* ak-iqa6 (ak-kxdr companion FE): Active / Trash
-                        vault-view toggle. Default 'active'. Trash view
-                        is a sibling list (not a nested folder); its
-                        own fetch (/files/trash), own card shape, own
-                        actions (Restore + Hard-delete with confirm_id
-                        modal). Count pill on the Trash side comes
-                        from the list response envelope. */}
-                    <div
-                        className={style.viewToggle}
-                        role="tablist"
-                        aria-label="Vault view"
-                    >
-                        <button
-                            type="button"
-                            role="tab"
-                            aria-selected={vaultView === 'active'}
-                            onClick={() => setVaultView('active')}
-                            className={`${style.viewToggleBtn} ${vaultView === 'active' ? style.viewToggleBtnActive : ''}`}
-                            title="Active files"
-                            aria-label="Active files"
-                        >
-                            <i className="ph ph-folders" aria-hidden/>
-                            <span className={style.vaultViewBtnLabel}>Active</span>
-                        </button>
-                        <button
-                            type="button"
-                            role="tab"
-                            aria-selected={vaultView === 'trash'}
-                            onClick={() => setVaultView('trash')}
-                            className={`${style.viewToggleBtn} ${vaultView === 'trash' ? style.viewToggleBtnActive : ''}`}
-                            title="Trash"
-                            aria-label="Trash"
-                        >
-                            <i className="ph ph-trash" aria-hidden/>
-                            <span className={style.vaultViewBtnLabel}>Trash</span>
-                            {vaultView === 'trash' && trashCount > 0 && (
-                                <span className={style.vaultViewCount}>{trashCount}</span>
-                            )}
-                        </button>
-                    </div>
-                    {/* ak-iqa6: hide active-view-only actions when the
-                        Trash view is on — Grid/List toggle, Covers,
-                        Scan from phone, Folder, Upload all have no
-                        effect on trashed rows. Vault-view toggle +
-                        search stay visible so the overseer can get
-                        back out. */}
+                </section>
+                <section className={style.toolsRow}>
+                    {/* FE-10 search bar (brief 07 — critical for 100+ item vaults) */}
+                    <label className={style.searchHost}>
+                        <i className="ph ph-magnifying-glass" aria-hidden/>
+                        <input
+                            type="text"
+                            value={searchTerm}
+                            onChange={(e) => setSearchTerm(e.target.value)}
+                            placeholder="Search filename or label…"
+                            className={style.searchInput}
+                            aria-label="Search files"
+                        />
+                        {searchTerm && (
+                            <button
+                                type="button"
+                                onClick={() => setSearchTerm('')}
+                                className={style.searchClear}
+                                aria-label="Clear search"
+                            >
+                                <i className="ph ph-x"/>
+                            </button>
+                        )}
+                    </label>
                     {vaultView === 'active' && (<>
-                    {/* ak-015p (2): Grid / List view-mode segment. Compact
-                        icon-only pair so it shares space with the other
-                        header actions. Defaults to Grid. */}
-                    <div
-                        className={style.viewToggle}
-                        role="tablist"
-                        aria-label="View mode"
-                    >
+                        {/* ak-015p (2): Grid / List segment (design: labelled). */}
+                        <div className={style.segment} role="tablist" aria-label="View mode">
+                            <button
+                                type="button"
+                                role="tab"
+                                aria-selected={viewMode === 'grid'}
+                                onClick={() => setViewMode('grid')}
+                                className={`${style.segmentBtn} ${viewMode === 'grid' ? style.segmentBtnActive : ''}`}
+                            >
+                                <i className="ph ph-squares-four" aria-hidden/>
+                                <span>Grid</span>
+                            </button>
+                            <button
+                                type="button"
+                                role="tab"
+                                aria-selected={viewMode === 'list'}
+                                onClick={() => setViewMode('list')}
+                                className={`${style.segmentBtn} ${viewMode === 'list' ? style.segmentBtnActive : ''}`}
+                            >
+                                <i className="ph ph-list" aria-hidden/>
+                                <span>List</span>
+                            </button>
+                        </div>
+                        {/* ak-015p (3) Covers on/off: second privacy gate on
+                            identity-document previews (PII rule — hidden by
+                            default). The design's "Names hidden" label/filename
+                            swap is held for the Overseer (lead, ak-aukp), so
+                            this keeps the live Covers semantics. */}
                         <button
                             type="button"
-                            role="tab"
-                            aria-selected={viewMode === 'grid'}
-                            onClick={() => setViewMode('grid')}
-                            className={`${style.viewToggleBtn} ${viewMode === 'grid' ? style.viewToggleBtnActive : ''}`}
-                            title="Grid view"
-                            aria-label="Grid view"
+                            onClick={() => setCoversOff((v) => !v)}
+                            className={`btn btn-secondary ${style.coversToggleBtn}`}
+                            aria-pressed={coversOff}
+                            title={coversOff
+                                ? 'Covers off — identity previews revealed for this session'
+                                : 'Covers on — identity previews hidden'}
                         >
-                            <i className="ph ph-squares-four" aria-hidden/>
+                            <i className={`ph ${coversOff ? 'ph-eye' : 'ph-eye-slash'}`} aria-hidden/>
+                            <span>{coversOff ? 'Covers off' : 'Covers on'}</span>
+                        </button>
+                    </>)}
+                    {/* ak-iqa6 / ak-aukp: single toggle into the Trash view. */}
+                    <button
+                        type="button"
+                        className={`btn btn-ghost ${style.trashToggle}`}
+                        aria-pressed={vaultView === 'trash'}
+                        onClick={() => setVaultView((v) => (v === 'trash' ? 'active' : 'trash'))}
+                    >
+                        <i className={`ph ${vaultView === 'trash' ? 'ph-arrow-left' : 'ph-trash'}`} aria-hidden/>
+                        <span>
+                            {vaultView === 'trash'
+                                ? 'All documents'
+                                : `Recently deleted${trashCount > 0 ? ` · ${trashCount}` : ''}`}
+                        </span>
+                    </button>
+                </section>
+            </div>
+
+            {/* ak-aukp: Renewals (design). Expiry dates aren't stored yet, so
+                each card says so honestly; "Read from document" needs a BE
+                expiry reader and is shown disabled until one exists. */}
+            {vaultView === 'active' && breadcrumbs.length <= 1 && !searchTerm && (
+                <section className={style.renewals} aria-label="Renewals">
+                    <div className={style.renewalsHead}>
+                        <h4 className={style.renewalsTitle}>Renewals</h4>
+                        <span className={style.renewalsSub}>Documents that expire — add dates once and get nudged ahead of time</span>
+                    </div>
+                    <div className={style.renewalsGrid}>
+                        {[
+                            {name: 'Passport', icon: 'ph-airplane-tilt'},
+                            {name: 'Driving licence', icon: 'ph-car-profile'},
+                            {name: 'Insurance policy', icon: 'ph-shield-check'},
+                        ].map((r) => (
+                            <div key={r.name} className={style.renewalCard}>
+                                <span className={style.renewalIcon}><i className={`ph ${r.icon}`} aria-hidden/></span>
+                                <span className={style.renewalBody}>
+                                    <span className={style.renewalName}>{r.name}</span>
+                                    <span className={style.renewalSub}>Expiry date not recorded</span>
+                                </span>
+                                <button
+                                    type="button"
+                                    className="btn btn-ghost"
+                                    disabled
+                                    title="Reading expiry dates from documents isn't available yet"
+                                >
+                                    Read from document
+                                </button>
+                            </div>
+                        ))}
+                    </div>
+                </section>
+            )}
+
+            {/* ak-aukp (G9): in-folder bar (design) — "← All documents / folder",
+                Upload here, Rename, and a drop line that really accepts drops
+                (stages the files and opens the upload dialog for this folder). */}
+            {vaultView === 'active' && breadcrumbs.length > 1 && (
+                <section className={style.folderBar} aria-label="Current folder">
+                    <div className={style.folderBarRow}>
+                        <button
+                            type="button"
+                            className={`btn btn-ghost ${style.folderBack}`}
+                            onClick={() => navigateToBreadcrumb(0)}
+                        >
+                            <i className="ph ph-arrow-left" aria-hidden/>
+                            All documents
+                        </button>
+                        {breadcrumbs.slice(1).map((crumb, i) => {
+                            const idx = i + 1;
+                            const isCurrent = idx === breadcrumbs.length - 1;
+                            return (
+                                <span key={crumb.id ?? `crumb-${idx}`} className={style.folderCrumb}>
+                                    <span className={style.breadcrumbSep}>/</span>
+                                    {isCurrent ? (
+                                        <>
+                                            <i className={`ph ph-folder-simple ${style.folderCrumbIcon}`} aria-hidden/>
+                                            {renamingFolderId === crumb.id ? (
+                                                <input
+                                                    autoFocus
+                                                    className={`input ${style.folderRenameInput}`}
+                                                    value={renameFolderValue}
+                                                    aria-label="Folder name"
+                                                    onChange={(e) => setRenameFolderValue(e.target.value)}
+                                                    onBlur={() => crumb.id && handleRenameFolder(crumb.id)}
+                                                    onKeyDown={(e) => {
+                                                        if (e.key === 'Enter' && crumb.id) handleRenameFolder(crumb.id);
+                                                        if (e.key === 'Escape') setRenamingFolderId(null);
+                                                    }}
+                                                />
+                                            ) : (
+                                                <span className={style.folderCrumbName}>{crumb.name}</span>
+                                            )}
+                                        </>
+                                    ) : (
+                                        <button
+                                            type="button"
+                                            className={style.breadcrumbBtn}
+                                            onClick={() => navigateToBreadcrumb(idx)}
+                                        >
+                                            {crumb.name}
+                                        </button>
+                                    )}
+                                </span>
+                            );
+                        })}
+                        <span className={style.spacer}/>
+                        <button
+                            type="button"
+                            className="btn btn-secondary"
+                            onClick={() => setShowUpload(true)}
+                        >
+                            <i className="ph ph-upload-simple" aria-hidden/>
+                            Upload here
                         </button>
                         <button
                             type="button"
-                            role="tab"
-                            aria-selected={viewMode === 'list'}
-                            onClick={() => setViewMode('list')}
-                            className={`${style.viewToggleBtn} ${viewMode === 'list' ? style.viewToggleBtnActive : ''}`}
-                            title="List view"
-                            aria-label="List view"
+                            className={`btn btn-ghost ${style.folderRename}`}
+                            onClick={() => {
+                                const cur = breadcrumbs[breadcrumbs.length - 1];
+                                if (!cur.id) return;
+                                setRenamingFolderId(cur.id);
+                                setRenameFolderValue(cur.name);
+                            }}
                         >
-                            <i className="ph ph-list" aria-hidden/>
+                            Rename
                         </button>
                     </div>
-                    {/* ak-015p (3): Covers on/off second-gate. Default
-                        off (i.e. covers ON = identity thumbnails hidden
-                        until per-card reveal). Flipping ON reveals ALL
-                        identity thumbnails for the current session. */}
-                    <button
-                        type="button"
-                        onClick={() => setCoversOff((v) => !v)}
-                        className={`btn btn-secondary ${style.coversToggleBtn}`}
-                        aria-pressed={coversOff}
-                        title={coversOff
-                            ? 'Covers off — identity thumbnails revealed'
-                            : 'Covers on — identity thumbnails hidden by default'}
+                    <div
+                        className={`${style.folderDrop} ${dragging ? style.folderDropActive : ''}`}
+                        onDragOver={handleDragOver}
+                        onDragLeave={handleDragLeave}
+                        onDrop={(e) => {
+                            handleDrop(e);
+                            setShowUpload(true);
+                        }}
                     >
-                        <i className={`ph ${coversOff ? 'ph-eye' : 'ph-eye-slash'}`} aria-hidden/>
-                        <span>{coversOff ? 'Covers off' : 'Covers on'}</span>
-                    </button>
-                    {/* ak-015p (1): Scan from phone — stub button that
-                        opens a dialog explaining the planned email-to-
-                        vault OTP+QR flow. Hooks up to an endpoint once
-                        BE wires it. */}
-                    <button
-                        type="button"
-                        onClick={() => setShowScanFromPhone(true)}
-                        className={`btn btn-secondary ${style.folderBtn}`}
-                    >
-                        <i className="ph ph-device-mobile-camera" aria-hidden/>
-                        <span>Scan from phone</span>
-                    </button>
-                    <button
-                        type="button"
-                        className={`btn btn-secondary ${style.folderBtn}`}
-                        onClick={() => setShowCreateFolder(true)}
-                    >
-                        <i className="ph ph-folder-plus"/>
-                        <span>Folder</span>
-                    </button>
-                    {/* Upload is the PRIMARY action per brief 07 §7 */}
-                    <button
-                        type="button"
-                        className={`btn btn-primary ${style.uploadBtn}`}
-                        onClick={() => setShowUpload(true)}
-                    >
-                        <i className="ph ph-upload-simple"/>
-                        <span>Upload</span>
-                    </button>
-                    </>)}
-                </div>
-            </div>
+                        <i className="ph ph-folder-open" aria-hidden/>
+                        <span>Drop files here to add them to {breadcrumbs[breadcrumbs.length - 1].name}</span>
+                    </div>
+                </section>
+            )}
 
             {/* ak-iqa6: Trash view — sibling list of soft-deleted files.
                 Each row shows name + size + a `days_remaining` chip
@@ -1309,6 +1404,8 @@ const Files = () => {
                                     const iconClass = cat.key === 'other'
                                         ? iconForExtension(file.file_extension)
                                         : cat.icon;
+                                    const docType = vaultDocType(file);
+                                    const suggestion = labelSuggestion(file);
                                     return (
                                         <div
                                             key={file.id}
@@ -1330,10 +1427,13 @@ const Files = () => {
                                                 setPeekFile(file);
                                             }}
                                         >
+                                            {/* ak-aukp card (design): cover = per-type glyph +
+                                                "Preview hidden · click to view" (§4: never the raw
+                                                thumbnail by default; click opens Peek), identity
+                                                badge; body = label as title (Names hidden → never
+                                                the filename), "type · size", "Label as X?"
+                                                suggestion; actions = Download + Delete + More. */}
                                             <div className={style.thumbnailContainer}>
-                                                {/* §4 CRITICAL: thumbnail defaults to type icon.
-                                                    File contents only render AFTER the user clicks
-                                                    the eye icon AND auto-hides after 5 seconds. */}
                                                 {revealed && file.thumbnail ? (
                                                     <img
                                                         src={`data:image/png;base64,${file.thumbnail}`}
@@ -1341,21 +1441,21 @@ const Files = () => {
                                                         className={style.revealedThumb}
                                                     />
                                                 ) : (
-                                                    <i className={`ph ${iconClass} ${style.typeIcon}`} aria-hidden/>
+                                                    <>
+                                                        <i className={`ph ${docType.glyph || iconClass} ${style.typeIcon}`} aria-hidden/>
+                                                        <span className={style.coverNote}>
+                                                            {revealed ? 'Click to preview' : 'Preview hidden · click to view'}
+                                                        </span>
+                                                    </>
                                                 )}
-                                                {cat.isIdentity && !revealed && (
-                                                    <span className={style.lockBadge} title="Identity document — contents hidden">
-                                                        <i className="ph ph-lock"/>
+                                                {cat.isIdentity && (
+                                                    <span className={style.identityBadge} title="Identity document — contents hidden">
+                                                        <i className="ph-fill ph-shield-check" aria-hidden/>
+                                                        Identity
                                                     </span>
                                                 )}
                                             </div>
                                             <div className={style.fileInfo}>
-                                                <div className={style.fileName} title={file.original_filename}>
-                                                    {file.original_filename}
-                                                </div>
-                                                <div className={style.fileMeta}>
-                                                    {formatFileSize(file.file_size)}
-                                                </div>
                                                 {editingLabelId === file.id ? (
                                                     <input
                                                         autoFocus
@@ -1366,52 +1466,45 @@ const Files = () => {
                                                             if (e.key === 'Enter') handleLabelSave(file.id);
                                                             if (e.key === 'Escape') setEditingLabelId(null);
                                                         }}
-                                                        className={style.labelEditInput}
+                                                        className={`input ${style.labelEditInput}`}
+                                                        placeholder="Label"
+                                                        aria-label="Label"
                                                     />
                                                 ) : (
                                                     <button
                                                         type="button"
-                                                        className={style.fileLabel}
+                                                        className={style.fileTitle}
                                                         onClick={() => {
                                                             setEditingLabelId(file.id);
                                                             setEditLabelValue(file.label || '');
                                                         }}
-                                                        title="Click to edit label"
+                                                        title={file.label ? 'Click to rename' : 'Click to add a label'}
                                                     >
-                                                        {file.label || 'Add label'}
+                                                        {vaultCardTitle(file, false)}
+                                                    </button>
+                                                )}
+                                                <div className={style.fileMeta}>
+                                                    {docType.name} · {formatFileSize(file.file_size)}
+                                                </div>
+                                                {suggestion && editingLabelId !== file.id && (
+                                                    <button
+                                                        type="button"
+                                                        className={style.suggestChip}
+                                                        onClick={() => void applyLabelSuggestion(file.id, suggestion)}
+                                                    >
+                                                        <i className="ph ph-sparkle" aria-hidden/>
+                                                        Label as {suggestion}?
                                                     </button>
                                                 )}
                                             </div>
                                             <div className={style.fileActions}>
-                                                {/* Eye-icon reveal (bead ask): one-shot preview
-                                                    with 5-second auto-hide. Lock icon on identity
-                                                    cards shown above; this button reveals. */}
                                                 <button
                                                     type="button"
-                                                    className={`btn btn-icon ${style.iconActionBtn}`}
-                                                    onClick={() => toggleReveal(file.id)}
-                                                    title={revealed ? 'Hide preview' : 'Reveal preview (auto-hides in 5s)'}
-                                                    aria-label={revealed ? 'Hide file preview' : 'Reveal file preview'}
-                                                >
-                                                    <i className={`ph ${revealed ? 'ph-eye-slash' : 'ph-eye'}`}/>
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    className={`btn btn-icon ${style.iconActionBtn}`}
-                                                    onClick={() => handlePreview(file)}
-                                                    title="Open full preview"
-                                                    aria-label="Open full preview"
-                                                >
-                                                    <i className="ph ph-arrows-out"/>
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    className={`btn btn-icon ${style.iconActionBtn}`}
+                                                    className={`btn btn-secondary ${style.downloadBtn}`}
                                                     onClick={() => handleDownload(file)}
-                                                    title="Download"
-                                                    aria-label="Download"
                                                 >
-                                                    <i className="ph ph-download-simple"/>
+                                                    <i className="ph ph-download-simple" aria-hidden/>
+                                                    Download
                                                 </button>
                                                 <button
                                                     type="button"
@@ -1421,6 +1514,16 @@ const Files = () => {
                                                     aria-label="Delete"
                                                 >
                                                     <i className="ph ph-trash"/>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    className={`btn btn-icon ${style.iconActionBtn}`}
+                                                    onClick={(e) => handleContextMenu(e, file)}
+                                                    title="More"
+                                                    aria-label="More actions"
+                                                    aria-haspopup="menu"
+                                                >
+                                                    <i className="ph ph-dots-three"/>
                                                 </button>
                                             </div>
                                         </div>
@@ -1489,9 +1592,13 @@ const Files = () => {
                         <div className={style.confirmTitle}>
                             Delete "{deleteConfirmFile.original_filename}"?
                         </div>
+                        {/* ak-aukp: copy matches the BE — delete is a SOFT delete
+                            (fileStorageService.delete_file sets deleted_at); the
+                            file is restorable from Recently deleted for
+                            VAULT_RETENTION_DAYS = 30, then purged. */}
                         <div className={style.confirmBody}>
-                            This moves the file to a 5-second undo window. If you
-                            don't click Undo, it's permanently removed from your vault.
+                            It moves to Recently deleted, where you can restore it for
+                            30 days. After that it's deleted for good.
                         </div>
                         <div className={style.confirmActions}>
                             <button
@@ -1539,10 +1646,14 @@ const Files = () => {
                         <div className={style.confirmTitle}>
                             Delete folder "{deleteConfirmFolder.name}"?
                         </div>
+                        {/* ak-aukp: copy matches the BE — delete_folder re-parents
+                            the folder's files AND subfolders to its parent, then
+                            removes the folder. Nothing goes to Recently deleted. */}
                         <div className={style.confirmBody}>
-                            Files inside this folder will be moved to the parent folder.
-                            You'll get a 5-second window to undo before the folder is
-                            permanently removed.
+                            The folder is removed. Everything inside it — files and
+                            subfolders — moves up to{' '}
+                            {breadcrumbs.length > 1 ? `“${breadcrumbs[breadcrumbs.length - 1].name}”` : 'All documents'}.
+                            No files are deleted. You'll have a few seconds to undo.
                         </div>
                         <div className={style.confirmActions}>
                             <button
@@ -1614,6 +1725,16 @@ const Files = () => {
                     {contextMenu.file && (
                         <>
                             <button onClick={() => { handlePreview(contextMenu.file!); closeContextMenu(); }}>Preview</button>
+                            {/* ak-aukp: the card face keeps only Download / Delete /
+                                More, so reveal + label edit live here too. */}
+                            <button onClick={() => { toggleReveal(contextMenu.file!.id); closeContextMenu(); }}>
+                                {revealedIds.has(contextMenu.file!.id) ? 'Hide preview' : 'Show preview (5 s)'}
+                            </button>
+                            <button onClick={() => {
+                                setEditingLabelId(contextMenu.file!.id);
+                                setEditLabelValue(contextMenu.file!.label || '');
+                                closeContextMenu();
+                            }}>Edit label</button>
                             <button onClick={() => { handleDownload(contextMenu.file!); closeContextMenu(); }}>Download</button>
                             <button onClick={() => { openMoveDialog(contextMenu.file!); closeContextMenu(); }}>Move to...</button>
                             <button onClick={() => { handleDelete(contextMenu.file!); closeContextMenu(); }}>Delete</button>
