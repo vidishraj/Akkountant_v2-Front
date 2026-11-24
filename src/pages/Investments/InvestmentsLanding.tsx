@@ -5,7 +5,12 @@ import {useInvestmentSummaries} from "../../hooks/useInvestmentSummaries.ts";
 import {hasSummaryData} from "../../utils/portfolioTotals.ts";
 import {useKite} from "../../contexts/KiteContext.tsx";
 import {fetchPortfolioTrend, PortfolioTrendPoint} from "../../services/wealthDigestService.ts";
-import {getKiteLoginUrl} from "../../services/investmentService.ts";
+import {fetchRates, getKiteLoginUrl} from "../../services/investmentService.ts";
+import {useMessage} from "../../contexts/MessageContext.tsx";
+import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext.tsx";
+import FileUploadDialog, {type UploadAsset} from "../../components/FileUploadComponent/FileUpload.tsx";
+import RatesModal from "../../components/RatesModal.tsx";
+import {deriveHero, type EpgAssetKey} from "../../utils/epgHero.ts";
 import {getRowDayChangeAmount} from "../../utils/holdings.ts";
 import {formatCompact, formatCurrency} from "../../components/WealthDigest/formatters.ts";
 import KiteMonitoring from "../../components/KiteMonitoring/KiteMonitoring.tsx";
@@ -13,7 +18,7 @@ import OrderDrillDownModal from "../../components/OrderDrillDownModal/OrderDrill
 import ReconciliationDialog from "../../components/ReconciliationDialog/ReconciliationDialog.tsx";
 import Watchlist from "../../components/Watchlist/Watchlist.tsx";
 import {getReconciliationIssues} from "../../services/reconciliationService.ts";
-import type {KiteOrder, KiteTrade, MSNListResponse} from "../../utils/interfaces.ts";
+import type {EPGResponse, KiteOrder, KiteTrade, MSNListResponse} from "../../utils/interfaces.ts";
 import style from "./InvestmentsLanding.module.scss";
 
 /**
@@ -58,16 +63,30 @@ const CLR_WARN = "oklch(0.82 0.12 75)";
 const MSN_SUMMARY_KEYS = ["stocks", "mf", "nps"] as const;
 const EPG_SUMMARY_KEYS = ["epf", "ppf", "gold"] as const;
 
-// Per-asset tokenized color hints — map to Nocturne accent-ramp steps so
-// the allocation bar/legend stays inside the tonal system.
+// ak-m49e (N5): one categorical hue per asset, per the design's `C` map
+// (Akkountant Redesign L975). Stocks is the accent itself; the other five
+// are the design's oklch values (no tokens exist for them).
 const ASSET_COLOR: Record<string, string> = {
-    stocks: "var(--color-accent-500)",
-    mf: "var(--color-accent-700)",
-    nps: "var(--color-accent-300)",
-    epf: "var(--color-neutral-400)",
-    ppf: "var(--color-neutral-600)",
-    gold: "var(--color-accent-2-500)",
+    stocks: "var(--color-accent)",
+    mf: "oklch(0.74 0.09 200)",
+    nps: "oklch(0.72 0.10 330)",
+    ppf: "oklch(0.72 0.08 250)",
+    epf: "oklch(0.74 0.09 150)",
+    gold: "oklch(0.80 0.10 85)",
 };
+
+// ak-m49e (N10/N11): BE service types per asset (same strings MSNContext's
+// getServiceType uses), for refresh / rates / upload.
+const SERVICE_TYPE: Record<string, string> = {
+    stocks: "Stocks",
+    mf: "Mutual_Funds",
+    nps: "NPS",
+    epf: "EPF",
+    ppf: "PF",
+    gold: "Gold",
+};
+const UPLOAD_ASSETS = new Set(["stocks", "nps", "epf"]);
+const RATES_ASSETS = new Set(["epf", "ppf", "gold"]);
 
 const ASSET_LABEL: Record<string, string> = {
     stocks: "Stocks",
@@ -78,12 +97,13 @@ const ASSET_LABEL: Record<string, string> = {
     gold: "Gold",
 };
 
-// Chart ranges offered on the trend toggle — the fetch always goes to 90d
-// then the client slices. Keeps the FE off a BE change for multi-range.
+// ak-m49e (N2): design range chips 30D / 90D / 1Y. One 365-day fetch (the
+// BE clamps `days` to [7, 365]); the client slices by calendar days.
+const TREND_FETCH_DAYS = 365;
 const RANGE_OPTS: {label: string; days: number}[] = [
-    {label: "7D", days: 7},
     {label: "30D", days: 30},
     {label: "90D", days: 90},
+    {label: "1Y", days: 365},
 ];
 
 /**
@@ -312,8 +332,13 @@ function readOrderNums(o: KiteOrder): {
 
 const InvestmentsLanding = () => {
     const navigate = useNavigate();
-    const {state, dispatch, globalInvestmentRefresh} = useMSNContext();
-    const {state: kiteState, refreshTrades, refreshOrders} = useKite();
+    const {state, dispatch, globalInvestmentRefresh, fetchAndSetSummary, AllInfoForEpf} = useMSNContext();
+    const {state: kiteState, refreshTrades, refreshOrders, syncHoldings, beginReconnect} = useKite();
+    const {setPayload} = useMessage();
+    const {setCommand: setAgentCommand} = useAgentChatBridge();
+    // ak-m49e (N10/N11): per-card dialogs.
+    const [uploadFor, setUploadFor] = useState<UploadAsset | null>(null);
+    const [ratesFor, setRatesFor] = useState<{key: string; data: unknown} | null>(null);
 
     useEffect(() => {
         dispatch({type: "ResetCardSelector"});
@@ -397,7 +422,7 @@ const InvestmentsLanding = () => {
         let cancelled = false;
         // Always fetch the 90d window; client slices per range toggle. Keeps
         // us off a BE multi-range dependency the endpoint doesn't support.
-        fetchPortfolioTrend(90)
+        fetchPortfolioTrend(TREND_FETCH_DAYS)
             .then((pts) => {
                 if (!cancelled) setTrend(pts);
             })
@@ -465,6 +490,14 @@ const InvestmentsLanding = () => {
         [trendSlice],
     );
     const trendCold = trend !== null && trendSlice.length < 2;
+    // ak-m49e (N4): the chosen range reaches back further than history is
+    // recorded (one snapshot a day) — say so instead of implying a full range.
+    const trendShort = useMemo(() => {
+        if (!trendSlice.length) return false;
+        const first = Date.parse(trendSlice[0].date);
+        const cutoff = Date.now() - rangeDays * 86400000;
+        return Number.isFinite(first) && first - cutoff > 7 * 86400000;
+    }, [trendSlice, rangeDays]);
 
     const allocation = useMemo(() => {
         const items: {key: string; label: string; value: number; pct: number; color: string}[] = [];
@@ -527,6 +560,76 @@ const InvestmentsLanding = () => {
             })),
         };
     }, [state.summaries, summaryStatus]);
+
+    // ── ak-m49e (N10/N11) asset-card actions (design iconsFor / primaryFor) ──
+    const refreshAsset = (key: string) => {
+        const svc = SERVICE_TYPE[key];
+        if (RATES_ASSETS.has(key)) void AllInfoForEpf(svc, true);
+        else fetchAndSetSummary(svc, true);
+    };
+    const openRates = (key: string) => {
+        fetchRates(SERVICE_TYPE[key])
+            .then((res) => setRatesFor({key, data: res.data.data}))
+            .catch(() => setPayload({type: "error", message: "Error while fetching rates. Please try later"}));
+    };
+    const askAssistant = (payload: string) =>
+        setAgentCommand({type: "send_message", payload, timestamp: Date.now()});
+
+    type CardAction = {icon: string; title: string; onClick: () => void};
+    const iconsFor = (key: string): CardAction[] => {
+        const out: CardAction[] = [{icon: "ph-arrow-clockwise", title: "Refresh", onClick: () => refreshAsset(key)}];
+        if (key === "stocks") {
+            if (!kiteState.isAuthenticated) {
+                out.push({icon: "ph-link", title: "Connect Kite", onClick: () => void beginReconnect()});
+            }
+            out.push({icon: "ph-cloud-arrow-down", title: "Sync holdings from Kite", onClick: () => void syncHoldings()});
+        }
+        if (UPLOAD_ASSETS.has(key)) {
+            out.push({icon: "ph-upload-simple", title: "Upload statement", onClick: () => setUploadFor(key as UploadAsset)});
+        }
+        if (RATES_ASSETS.has(key)) out.push({icon: "ph-percent", title: "Rates", onClick: () => openRates(key)});
+        return out;
+    };
+    const primaryFor = (key: string, route: string): {label: string; icon: string; onClick: () => void} => {
+        if (key === "stocks") return {label: "Holdings", icon: "ph-list-bullets", onClick: () => navigate(route)};
+        if (key === "epf") return {label: "Upload passbook", icon: "ph-upload-simple", onClick: () => setUploadFor("epf")};
+        if (key === "ppf") return {label: "Add deposit", icon: "ph-sparkle", onClick: () => askAssistant("I want to add a new PPF deposit.")};
+        return {
+            label: "Add purchase",
+            icon: "ph-sparkle",
+            onClick: () => askAssistant(`I want to add a new ${ASSET_LABEL[key]} purchase.`),
+        };
+    };
+    const renderCardActions = (key: string, label: string) => (
+        <div className={style.assetCardActions} role="group" aria-label={`${label} actions`}>
+            {iconsFor(key).map((a) => (
+                <button
+                    key={a.title}
+                    type="button"
+                    className={`btn btn-icon ${style.assetCardActionBtn}`}
+                    title={a.title}
+                    aria-label={`${a.title} · ${label}`}
+                    onClick={a.onClick}
+                >
+                    <i className={`ph ${a.icon}`} aria-hidden="true"/>
+                </button>
+            ))}
+        </div>
+    );
+    const renderCardFooter = (key: string, route: string) => {
+        const p = primaryFor(key, route);
+        return (
+            <div className={style.assetCardFooter}>
+                <button type="button" className={`btn btn-ghost ${style.assetCardPrimary}`} onClick={p.onClick}>
+                    <i className={`ph ${p.icon}`} aria-hidden="true"/>{p.label}
+                </button>
+                <span className={style.spacer}/>
+                <button type="button" className={style.assetCardOpen} onClick={() => navigate(route)}>
+                    Open <i className="ph ph-arrow-right" aria-hidden="true"/>
+                </button>
+            </div>
+        );
+    };
 
     const today = useMemo(
         () =>
@@ -675,6 +778,12 @@ const InvestmentsLanding = () => {
                             ))}
                         </div>
                     </div>
+                    {trendShort && !trendCold && (
+                        <span className={style.trendNote}>
+                            History builds one snapshot a day — this range isn't fully recorded yet, so it shows
+                            everything available.
+                        </span>
+                    )}
                     {trendPaths ? (
                         <>
                             <svg
@@ -881,7 +990,10 @@ const InvestmentsLanding = () => {
                     (nothing to review) — honest empty state per bead
                     design. Click opens the review drawer in place
                     instead of navigating. */}
-                {reconIssuesCount !== null && reconIssuesCount > 0 && (
+                {/* ak-m49e (N8): design status card — shown whenever the count
+                    is KNOWN (0 included, "All matched"); null (not fetched /
+                    failed) still shows nothing rather than a false 0. */}
+                {reconIssuesCount !== null && (
                     <button
                         type="button"
                         onClick={() => setReconDialogOpen(true)}
@@ -892,12 +1004,10 @@ const InvestmentsLanding = () => {
                             <span>Reconciliation</span>
                         </div>
                         <div className={style.statusValue}>
-                            {reconIssuesCount === 1
-                                ? "1 trade to review"
-                                : `${reconIssuesCount} trades to review`}
+                            {reconIssuesCount === 0 ? "All matched" : `${reconIssuesCount} open`}
                         </div>
                         <span className={style.statusHint} style={{color: "var(--color-accent-300)"}}>
-                            Zerodha vs statement · Review →
+                            Zerodha vs statement{reconIssuesCount > 0 ? " · Review →" : ""}
                         </span>
                     </button>
                 )}
@@ -1214,16 +1324,17 @@ const InvestmentsLanding = () => {
                 </div>
                 <div className={style.cardsGrid}>
                     {assetCards.msn.map((c) => (
-                        <button
-                            key={c.key}
-                            type="button"
-                            onClick={() => navigate(c.route)}
-                            className={style.assetCard}
-                        >
+                        <div key={c.key} className={style.assetCard}>
                             <div className={style.assetCardHead}>
                                 <span className={style.assetCardSwatch} style={{background: c.color}}/>
-                                <span className={style.assetCardName}>{c.label}</span>
-                                <span className={style.assetCardCount}>{c.loaded ? c.count : ""}</span>
+                                <button type="button" className={style.assetCardName} onClick={() => navigate(c.route)}>
+                                    {c.label}
+                                </button>
+                                <span className={style.assetCardCount}>
+                                    {c.loaded && c.count ? `${c.count} holdings` : ""}
+                                </span>
+                                <span className={style.spacer}/>
+                                {renderCardActions(c.key, c.label)}
                             </div>
                             <span className={style.assetCardValue}>
                                 {c.loaded ? `₹${formatCompact(c.currentValue)}` : "—"}
@@ -1256,12 +1367,8 @@ const InvestmentsLanding = () => {
                                 </div>
                             </div>
                             )}
-                            <div className={style.assetCardFooter}>
-                                <span className={style.assetCardOpen}>
-                                    Open <i className="ph ph-arrow-right"/>
-                                </span>
-                            </div>
-                        </button>
+                            {renderCardFooter(c.key, c.route)}
+                        </div>
                     ))}
                 </div>
             </section>
@@ -1288,32 +1395,35 @@ const InvestmentsLanding = () => {
                     <span className={style.sectionSub}>EPF, PPF, gold · accrual and compounded growth</span>
                 </div>
                 <div className={style.cardsGrid}>
-                    {assetCards.epg.map((c) => (
-                        <button
-                            key={c.key}
-                            type="button"
-                            onClick={() => navigate(c.route)}
-                            className={`${style.assetCard} ${style.assetCardEpg}`}
-                        >
+                    {assetCards.epg.map((c) => {
+                        // ak-m49e (N11): the design's CAGR (EPF/PPF) / Return (Gold)
+                        // — the SAME derivation the asset page hero uses.
+                        const hero = deriveHero(c.key as EpgAssetKey, state.summaries[c.key] as EPGResponse | undefined);
+                        return (
+                        <div key={c.key} className={`${style.assetCard} ${style.assetCardEpg}`}>
                             <div className={style.assetCardHead}>
                                 <span className={style.assetCardSwatch} style={{background: c.color}}/>
-                                <span className={style.assetCardName}>{c.label}</span>
+                                <button type="button" className={style.assetCardName} onClick={() => navigate(c.route)}>
+                                    {c.label}
+                                </button>
+                                <span className={style.spacer}/>
+                                {renderCardActions(c.key, c.label)}
                             </div>
                             <div className={style.assetCardEpgBody}>
                                 <span className={style.assetCardValue}>
                                     {c.loaded ? `₹${formatCompact(c.currentValue)}` : "—"}
                                 </span>
-                                {c.loaded && (
+                                {c.loaded && hero.hasData && (
                                 <span
                                     className={style.assetCardEpgPct}
-                                    style={{color: c.changePct >= 0 ? CLR_GAIN : CLR_LOSS}}
+                                    style={{color: hero.changePercent >= 0 ? CLR_GAIN : CLR_LOSS}}
                                 >
-                                    {c.changePct >= 0 ? "+" : "−"}{Math.abs(c.changePct).toFixed(2)}%
-                                    <span className={style.assetCardEpgPctLabel}>vs invested</span>
+                                    {hero.changePercent >= 0 ? "+" : "−"}{Math.abs(hero.changePercent).toFixed(2)}%
+                                    <span className={style.assetCardEpgPctLabel}>{c.key === "gold" ? "Return" : "CAGR"}</span>
                                 </span>
                                 )}
                             </div>
-                            <div className={style.assetCardEpgBar}>
+                            <div className={style.assetCardEpgBar} aria-hidden="true">
                                 <div
                                     className={style.assetCardEpgBarFill}
                                     style={{
@@ -1329,13 +1439,10 @@ const InvestmentsLanding = () => {
                                 <span>Earned ₹{formatCompact(c.change)}</span>
                             </div>
                             )}
-                            <div className={style.assetCardFooter}>
-                                <span className={style.assetCardOpen}>
-                                    Open <i className="ph ph-arrow-right"/>
-                                </span>
-                            </div>
-                        </button>
-                    ))}
+                            {renderCardFooter(c.key, c.route)}
+                        </div>
+                        );
+                    })}
                 </div>
             </section>
 
@@ -1344,6 +1451,16 @@ const InvestmentsLanding = () => {
                 closed; parent discards the order object on close so
                 the next open re-fetches history + trades from scratch
                 (same no-cache drill-down posture as AlertHistoryModal). */}
+            {/* ak-m49e: card dialogs (upload: ak-qjdw dialog; rates: shared modal). */}
+            {uploadFor && (
+                <FileUploadDialog open onClose={() => setUploadFor(null)} asset={uploadFor}/>
+            )}
+            <RatesModal
+                open={ratesFor !== null}
+                onClose={() => setRatesFor(null)}
+                data={ratesFor?.data}
+                title={ratesFor?.key ?? ""}
+            />
             <OrderDrillDownModal
                 open={drillOrder !== null}
                 order={drillOrder}
