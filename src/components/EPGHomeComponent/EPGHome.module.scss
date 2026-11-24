@@ -141,32 +141,38 @@
 
 /* ──────────────────────────── metrics grid ──────────────────────────── */
 
+/* ak-hbsr: design metric tiles — sentence-case 12px label, 17px value. */
 .metricsGrid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
     gap: 10px;
 }
 
 .metricsCell {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 4px;
     padding: 12px 14px;
     border-radius: var(--radius-md);
     background: var(--color-surface);
 }
 
 .metricsLabel {
-    font-size: 11px;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+    font-size: 12px;
     color: var(--color-neutral-500);
 }
 
 .metricsValue {
-    font-size: 15px;
-    font-family: var(--font-heading);
-    font-weight: 500;
+    font-size: 17px;
+    color: var(--color-text);
+}
+
+.tone_positive {
+    color: oklch(0.80 0.13 155);
+}
+
+.tone_negative {
+    color: oklch(0.74 0.15 25);
 }
 
 /* ──────────────────────────── tabs ──────────────────────────── */

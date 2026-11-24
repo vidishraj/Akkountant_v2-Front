@@ -1,5 +1,4 @@
 import {useEffect, useMemo, useState} from "react";
-import {useNavigate} from "react-router-dom";
 import DestructiveConfirmDialog from "../DestructiveConfirmDialog/DestructiveConfirmDialog.tsx";
 import {deleteAllSpecFor} from "../../utils/assetDelete.ts";
 import InvestmentEmails from "../InvestmentEmails/InvestmentEmails.tsx";
@@ -8,6 +7,8 @@ import RatesModal from "../RatesModal.tsx";
 import {useMSNContext} from "../../contexts/MSNContext.tsx";
 import {fetchRates} from "../../services/investmentService.ts";
 import {useMessage} from "../../contexts/MessageContext.tsx";
+import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext.tsx";
+import AssetDetailShell, {type AssetAction, type HeroMetric} from "../AssetDetail/AssetDetailShell.tsx";
 import {formatCurrency} from "../WealthDigest/formatters.ts";
 import {formatDateString} from "../../utils/util.tsx";
 import type {EPGResponse} from "../../utils/interfaces.ts";
@@ -56,6 +57,13 @@ interface EpgListRow {
     quantity?: number;
     goldType?: string;
 }
+
+// Design `ADD` prompts — handed to the Investment Assistant, which asks for
+// confirmation before writing anything. EPF has no add flow in the design.
+const ADD_PROMPT: Partial<Record<AssetKey, {label: string; prompt: string}>> = {
+    ppf: {label: "Add deposit", prompt: "I want to add a new PPF deposit."},
+    gold: {label: "Add purchase", prompt: "I want to add a new Gold purchase."},
+};
 
 const ASSET_LABELS: Record<AssetKey, string> = {
     epf: "EPF",
@@ -140,16 +148,47 @@ function deriveHero(
     return {currentValue, invested, profit: netProfit, changePercent, hasData: net !== 0};
 }
 
+type EpgTileInfo =
+    | {type: "interest"; depositCount: number; accountAge: string; pendingInterest: number; totalInterest: number}
+    | {type: "gold"; purchaseCount: number; totalWeight: number; typeCounts: Record<string, number>}
+    | null;
+
+/** ak-hbsr: metric tiles under the hero (design: sentence-case labels). */
+function buildTiles(m: EpgTileInfo): {label: string; value: string; tone?: "positive" | "negative"}[] {
+    if (!m) return [];
+    if (m.type === "interest") {
+        return [
+            {label: "Deposits", value: String(m.depositCount)},
+            {label: "Account age", value: m.accountAge},
+            {
+                label: "Pending interest",
+                value: `₹${formatCurrency(m.pendingInterest)}`,
+                tone: m.pendingInterest >= 0 ? "positive" : "negative",
+            },
+            {
+                label: "Total interest",
+                value: `₹${formatCurrency(m.totalInterest)}`,
+                tone: m.totalInterest >= 0 ? "positive" : "negative",
+            },
+        ];
+    }
+    return [
+        {label: "Purchases", value: String(m.purchaseCount)},
+        {label: "Total weight", value: `${m.totalWeight.toFixed(2)}g`},
+        ...Object.entries(m.typeCounts).map(([type, count]) => ({label: `${type} gold`, value: String(count)})),
+    ];
+}
+
 const EPGHome = () => {
-    const {state, fetchAndSetUserSecurities, deleteComplete, getServiceType} = useMSNContext();
-    const navigate = useNavigate();
+    const {state, fetchAndSetUserSecurities, deleteComplete, getServiceType, AllInfoForEpf} = useMSNContext();
     const {setPayload} = useMessage();
+    const {setCommand} = useAgentChatBridge();
 
     const [depositsOpen, setDepositsOpen] = useState(false);
     const [ratesOpen, setRatesOpen] = useState(false);
     const [ratesData, setRatesData] = useState<any[]>([]);
     const [deleteConfirmation, setDeleteConfirmation] = useState(false);
-    const [epgTab, setEpgTab] = useState(0);
+    const [view, setView] = useState<"deposits" | "emails">("deposits");
 
     const assetKey: AssetKey = state.selectedCard.ppf
         ? "ppf"
@@ -184,10 +223,10 @@ const EPGHome = () => {
 
     // Reset tab when switching between EPG assets.
     useEffect(() => {
-        setEpgTab(0);
+        setView("deposits");
     }, [assetKey]);
 
-    const metrics = useMemo(() => {
+    const metricsInfo: EpgTileInfo = useMemo(() => {
         if (!summary) return null;
         const netProfit = Number(summary.netProfit) || 0;
         const deposits = summary.deposits || [];
@@ -221,7 +260,6 @@ const EPGHome = () => {
         };
     }, [summary, isEPF, isPPF]);
 
-    const handleBack = () => navigate("/investments");
 
     // ak-k9d8: the dialog word and the delete target come from this ONE spec.
     const deleteSpec = deleteAllSpecFor(assetKey);
@@ -249,162 +287,108 @@ const EPGHome = () => {
 
     if (!summary) return <div className={style.empty}/>;
 
+    const toneOf = (v: number) => (v > 0 ? "positive" : v < 0 ? "negative" : undefined) as
+        | "positive"
+        | "negative"
+        | undefined;
+
+    // Hero metrics — design: Invested · Change · CAGR (EPF/PPF) | Return (Gold).
+    // §23 rule #3: EPG has no intraday day change, so no Today metric.
+    const metrics: HeroMetric[] = [
+        {label: "Invested", value: `₹${formatCurrency(hero.invested)}`},
+        {
+            label: "Change",
+            value: `${hero.profit >= 0 ? "+" : "−"}₹${formatCurrency(Math.abs(hero.profit))}`,
+            tone: toneOf(hero.profit),
+        },
+        {
+            label: isGold ? "Return" : "CAGR",
+            value: `${hero.changePercent >= 0 ? "+" : "−"}${Math.abs(hero.changePercent).toFixed(2)}%`,
+            tone: toneOf(hero.changePercent),
+        },
+    ];
+
+    // Action row (design order). Upload (EPF passbook) is omitted until
+    // ak-qjdw wires it; PPF keeps the Deposits list button until ak-tvmj
+    // folds the real deposits into the Deposits table.
+    const actions: AssetAction[] = [
+        {
+            key: "refresh",
+            icon: "ph-arrow-clockwise",
+            label: "",
+            title: `Refresh ${label} — re-fetch deposits and totals`,
+            onClick: () => void AllInfoForEpf(getServiceType(), true),
+        },
+        {
+            key: "rates",
+            icon: "ph-percent",
+            label: "Rates",
+            title: `Show the ${label} rate table`,
+            onClick: openRates,
+        },
+    ];
+    if (isPPF) {
+        actions.push({
+            key: "deposit-list",
+            icon: "ph-list-bullets",
+            label: "Deposit list",
+            title: "Show every PPF deposit you've made",
+            onClick: () => setDepositsOpen(true),
+        });
+    }
+    const add = ADD_PROMPT[assetKey];
+    if (add) {
+        actions.push({
+            key: "add",
+            icon: "ph-sparkle",
+            label: add.label,
+            title: `Opens the Investment Assistant to record a ${isGold ? "purchase" : "deposit"} — nothing is saved until you confirm`,
+            variant: "primary",
+            onClick: () => setCommand({type: "send_message", payload: add.prompt, timestamp: Date.now()}),
+        });
+    }
+    actions.push({
+        key: "delete-all",
+        icon: "ph-trash",
+        label: "Delete all…",
+        title: `Delete all ${label} data (asks you to type to confirm)`,
+        variant: "quiet",
+        onClick: () => setDeleteConfirmation(true),
+    });
+
+    const tiles = buildTiles(metricsInfo);
+
     return (
-        <div className={style.container}>
-            {/* ── Top strip ── */}
-            <div className={style.topStrip}>
-                <button
-                    type="button"
-                    onClick={handleBack}
-                    className={`btn btn-ghost ${style.backBtn}`}
-                    aria-label="Back"
-                >
-                    <i className="ph ph-arrow-left"/>
-                    <span>Investments</span>
-                </button>
-                <span className={style.topTitle}>{label}</span>
-                <span className={style.spacer}/>
-                {isPPF && (
-                    <button
-                        type="button"
-                        onClick={() => setDepositsOpen(true)}
-                        className={`btn btn-secondary ${style.actionBtn}`}
-                    >
-                        <i className="ph ph-list-bullets"/>
-                        <span>Deposits</span>
-                    </button>
-                )}
-                <button
-                    type="button"
-                    onClick={openRates}
-                    className={`btn btn-secondary ${style.actionBtn}`}
-                >
-                    <i className="ph ph-percent"/>
-                    <span>Rates</span>
-                </button>
-                {/* FE-5 fix: pre-FE-5 had the ConfirmationDialog wired but no
-                    visible trigger — the delete-all affordance was dead.
-                    Adding the trash button here (same pattern as FE-4's
-                    MSNHome header) closes that gap. */}
-                <button
-                    type="button"
-                    onClick={() => setDeleteConfirmation(true)}
-                    className={`btn btn-secondary ${style.actionBtn} ${style.actionBtnDanger}`}
-                    title={`Delete all ${label} data`}
-                    aria-label={`Delete all ${label} data`}
-                >
-                    <i className="ph ph-trash"/>
-                </button>
-            </div>
-
-            {/* ── Nocturne hero (NO MSNSummary import) ── */}
-            <section className={style.hero}>
-                <div className={style.heroLeft}>
-                    <span className={style.heroKicker}>Total asset value</span>
-                    <span className={style.heroValue} title={`₹${formatCurrency(hero.currentValue)}`}>
-                        ₹{formatCurrency(hero.currentValue)}
-                    </span>
-                </div>
-                <div className={style.heroMetrics}>
-                    <div className={style.heroMetric}>
-                        <span className={style.heroMetricLabel}>Invested</span>
-                        <span className={style.heroMetricValue}>₹{formatCurrency(hero.invested)}</span>
-                    </div>
-                    <div className={style.heroMetric}>
-                        <span className={style.heroMetricLabel}>Change</span>
-                        <span
-                            className={style.heroMetricValue}
-                            style={{color: hero.profit >= 0 ? CLR_GAIN : CLR_LOSS}}
-                        >
-                            {hero.profit >= 0 ? "+" : "−"}₹{formatCurrency(Math.abs(hero.profit))}
-                        </span>
-                    </div>
-                    <div className={style.heroMetric}>
-                        <span className={style.heroMetricLabel}>
-                            {isPPF || isEPF ? "CAGR" : "% Change"}
-                        </span>
-                        <span
-                            className={style.heroMetricValue}
-                            style={{color: hero.changePercent >= 0 ? CLR_GAIN : CLR_LOSS}}
-                        >
-                            {hero.changePercent >= 0 ? "+" : "−"}{Math.abs(hero.changePercent).toFixed(2)}%
-                        </span>
-                    </div>
-                    {/* §23 rule #3: EPG has no intraday day change — Today line
-                        is OMITTED by design rather than rendered as '—', which
-                        matches the hero's semantics of "EPG never has a day
-                        basis to begin with" (distinct from MSN's "unknown"). */}
-                </div>
-            </section>
-
-            {/* ── Metrics grid (EPF/PPF 'interest' variant · Gold 'purity' variant) ── */}
-            {metrics?.type === "interest" && (
-                <section className={style.metricsGrid}>
-                    <div className={style.metricsCell}>
-                        <span className={style.metricsLabel}>Deposits</span>
-                        <span className={style.metricsValue}>{metrics.depositCount}</span>
-                    </div>
-                    <div className={style.metricsCell}>
-                        <span className={style.metricsLabel}>Account Age</span>
-                        <span className={style.metricsValue}>{metrics.accountAge}</span>
-                    </div>
-                    <div className={style.metricsCell}>
-                        <span className={style.metricsLabel}>Pending Interest</span>
-                        <span
-                            className={style.metricsValue}
-                            style={{color: metrics.pendingInterest >= 0 ? CLR_GAIN : CLR_LOSS}}
-                        >
-                            ₹{formatCurrency(metrics.pendingInterest)}
-                        </span>
-                    </div>
-                    <div className={style.metricsCell}>
-                        <span className={style.metricsLabel}>Total Interest</span>
-                        <span
-                            className={style.metricsValue}
-                            style={{color: metrics.totalInterest >= 0 ? CLR_GAIN : CLR_LOSS}}
-                        >
-                            ₹{formatCurrency(metrics.totalInterest)}
-                        </span>
-                    </div>
-                </section>
-            )}
-            {metrics?.type === "gold" && (
-                <section className={style.metricsGrid}>
-                    <div className={style.metricsCell}>
-                        <span className={style.metricsLabel}>Purchases</span>
-                        <span className={style.metricsValue}>{metrics.purchaseCount}</span>
-                    </div>
-                    <div className={style.metricsCell}>
-                        <span className={style.metricsLabel}>Total Weight</span>
-                        <span className={style.metricsValue}>{metrics.totalWeight.toFixed(2)}g</span>
-                    </div>
-                    {Object.entries(metrics.typeCounts).map(([type, count]) => (
-                        <div className={style.metricsCell} key={type}>
-                            <span className={style.metricsLabel}>{type} Gold</span>
-                            <span className={style.metricsValue}>{count}</span>
-                        </div>
-                    ))}
-                </section>
-            )}
-
-            {/* ── Tabs ── */}
-            <nav className={style.tabs} role="tablist">
-                {["Deposits", "Emails"].map((t, idx) => (
-                    <button
-                        key={t}
-                        type="button"
-                        role="tab"
-                        aria-selected={epgTab === idx}
-                        onClick={() => setEpgTab(idx)}
-                        className={`${style.tab} ${epgTab === idx ? style.tabActive : ""}`}
-                    >
-                        {t}
-                    </button>
-                ))}
-            </nav>
-
-            <div className={style.content}>
-                {epgTab === 0 ? (
+        <>
+            <AssetDetailShell
+                asset={assetKey}
+                kicker={label}
+                heroValue={hero.currentValue}
+                heroTitle={`₹${formatCurrency(hero.currentValue)}`}
+                metrics={metrics}
+                actions={actions}
+                belowHero={
+                    tiles.length > 0 ? (
+                        <section className={style.metricsGrid}>
+                            {tiles.map((t) => (
+                                <div className={style.metricsCell} key={t.label}>
+                                    <span className={style.metricsLabel}>{t.label}</span>
+                                    <span
+                                        className={`${style.metricsValue} ${t.tone ? style[("tone_" + t.tone) as "tone_positive"] : ""}`}
+                                    >
+                                        {t.value}
+                                    </span>
+                                </div>
+                            ))}
+                        </section>
+                    ) : undefined
+                }
+                primaryView={{key: "deposits", label: isGold ? "Purchases" : "Deposits"}}
+                lookups={[{key: "emails", label: "Emails"}]}
+                activeView={view}
+                onViewChange={(k) => setView(k as "deposits" | "emails")}
+            >
+                {view === "deposits" ? (
                     listState.length === 0 ? (
                         <div className={style.emptyPanel}>
                             <span className={style.emptyPrimary}>No data!</span>
@@ -459,7 +443,7 @@ const EPGHome = () => {
                 ) : (
                     <InvestmentEmails category={emailCategory}/>
                 )}
-            </div>
+            </AssetDetailShell>
 
             <DepositModal
                 open={depositsOpen}
@@ -482,7 +466,7 @@ const EPGHome = () => {
                 onCancel={() => setDeleteConfirmation(false)}
                 onConfirm={handleDeleteAll}
             />
-        </div>
+        </>
     );
 };
 

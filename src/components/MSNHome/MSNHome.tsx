@@ -1,5 +1,4 @@
 import {useEffect, useMemo, useState} from "react";
-import {useNavigate} from "react-router-dom";
 import {ReactSearchAutocomplete} from "react-search-autocomplete";
 import MSNList from "./MSNList.tsx";
 import MSNDetails from "./MSNDetails.tsx";
@@ -13,6 +12,8 @@ import DestructiveConfirmDialog from "../DestructiveConfirmDialog/DestructiveCon
 import {deleteAllSpecFor} from "../../utils/assetDelete.ts";
 import {useMSNContext} from "../../contexts/MSNContext.tsx";
 import {useKite} from "../../contexts/KiteContext.tsx";
+import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext.tsx";
+import AssetDetailShell, {type AssetAction, type HeroMetric} from "../AssetDetail/AssetDetailShell.tsx";
 import {fetchSecurityScheme} from "../../services/investmentService.ts";
 import {getRowDayChangeAmount} from "../../utils/holdings.ts";
 import {formatCompact, formatCurrency} from "../WealthDigest/formatters.ts";
@@ -45,33 +46,37 @@ import style from "./MSNHome.module.scss";
 
 const sortByCaseInsensitive = (a: string, b: string) => a.localeCompare(b);
 
-const tabsFor = (asset: "stocks" | "mf" | "nps"): {label: string; key: number}[] => {
+type MsnAsset = "stocks" | "mf" | "nps";
+type MsnView = "holdings" | "equity" | "fo" | "orders" | "sips" | "emails";
+
+/**
+ * ak-hbsr: "Look up" links beside the Holdings heading (design replaces the
+ * old tab strip). MF keeps its Kite-sourced Orders / SIPs views (ak-ktf4;
+ * live-only, no design screen) as look-up links so nothing is lost.
+ */
+const lookupsFor = (asset: MsnAsset): {key: MsnView; label: string}[] => {
     if (asset === "stocks") {
         return [
-            {label: "Holdings", key: 0},
-            {label: "Equity History", key: 1},
-            {label: "F&O History", key: 2},
-            {label: "Emails", key: 3},
+            {key: "equity", label: "Equity history"},
+            {key: "fo", label: "F&O history"},
+            {key: "emails", label: "Emails"},
         ];
     }
-    // ak-ktf4 (FE companion to ak-h1mq BE): MF detail view gains two
-    // Kite-sourced read-only tabs — Orders (7-day /kite/mf/orders) and
-    // SIPs (/kite/mf/sips). NPS stays at the legacy Holdings + Emails
-    // pair (Kite has no equivalent NPS surface). Tab keys preserved:
-    // Holdings=0, Emails=1 for NPS; MF inserts Orders=2 + SIPs=3 and
-    // keeps Emails on its own key so the old handler stays correct.
     if (asset === "mf") {
         return [
-            {label: "Holdings", key: 0},
-            {label: "Orders", key: 2},
-            {label: "SIPs", key: 3},
-            {label: "Emails", key: 1},
+            {key: "orders", label: "Orders"},
+            {key: "sips", label: "SIPs"},
+            {key: "emails", label: "Emails"},
         ];
     }
-    return [
-        {label: "Holdings", key: 0},
-        {label: "Emails", key: 1},
-    ];
+    return [{key: "emails", label: "Emails"}];
+};
+
+// Design `ADD` prompts — "Add purchase" hands off to the Investment
+// Assistant, which shows a permission card before anything is written.
+const ADD_PROMPT: Partial<Record<MsnAsset, string>> = {
+    mf: "I want to add a new Mutual Fund investment.",
+    nps: "I want to add a new NPS investment.",
 };
 
 /**
@@ -119,6 +124,7 @@ const MSNHome = () => {
         state,
         fetchAndSetUserSecurities,
         fetchAndSetSearchItems,
+        fetchAndSetSummary,
         deleteComplete,
         getServiceType,
         getContextKey,
@@ -126,7 +132,7 @@ const MSNHome = () => {
         fetchAndSetFOSummary,
     } = useMSNContext();
     const {syncHoldings} = useKite();
-    const navigate = useNavigate();
+    const {setCommand} = useAgentChatBridge();
 
     const [searchItems, setSearchItems] = useState<MSNListResponse[]>([]);
     const [detailState, setDetailState] = useState<MSNListResponse | undefined>(undefined);
@@ -134,14 +140,14 @@ const MSNHome = () => {
     const [objectDialogOpen, setObjectDialogOpen] = useState(false);
     const [schemeData, setSchemeData] = useState<any>({});
     const [deleteConfirmation, setDeleteConfirmation] = useState(false);
-    const [activeTab, setActiveTab] = useState(0);
+    const [view, setView] = useState<MsnView>("holdings");
 
     const contextKey = getContextKey();
     const summary = state.summaries[contextKey] as MSNSummaryResponse | undefined;
     const list = state.lists[contextKey] as MSNListResponse[] | undefined;
 
     // Which MSN asset is active, derived from legacy selectedCard booleans.
-    const assetKey: "stocks" | "mf" | "nps" | null = state.selectedCard.stocks
+    const assetKey: MsnAsset | null = state.selectedCard.stocks
         ? "stocks"
         : state.selectedCard.mf
             ? "mf"
@@ -171,9 +177,9 @@ const MSNHome = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [state.selectedCard.stocks]);
 
-    // Reset tab + details when the asset changes under us.
+    // Reset view + details when the asset changes under us.
     useEffect(() => {
-        setActiveTab(0);
+        setView("holdings");
         setShowDetails(false);
         setDetailState(undefined);
     }, [assetKey]);
@@ -206,47 +212,29 @@ const MSNHome = () => {
         }
     };
 
-    const handleBack = () => {
-        if (showDetails) {
-            setShowDetails(false);
-            setDetailState(undefined);
-        } else {
-            setActiveTab(0);
-            navigate("/investments");
+    const closeDetails = () => {
+        setShowDetails(false);
+        setDetailState(undefined);
+    };
+
+    const handleViewChange = (key: string) => {
+        closeDetails();
+        setView(key as MsnView);
+    };
+
+    const handleRefresh = () => {
+        const serviceType = getServiceType();
+        fetchAndSetSummary(serviceType, true);
+        fetchAndSetUserSecurities(true);
+        if (assetKey === "stocks") {
+            fetchAndSetRealizedPnL(true);
+            fetchAndSetFOSummary(true);
         }
     };
 
     const emailCategory = "investment_confirmation";
     const emailServiceTypeFilter =
         assetKey === "stocks" ? "Stocks" : assetKey === "mf" ? "Mutual_Funds" : assetKey === "nps" ? "NPS" : undefined;
-
-    const tabs = tabsFor(assetKey ?? "stocks");
-
-    const renderTabContent = () => {
-        if (showDetails && detailState) {
-            return <MSNDetails details={detailState}/>;
-        }
-        if (assetKey === "stocks") {
-            if (activeTab === 0) return <MSNList list={list || []} onClick={handleRowClick}/>;
-            if (activeTab === 1) return <RealizedPnL/>;
-            if (activeTab === 2) return <FOSection/>;
-            if (activeTab === 3)
-                return <InvestmentEmails category={emailCategory} serviceTypeFilter={emailServiceTypeFilter}/>;
-        }
-        // ak-ktf4: MF gets Orders (key=2) + SIPs (key=3) inserted between
-        // Holdings and Emails. Keys are reused from stocks so the shared
-        // activeTab state doesn't need a per-asset reset beyond the
-        // existing assetKey useEffect.
-        if (assetKey === "mf") {
-            if (activeTab === 0) return <MSNList list={list || []} onClick={handleRowClick}/>;
-            if (activeTab === 2) return <MFOrders/>;
-            if (activeTab === 3) return <MFSips/>;
-            return <InvestmentEmails category={emailCategory} serviceTypeFilter={emailServiceTypeFilter}/>;
-        }
-        // NPS — only Holdings + Emails
-        if (activeTab === 0) return <MSNList list={list || []} onClick={handleRowClick}/>;
-        return <InvestmentEmails category={emailCategory} serviceTypeFilter={emailServiceTypeFilter}/>;
-    };
 
     // Precompute sorted items for search autocomplete (library expects
     // `{id, name}` shape). Keeps the autocomplete alphabetized.
@@ -257,160 +245,156 @@ const MSNHome = () => {
 
     if (!summary || !list || !assetKey) return <div className={style.empty}/>;
 
+    const signedInr = (v: number) => `${v >= 0 ? "+" : "−"}₹${formatCurrency(Math.abs(v))}`;
+    const toneOf = (v: number) => (v > 0 ? "positive" : v < 0 ? "negative" : undefined) as
+        | "positive"
+        | "negative"
+        | undefined;
+
+    // ── Hero metrics (design: Invested · Change · % Change; Stocks adds
+    // Count · Realized P&L · F&O P&L). "Today" is kept from FE-4: it is
+    // BE-authoritative and shows "—" when the day basis is unknown.
+    const metrics: HeroMetric[] = [
+        {label: "Invested", value: `₹${formatCurrency(hero.invested)}`},
+        {label: "Change", value: signedInr(hero.profit), tone: toneOf(hero.profit)},
+        {
+            label: "% Change",
+            value: `${hero.profitPct >= 0 ? "+" : "−"}${Math.abs(hero.profitPct).toFixed(2)}%`,
+            tone: toneOf(hero.profitPct),
+        },
+        {
+            label: "Today",
+            value: hero.dayChangeKnown
+                ? `${hero.dayChange >= 0 ? "+" : "−"}₹${formatCompact(Math.abs(hero.dayChange))}`
+                : "—",
+            tone: hero.dayChangeKnown ? toneOf(hero.dayChange) : "muted",
+            title: hero.dayChangeKnown
+                ? "Day change across holdings with a known day basis"
+                : "No day basis yet — unknown, not flat",
+        },
+    ];
+    if (assetKey === "stocks") {
+        metrics.push({label: "Count", value: String(hero.count)});
+        if (state.realizedPnl && state.realizedPnl.tradeCount > 0) {
+            metrics.push({
+                label: "Realized P&L",
+                value: signedInr(state.realizedPnl.netRealizedPnL),
+                tone: toneOf(state.realizedPnl.netRealizedPnL),
+            });
+        }
+        if (state.foSummary && state.foSummary.tradeCount > 0) {
+            metrics.push({
+                label: "F&O P&L",
+                value: signedInr(state.foSummary.netPnL),
+                tone: toneOf(state.foSummary.netPnL),
+            });
+        }
+    }
+
+    // ── Action row (design order). Every button does something real today;
+    // Upload is omitted until ak-qjdw wires the statement upload flow.
+    const actions: AssetAction[] = [
+        {
+            key: "refresh",
+            icon: "ph-arrow-clockwise",
+            label: "",
+            title: `Refresh ${assetTitle} — re-fetch the summary and holdings`,
+            onClick: handleRefresh,
+        },
+    ];
+    if (assetKey === "stocks") {
+        actions.push({
+            key: "kite-sync",
+            icon: "ph-cloud-arrow-down",
+            label: "Kite sync",
+            title: "Sync holdings from Kite",
+            onClick: () => void syncHoldings(),
+        });
+    }
+    const addPrompt = ADD_PROMPT[assetKey];
+    if (addPrompt) {
+        actions.push({
+            key: "add",
+            icon: "ph-sparkle",
+            label: "Add purchase",
+            title: "Opens the Investment Assistant to record a purchase — nothing is saved until you confirm",
+            variant: "primary",
+            onClick: () => setCommand({type: "send_message", payload: addPrompt, timestamp: Date.now()}),
+        });
+    }
+    if (deleteSpec) {
+        actions.push({
+            key: "delete-all",
+            icon: "ph-trash",
+            label: "Delete all…",
+            title: `Delete all ${deleteSpec.displayName} data (asks you to type to confirm)`,
+            variant: "quiet",
+            onClick: () => setDeleteConfirmation(true),
+        });
+    }
+
+    const renderView = () => {
+        if (showDetails && detailState) {
+            return <MSNDetails details={detailState}/>;
+        }
+        switch (view) {
+            case "equity":
+                return assetKey === "stocks" ? <RealizedPnL/> : null;
+            case "fo":
+                return assetKey === "stocks" ? <FOSection/> : null;
+            case "orders":
+                return assetKey === "mf" ? <MFOrders/> : null;
+            case "sips":
+                return assetKey === "mf" ? <MFSips/> : null;
+            case "emails":
+                return <InvestmentEmails category={emailCategory} serviceTypeFilter={emailServiceTypeFilter}/>;
+            default:
+                return (
+                    <div className={style.holdingsView}>
+                        <div className={style.searchHost}>
+                            <ReactSearchAutocomplete
+                                styling={{
+                                    backgroundColor: "var(--color-surface)",
+                                    // ak-c2sy: token-driven; the !important beats the
+                                    // library's default input colour.
+                                    color: "var(--color-text) !important",
+                                    border: "1px solid var(--color-divider)",
+                                    iconColor: "var(--color-neutral-400)",
+                                    borderRadius: "var(--radius-md)",
+                                    lineColor: "var(--color-divider)",
+                                    hoverBackgroundColor: "var(--color-bg)",
+                                    zIndex: 50,
+                                }}
+                                resultStringKeyName="name"
+                                items={sortedSearchItems}
+                                onSelect={handleOnSelect}
+                                placeholder={assetKey === "stocks" ? "Look up a security…" : "Look up a scheme…"}
+                            />
+                        </div>
+                        <MSNList list={list || []} onClick={handleRowClick}/>
+                    </div>
+                );
+        }
+    };
+
     return (
-        <div className={style.container}>
-            {/* ── Top strip: Back + Title + Search + actions ── */}
-            <div className={style.topStrip}>
-                <button
-                    type="button"
-                    onClick={handleBack}
-                    className={`btn btn-ghost ${style.backBtn}`}
-                    aria-label="Back"
-                >
-                    <i className="ph ph-arrow-left"/>
-                    <span>{showDetails ? "Back" : "Investments"}</span>
-                </button>
-                <span className={style.topTitle}>{assetTitle}</span>
-                <span className={style.spacer}/>
-                <div className={style.searchHost}>
-                    <ReactSearchAutocomplete
-                        styling={{
-                            backgroundColor: "var(--color-surface)",
-                            // ak-c2sy: retire the last stray hex in the MSN
-                            // folder — the var/hex posture of this whole
-                            // styling block is now 100% token-driven. The
-                            // !important is preserved: ReactSearchAutocomplete
-                            // sets a default input color that otherwise wins.
-                            color: "var(--color-text) !important",
-                            border: "1px solid var(--color-divider)",
-                            iconColor: "var(--color-neutral-400)",
-                            borderRadius: "var(--radius-md)",
-                            lineColor: "var(--color-divider)",
-                            hoverBackgroundColor: "var(--color-bg)",
-                            zIndex: 50,
-                        }}
-                        resultStringKeyName="name"
-                        items={sortedSearchItems}
-                        onSelect={handleOnSelect}
-                        placeholder="Search security…"
-                    />
-                </div>
-                {assetKey === "stocks" && (
-                    <button
-                        type="button"
-                        onClick={() => syncHoldings()}
-                        className={`btn btn-secondary ${style.actionBtn}`}
-                        title="Sync holdings from Kite"
-                    >
-                        <i className="ph ph-cloud-arrow-down"/>
-                        <span>Kite sync</span>
-                    </button>
-                )}
-                <button
-                    type="button"
-                    onClick={() => setDeleteConfirmation(true)}
-                    disabled={!deleteSpec}
-                    className={`btn btn-secondary ${style.actionBtn} ${style.actionBtnDanger}`}
-                    title="Delete all holdings for this asset"
-                    aria-label="Delete all"
-                >
-                    <i className="ph ph-trash"/>
-                </button>
-            </div>
-
-            {/* ── Nocturne hero summary ── */}
-            <section className={style.hero}>
-                <div className={style.heroLeft}>
-                    <span className={style.heroKicker}>Total asset value</span>
-                    <span className={style.heroValue} title={`₹${formatCurrency(hero.currentValue)}`}>
-                        ₹{formatCurrency(hero.currentValue)}
-                    </span>
-                </div>
-                <div className={style.heroMetrics}>
-                    <div className={style.heroMetric}>
-                        <span className={style.heroMetricLabel}>Invested</span>
-                        <span className={style.heroMetricValue}>₹{formatCurrency(hero.invested)}</span>
-                    </div>
-                    <div className={style.heroMetric}>
-                        <span className={style.heroMetricLabel}>Change</span>
-                        <span
-                            className={style.heroMetricValue}
-                            style={{color: hero.profit >= 0 ? "oklch(0.80 0.13 155)" : "oklch(0.74 0.15 25)"}}
-                        >
-                            {hero.profit >= 0 ? "+" : "−"}₹{formatCurrency(Math.abs(hero.profit))}
-                        </span>
-                    </div>
-                    <div className={style.heroMetric}>
-                        <span className={style.heroMetricLabel}>% Change</span>
-                        <span
-                            className={style.heroMetricValue}
-                            style={{color: hero.profitPct >= 0 ? "oklch(0.80 0.13 155)" : "oklch(0.74 0.15 25)"}}
-                        >
-                            {hero.profitPct >= 0 ? "+" : "−"}{Math.abs(hero.profitPct).toFixed(2)}%
-                        </span>
-                    </div>
-                    <div className={style.heroMetric}>
-                        <span className={style.heroMetricLabel}>Today</span>
-                        <span
-                            className={style.heroMetricValue}
-                            style={{color: hero.dayChangeKnown ? (hero.dayChange >= 0 ? "oklch(0.80 0.13 155)" : "oklch(0.74 0.15 25)") : "var(--color-neutral-500)"}}
-                            title={hero.dayChangeKnown
-                                ? "Day change across holdings with a known day basis"
-                                : "No day basis yet — unknown, not flat"}
-                        >
-                            {hero.dayChangeKnown
-                                ? `${hero.dayChange >= 0 ? "+" : "−"}₹${formatCompact(Math.abs(hero.dayChange))}`
-                                : "—"}
-                        </span>
-                    </div>
-                    <div className={style.heroMetric}>
-                        <span className={style.heroMetricLabel}>Count</span>
-                        <span className={style.heroMetricValue}>{hero.count}</span>
-                    </div>
-                    {assetKey === "stocks" && state.realizedPnl && state.realizedPnl.tradeCount > 0 && (
-                        <div className={style.heroMetric}>
-                            <span className={style.heroMetricLabel}>Realized P&amp;L</span>
-                            <span
-                                className={style.heroMetricValue}
-                                style={{color: state.realizedPnl.netRealizedPnL >= 0 ? "oklch(0.80 0.13 155)" : "oklch(0.74 0.15 25)"}}
-                            >
-                                {state.realizedPnl.netRealizedPnL >= 0 ? "+" : "−"}₹{formatCurrency(Math.abs(state.realizedPnl.netRealizedPnL))}
-                            </span>
-                        </div>
-                    )}
-                    {assetKey === "stocks" && state.foSummary && state.foSummary.tradeCount > 0 && (
-                        <div className={style.heroMetric}>
-                            <span className={style.heroMetricLabel}>F&amp;O P&amp;L</span>
-                            <span
-                                className={style.heroMetricValue}
-                                style={{color: state.foSummary.netPnL >= 0 ? "oklch(0.80 0.13 155)" : "oklch(0.74 0.15 25)"}}
-                            >
-                                {state.foSummary.netPnL >= 0 ? "+" : "−"}₹{formatCurrency(Math.abs(state.foSummary.netPnL))}
-                            </span>
-                        </div>
-                    )}
-                </div>
-            </section>
-
-            {/* ── Tabs + content ── */}
-            {!showDetails && (
-                <nav className={style.tabs} role="tablist">
-                    {tabs.map((t) => (
-                        <button
-                            key={t.key}
-                            type="button"
-                            role="tab"
-                            aria-selected={activeTab === t.key}
-                            onClick={() => setActiveTab(t.key)}
-                            className={`${style.tab} ${activeTab === t.key ? style.tabActive : ""}`}
-                        >
-                            {t.label}
-                        </button>
-                    ))}
-                </nav>
-            )}
-
-            <div className={style.content}>{renderTabContent()}</div>
+        <>
+            <AssetDetailShell
+                asset={assetKey}
+                kicker={assetKey === "stocks" ? `Stocks · ${hero.count} holding${hero.count === 1 ? "" : "s"}` : assetTitle}
+                heroValue={hero.currentValue}
+                heroTitle={`₹${formatCurrency(hero.currentValue)}`}
+                metrics={metrics}
+                actions={actions}
+                primaryView={{key: "holdings", label: "Holdings"}}
+                lookups={lookupsFor(assetKey)}
+                activeView={showDetails ? "" : view}
+                onViewChange={handleViewChange}
+                onBack={showDetails ? closeDetails : undefined}
+                backLabel={showDetails ? "Back to holdings" : "Investments"}
+            >
+                {renderView()}
+            </AssetDetailShell>
 
             <ObjectDetailsDialog
                 open={objectDialogOpen}
@@ -432,7 +416,7 @@ const MSNHome = () => {
                     }}
                 />
             )}
-        </div>
+        </>
     );
 };
 

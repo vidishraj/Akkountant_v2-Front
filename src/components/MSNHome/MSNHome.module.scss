@@ -706,3 +706,16 @@
     padding-top: 4px;
     border-top: 1px dashed var(--color-divider);
 }
+
+/* ak-hbsr: holdings view under the shared AssetDetailShell — the scheme-master
+ * look-up sits above the list until ak-amhf brings the design's filter. */
+.holdingsView {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+
+    .searchHost {
+        flex: none;
+        max-width: 420px;
+    }
+}

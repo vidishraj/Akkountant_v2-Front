@@ -34,9 +34,8 @@
 /* Detail layout: full-width, occupies the page. */
 .detailLayout {
   width: 100%;
-  padding: 10px;
   box-sizing: border-box;
-  background-color: #121c24 !important;
+  background-color: var(--color-bg);
 }
 
 /* Legacy class retained for backwards compatibility with any consumers that
