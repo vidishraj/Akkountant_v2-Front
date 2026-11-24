@@ -1,5 +1,6 @@
-import { createContext, useState, useContext, useEffect, ReactNode } from 'react';
+import { createContext, useState, useContext, useEffect, useRef, ReactNode } from 'react';
 import { getAuth, onAuthStateChanged, User } from 'firebase/auth';
+import { AUTH_NULL_GRACE_MS, consumeExplicitSignOut, decideOnNull } from '../services/authHold';
 
 interface AuthContextType {
     currentUser: User | null;
@@ -12,18 +13,44 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const [currentUser, setCurrentUser] = useState<User | null>(null);
     const [loading, setLoading] = useState(true);
     const auth = getAuth();
+    // ak-ev73: a transient null (e.g. cross-tab persistence sync) used to
+    // bounce a signed-in page to /login and back, losing page state. Hold the
+    // previous user for AUTH_NULL_GRACE_MS unless the sign-out was explicit.
+    const hadUser = useRef(false);
+    const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     useEffect(() => {
-        const unsubscribe = onAuthStateChanged(auth, (user) => {
-            if (user) {
-                setCurrentUser(user);
-            } else {
-                setCurrentUser(null);
+        const clearHold = () => {
+            if (holdTimer.current) {
+                clearTimeout(holdTimer.current);
+                holdTimer.current = null;
             }
+        };
+        const unsubscribe = onAuthStateChanged(auth, (user) => {
+            clearHold();
+            if (user) {
+                hadUser.current = true;
+                setCurrentUser(user);
+                setLoading(false);
+                return;
+            }
+            if (decideOnNull(hadUser.current, consumeExplicitSignOut()) === 'hold') {
+                holdTimer.current = setTimeout(() => {
+                    holdTimer.current = null;
+                    hadUser.current = false;
+                    setCurrentUser(null);
+                }, AUTH_NULL_GRACE_MS);
+                return;
+            }
+            hadUser.current = false;
+            setCurrentUser(null);
             setLoading(false);
         });
 
-        return () => unsubscribe();
+        return () => {
+            clearHold();
+            unsubscribe();
+        };
     }, [auth]);
 
     return (

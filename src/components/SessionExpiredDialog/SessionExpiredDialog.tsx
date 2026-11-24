@@ -10,6 +10,7 @@ import {
     SessionExpiredReason,
 } from "../../services/sessionExpiry.ts";
 import style from "./SessionExpiredDialog.module.scss";
+import {markExplicitSignOut} from "../../services/authHold";
 
 /**
  * ak-p612: app-wide re-auth prompt. Shown when no Firebase ID token can be
@@ -56,6 +57,7 @@ const SessionExpiredDialog = () => {
         const returnUrl = encodeURIComponent(location.pathname + location.search);
         clearSessionExpired();
         setReason(null);
+        markExplicitSignOut(); // ak-ev73: deliberate; skip the grace hold
         signOut(getAuth())
             .catch(() => undefined)
             .finally(() => navigate(`/login?returnUrl=${returnUrl}`, {replace: true}));

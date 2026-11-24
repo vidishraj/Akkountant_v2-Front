@@ -14,6 +14,7 @@ import FileTimestampsDialog from "../FileTimestampsDialog/FileTimestampsDialog";
 import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext";
 import {useAttentionItems} from "../../hooks/useAttentionItems";
 import styles from "./Header.module.scss";
+import {markExplicitSignOut} from "../../services/authHold";
 
 /**
  * FE-1 (ak-1myo) Global shell header. Ports the design's Home.dc.html
@@ -166,6 +167,8 @@ const Header = () => {
 
     const signOut = () => {
         setAvatarOpen(false);
+        // ak-ev73: deliberate sign-out commits at once (no grace hold).
+        markExplicitSignOut();
         getAuth()
             .signOut()
             .then(() => navigate("/"))
