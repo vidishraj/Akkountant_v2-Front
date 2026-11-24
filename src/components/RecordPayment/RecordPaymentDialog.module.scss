@@ -1,0 +1,55 @@
+/* ak-0und F35: Record payment dialog (Freelance.dc.html › dlg pay, 440px). */
+.backdrop {
+  z-index: 70;
+  padding: 20px;
+  background: color-mix(in srgb, var(--color-bg) 70%, transparent);
+  backdrop-filter: blur(2px);
+}
+
+.panel {
+  width: min(440px, 100%);
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+  gap: 14px;
+  padding: 20px;
+}
+
+.title {
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.sub,
+.hint {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--color-neutral-400);
+}
+
+.hint {
+  font-size: 11.5px;
+  color: var(--color-neutral-500);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.amountRow {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(90px, 1fr);
+  gap: 10px;
+}
+
+.error {
+  font-size: 12.5px;
+  color: oklch(0.85 0.09 25);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

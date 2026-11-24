@@ -29,6 +29,7 @@ import {
     ProcessedEmail
 } from '../utils/interfaces';
 import {jsPDF} from 'jspdf';
+import type {PaymentRequest} from '../utils/recordPayment';
 
 /**
  * Helper to add request ID for tracking or cache invalidation.
@@ -993,4 +994,26 @@ export async function batchRelinkEmails(): Promise<{ message: string; linked: nu
         axios.post('freelance/emails/batch-relink', {}, options)
     );
     return response.data;
+}
+/**
+ * ak-0und F35 (contract BE ak-dxh0): record ONE payment against an invoice.
+ * Appends (never replaces); the server converts to INR and recomputes the
+ * status. `nonce` makes retries idempotent. Resolves with status + body for
+ * every HTTP answer (incl. 4xx/5xx) so the dialog can map error_code;
+ * rejects only without a response.
+ */
+export async function recordInvoicePayment(
+    invoiceId: string,
+    body: PaymentRequest,
+): Promise<{status: number; data: unknown}> {
+    return queueRequest(() =>
+        axios
+            .post(`freelance/invoices/${encodeURIComponent(invoiceId)}/payments`, body,
+                withRequestId(`api/freelance/invoices/${invoiceId}/payments`, withCacheCleared()))
+            .then((res) => ({status: res.status, data: res.data}))
+            .catch((err) => {
+                if (err?.response) return {status: err.response.status, data: err.response.data};
+                throw err;
+            })
+    );
 }

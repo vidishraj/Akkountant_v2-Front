@@ -31,6 +31,7 @@ import {Dialog, DialogTitle, DialogContent, IconButton, CircularProgress} from "
 import CloseIcon from "@mui/icons-material/Close";
 import InvoicePDFPreview from "../InvoiceCreator/InvoicePDFPreview";
 import ErrorBoundary from "../ErrorBoundary";
+import RecordPaymentDialog, {PaymentTarget} from "../RecordPayment/RecordPaymentDialog";
 import {currencyService} from "../../services/currencyService";
 import {monthlyAverage, unpaidTotalInINR} from "../../utils/freelanceMetrics";
 import {
@@ -210,6 +211,8 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
     const startDate = range.start;
     const endDate = range.end;
     const [chartMode, setChartMode] = useState<"bar" | "line">("bar");
+    // ak-0und F35: the overdue card's "Record payment…" (BE ak-dxh0).
+    const [paymentTarget, setPaymentTarget] = useState<PaymentTarget | null>(null);
     const [previewInvoice, setPreviewInvoice] = useState<InvoiceData | null>(null);
     const [previewLoading, setPreviewLoading] = useState(false);
     const [previewOpen, setPreviewOpen] = useState(false);
@@ -670,9 +673,7 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
                             <button
                                 type="button"
                                 className={`btn btn-secondary ${ownStyles.btn13}`}
-                                onClick={() => dispatchAgent(
-                                    `Record a payment for invoice ${overdue.invoiceNumber} from ${overdue.clientName} (billed ${formatCurrency(overdue.amount, overdueCur)}). Ask me for the amount received and the date before saving.`,
-                                )}
+                                onClick={() => setPaymentTarget({invoiceNumber: overdue.invoiceNumber, currency: overdueCur, amount: overdue.amount})}
                             >
                                 <i className="ph ph-check-circle" aria-hidden="true"/>
                                 Record payment…
@@ -947,6 +948,12 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
                 </aside>
             </div>
             </ErrorBoundary>
+
+            <RecordPaymentDialog
+                target={paymentTarget}
+                onClose={() => setPaymentTarget(null)}
+                onRecorded={() => void loadDashboardData()}
+            />
 
             {/* Invoice Preview Dialog */}
             <Dialog

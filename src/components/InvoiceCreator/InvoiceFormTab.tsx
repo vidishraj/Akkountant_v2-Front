@@ -569,8 +569,16 @@ const InvoiceFormTab = ({
                     resetToDefault();
                 }
             }
-        } catch {
-            setPayload({type: 'error', message: `Failed to ${isEditMode ? 'update' : 'create'} invoice`});
+        } catch (err) {
+            // ak-0und / BE ak-dxh0: with 2+ payments a changed legacy payment
+            // is refused (409 PAYMENTS_EDIT_CONFLICT) rather than dropped.
+            const code = (err as {response?: {data?: {error_code?: unknown}}})?.response?.data?.error_code;
+            setPayload({
+                type: 'error',
+                message: code === 'PAYMENTS_EDIT_CONFLICT'
+                    ? 'This invoice has several payments, so its payment details can\'t be edited here. Record each payment with "Record payment" instead.'
+                    : `Failed to ${isEditMode ? 'update' : 'create'} invoice`,
+            });
         } finally {
             setLoading(false);
         }

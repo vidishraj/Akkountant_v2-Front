@@ -11,6 +11,7 @@ import {
 import {useMessage} from "../../contexts/MessageContext";
 import useModalA11y from "../../hooks/useModalA11y";
 import ownStyles from "./InvoiceManager.module.scss";
+import RecordPaymentDialog, {PaymentTarget} from "../RecordPayment/RecordPaymentDialog";
 
 /**
  * ak-9aqn (ak-zyli N1 follow-up) InvoiceManager Nocturne rewrite + §4 PII.
@@ -151,8 +152,9 @@ const InvoiceManager = ({
     const [defaultSignature, setDefaultSignature] = useState<Signature | null>(null);
 
     // Quick payment dialog for marking as paid from list
-    const [paymentDialog, setPaymentDialog] = useState<{invoice: InvoiceData} | null>(null);
-    const [quickPayment, setQuickPayment] = useState({method: 'bank_transfer', amount: 0, date: ''});
+    // ak-0und F35: status → Paid without payment info records a payment via
+    // the dedicated endpoint (BE ak-dxh0) instead of a PUT with `payment`.
+    const [paymentTarget, setPaymentTarget] = useState<PaymentTarget | null>(null);
 
     // ak-9aqn: detail drawer — §4 reveal surface.
     const [detailInvoice, setDetailInvoice] = useState<InvoiceData | null>(null);
@@ -172,13 +174,6 @@ const InvoiceManager = ({
     useModalA11y({
         open: deleteConfirm !== null,
         panelRef: deleteDialogRef as React.RefObject<HTMLElement>,
-    });
-
-    // Quick-payment dialog a11y (preserved behavior, newly consumed hook).
-    const paymentDialogRef = useRef<HTMLDivElement>(null);
-    useModalA11y({
-        open: paymentDialog !== null,
-        panelRef: paymentDialogRef as React.RefObject<HTMLElement>,
     });
 
     const {setPayload} = useMessage();
@@ -243,16 +238,16 @@ const InvoiceManager = ({
     // Inline Esc handlers for the drawer + payment dialog (useModalA11y
     // deliberately leaves Esc to the caller per its docstring).
     useEffect(() => {
-        if (!detailInvoice && !paymentDialog && !deleteConfirm) return;
+        // The Record payment dialog handles its own Esc.
+        if (paymentTarget || (!detailInvoice && !deleteConfirm)) return;
         const onKey = (e: KeyboardEvent) => {
             if (e.key !== 'Escape') return;
             if (deleteConfirm) setDeleteConfirm(null);
-            else if (paymentDialog) setPaymentDialog(null);
             else if (detailInvoice) setDetailInvoice(null);
         };
         document.addEventListener('keydown', onKey);
         return () => document.removeEventListener('keydown', onKey);
-    }, [detailInvoice, paymentDialog, deleteConfirm]);
+    }, [detailInvoice, paymentTarget, deleteConfirm]);
 
     const handleRefresh = () => {
         loadInvoices();
@@ -320,8 +315,7 @@ const InvoiceManager = ({
                 // the amount in the invoice's own currency — the label on
                 // the input matches (FE-2), and BE handles FX conversion
                 // to INR + populates the audit fields on the returned row.
-                setPaymentDialog({invoice});
-                setQuickPayment({method: 'bank_transfer', amount: invoice.total || 0, date: new Date().toISOString().split('T')[0]});
+                setPaymentTarget({invoiceNumber: invoice.invoiceNumber, currency: invoice.currency, amount: invoice.total || 0});
                 return;
             }
         }
@@ -334,35 +328,6 @@ const InvoiceManager = ({
         } catch (error) {
             setPayload({type: "error", message: "Failed to update invoice status"});
             console.error("Error updating invoice status:", error);
-        }
-    };
-
-    const handleQuickPaymentSubmit = async () => {
-        if (!paymentDialog) return;
-        if (!quickPayment.method || quickPayment.amount <= 0) {
-            setPayload({type: "error", message: "Payment method and amount are required"});
-            return;
-        }
-        try {
-            const updatedInvoice = {
-                ...paymentDialog.invoice,
-                status: "paid" as const,
-                payment: {
-                    paymentMethod: quickPayment.method,
-                    amountReceived: quickPayment.amount,
-                    paymentDate: quickPayment.date || undefined,
-                    breakdown: {},
-                    notes: '',
-                },
-            };
-            await updateInvoice(paymentDialog.invoice.invoiceNumber, updatedInvoice);
-            setPayload({type: "success", message: `Invoice ${paymentDialog.invoice.invoiceNumber} marked as paid`});
-            setPaymentDialog(null);
-            await loadInvoices();
-            onInvoiceUpdated?.();
-        } catch (error) {
-            setPayload({type: "error", message: "Failed to update invoice"});
-            console.error("Error updating invoice:", error);
         }
     };
 
@@ -1047,79 +1012,14 @@ const InvoiceManager = ({
                 </>
             )}
 
-            {/* Quick Payment Dialog — preserved behavior, Nocturne skin */}
-            {paymentDialog && (
-                <div
-                    className={ownStyles.paymentOverlay}
-                    onMouseDown={() => setPaymentDialog(null)}
-                    role="presentation"
-                >
-                    <div
-                        ref={paymentDialogRef}
-                        className={ownStyles.paymentDialog}
-                        onMouseDown={(e) => e.stopPropagation()}
-                        role="dialog"
-                        aria-modal="true"
-                        aria-label={`Mark ${paymentDialog.invoice.invoiceNumber} as paid`}
-                        tabIndex={-1}
-                    >
-                        <h3 className={ownStyles.paymentTitle}>
-                            Mark {paymentDialog.invoice.invoiceNumber} as paid
-                        </h3>
-                        <div className={ownStyles.paymentForm}>
-                            <div>
-                                <label className={ownStyles.paymentLabel}>Payment method *</label>
-                                <select className="input" value={quickPayment.method}
-                                        onChange={(e) => setQuickPayment(p => ({...p, method: e.target.value}))}>
-                                    <option value="bank_transfer">Bank Transfer</option>
-                                    <option value="upi">UPI</option>
-                                    <option value="cash">Cash</option>
-                                    <option value="check">Check</option>
-                                    <option value="paypal">PayPal</option>
-                                    <option value="credit_card">Credit Card</option>
-                                    <option value="other">Other</option>
-                                </select>
-                            </div>
-                            <div>
-                                {/*
-                                 * FE-2 — label matches the semantic of what the user
-                                 * is typing (invoice currency), not INR. The backend converts
-                                 * to INR at record time using the current FX rate and stores
-                                 * both the original amount and the conversion in the payment
-                                 * row.
-                                 */}
-                                <label className={ownStyles.paymentLabel}>
-                                    Amount received ({paymentDialog.invoice.currency || "USD"}) *
-                                </label>
-                                <input type="number" className="input" value={quickPayment.amount}
-                                       onChange={(e) => setQuickPayment(p => ({...p, amount: parseFloat(e.target.value) || 0}))}
-                                       min={0} step="0.01" />
-                                {paymentDialog.invoice.currency && paymentDialog.invoice.currency !== "INR" && (
-                                    <div className={ownStyles.paymentFxHint}>
-                                        Will be converted to INR at the current FX rate and recorded on the payment.
-                                    </div>
-                                )}
-                            </div>
-                            <div>
-                                <label className={ownStyles.paymentLabel}>Payment date</label>
-                                <input type="date" className="input" value={quickPayment.date}
-                                       onChange={(e) => setQuickPayment(p => ({...p, date: e.target.value}))} />
-                            </div>
-                        </div>
-                        <div className={ownStyles.paymentActions}>
-                            <button className="btn btn-secondary"
-                                    onClick={() => setPaymentDialog(null)}>
-                                Cancel
-                            </button>
-                            <button className="btn btn-primary"
-                                    onClick={handleQuickPaymentSubmit}
-                                    disabled={!quickPayment.method || quickPayment.amount <= 0}>
-                                Mark as paid
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
+            <RecordPaymentDialog
+                target={paymentTarget}
+                onClose={() => setPaymentTarget(null)}
+                onRecorded={() => {
+                    void loadInvoices();
+                    onInvoiceUpdated?.();
+                }}
+            />
         </div>
     );
 };
