@@ -7,7 +7,8 @@ import DocumentSigner from "../../components/DocumentSigner/DocumentSigner";
 import InvoiceExporter from "../../components/InvoiceExporter/InvoiceExporter";
 import CustomerManager from "../../components/CustomerManager/CustomerManager";
 import AgentChat from "../../components/AgentChat/AgentChat";
-import {InvoiceData} from "../../utils/interfaces";
+import {FreelanceDashboard as DashboardData, InvoiceData} from "../../utils/interfaces";
+import {fetchFreelanceDashboard} from "../../services/freelanceService";
 import styles from "./Freelance.module.scss";
 
 /**
@@ -109,6 +110,25 @@ const Freelance = () => {
     const [duplicatingInvoiceData, setDuplicatingInvoiceData] = useState<InvoiceData | undefined>(undefined);
     const [refreshTrigger, setRefreshTrigger] = useState(0);
     const [initialSubTab, setInitialSubTab] = useState<"creation" | "pdf-preview">("creation");
+    // ak-35q5: overdue count for the Invoices tab badge (design). The
+    // dashboard reports what it loads; when the page opens on another tab
+    // the shell reads it once itself. null = unknown → no badge.
+    const [overdueCount, setOverdueCount] = useState<number | null>(null);
+    const onDashboardData = useCallback((d: DashboardData | null) => {
+        setOverdueCount(d ? (d.recentInvoices ?? []).filter((i) => i.status === "overdue").length : null);
+    }, []);
+    useEffect(() => {
+        if (activeTopTab === "dashboard") return;
+        let live = true;
+        fetchFreelanceDashboard()
+            .then((d) => live && onDashboardData(d))
+            .catch(() => live && onDashboardData(null));
+        return () => {
+            live = false;
+        };
+        // Only on mount / after a mutation; the dashboard reports otherwise.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [refreshTrigger]);
 
     // ak-zyli deep-link URL sync. Fires on every tab/sub change via the
     // dependency array so the URL always reflects the user's current
@@ -143,6 +163,14 @@ const Freelance = () => {
     // All handlers preserve their pre-ak-55ks behavior byte-for-byte;
     // only the destination plumbing swaps `setActiveTab("<legacy>")`
     // for the hub-aware `goToInvoiceSub(<sub>)`.
+    // ak-35q5: header "New invoice" CTA → a blank Create form.
+    const handleNewInvoice = () => {
+        setEditingInvoiceId(undefined);
+        setDuplicatingInvoiceData(undefined);
+        setInitialSubTab("creation");
+        goToInvoiceSub("create");
+    };
+
     const handleEditInvoice = (invoiceId: string) => {
         setEditingInvoiceId(invoiceId);
         setDuplicatingInvoiceData(undefined);
@@ -227,6 +255,7 @@ const Freelance = () => {
                         refreshTrigger={refreshTrigger}
                         isActive={activeTopTab === "dashboard"}
                         onNavigateToManage={() => goToInvoiceSub("manage")}
+                        onData={onDashboardData}
                     />
                 );
             case "invoices":
@@ -267,27 +296,44 @@ const Freelance = () => {
 
     return (
         <div className={styles.page}>
-            <nav
-                className={styles.shellTabBar}
-                role="tablist"
-                aria-label="Freelance sections"
-            >
-                {TOP_TABS.map((tab) => (
-                    <button
-                        key={tab.key}
-                        type="button"
-                        role="tab"
-                        aria-selected={activeTopTab === tab.key}
-                        className={`${styles.shellTab} ${activeTopTab === tab.key ? styles.shellTabActive : ""}`}
-                        onClick={() => setActiveTopTab(tab.key)}
-                    >
-                        <i className={`ph ${tab.icon}`} aria-hidden/>
-                        <span>{tab.label}</span>
+            <div className={styles.shellContent}>
+                {/* ak-35q5 (design: Freelance.dc.html header): title +
+                    segmented section tabs (Invoices carries the overdue
+                    count) + "New invoice" CTA. */}
+                <div className={styles.shellHead}>
+                    <h3 className={styles.shellTitle}>Freelance</h3>
+                    <nav className={styles.segTabs} role="tablist" aria-label="Freelance sections">
+                        {TOP_TABS.map((tab) => (
+                            <button
+                                key={tab.key}
+                                type="button"
+                                role="tab"
+                                aria-selected={activeTopTab === tab.key}
+                                className={`${styles.segTab} ${activeTopTab === tab.key ? styles.segTabActive : ""}`}
+                                onClick={() => setActiveTopTab(tab.key)}
+                            >
+                                <i className={`ph ${tab.icon}`} aria-hidden/>
+                                <span>{tab.label}</span>
+                                {tab.key === "invoices" && overdueCount !== null && overdueCount > 0 && (
+                                    <span
+                                        className={styles.tabBadge}
+                                        aria-label={`${overdueCount} overdue`}
+                                        title={`${overdueCount} overdue`}
+                                    >
+                                        {overdueCount}
+                                    </span>
+                                )}
+                            </button>
+                        ))}
+                    </nav>
+                    <span className={styles.shellSpacer}/>
+                    <button type="button" className={`btn btn-primary ${styles.newInvoiceBtn}`} onClick={handleNewInvoice}>
+                        <i className="ph ph-note-pencil" aria-hidden/>
+                        New invoice
                     </button>
-                ))}
-            </nav>
-
-            <div className={styles.shellContent}>{renderTopTabContent()}</div>
+                </div>
+                {renderTopTabContent()}
+            </div>
 
             <AgentChat agentType="freelance" onMutation={handleAgentMutation}/>
         </div>

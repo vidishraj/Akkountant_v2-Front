@@ -1,841 +1,601 @@
-// Dashboard grid and metric cards
-.dashboardGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 12px;
-  margin-bottom: 30px;
+/* ak-35q5: Freelance dashboard per Freelance.dc.html › Freelance dashboard.
+ * Nocturne tokens only; the status hues are the design's oklch values
+ * (no token exists for them). Replaces the legacy white-bordered /
+ * underlined card styles. */
+$ok: oklch(0.80 0.13 155);
+$warn: oklch(0.82 0.12 75);
+$bad: oklch(0.74 0.15 25);
+$bad-text: oklch(0.85 0.09 25);
 
-  @media screen and (max-width: 600px) {
-    grid-template-columns: repeat(2, 1fr);
-    gap: 8px;
-  }
+%grid-bg {
+  background: repeating-linear-gradient(to top, color-mix(in srgb, var(--color-text) 5%, transparent) 0 1px, transparent 1px 45px);
 }
 
-.metricCard {
-  background-color: #121c24;
-  border: 1px solid #fafafa;
-  padding: 16px 12px;
-  border-radius: 8px;
-  text-align: center;
-  transition: all 0.2s ease;
+.dash {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
   min-width: 0;
-  overflow: hidden;
-
-  &:hover {
-    border-color: #7b68ee;
-    transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(123, 104, 238, 0.2);
-  }
 }
 
-.metricValue {
-  font-size: 1.6rem;
-  font-weight: bold;
-  color: #7b68ee;
-  margin-bottom: 8px;
-  word-break: break-word;
+/* ── range ───────────────────────────────────────────────────────────── */
 
-  @media screen and (max-width: 600px) {
-    font-size: 1.1rem;
-  }
-}
-
-.metricLabel {
-  color: #fafafa;
-  font-size: 0.85rem;
-  font-weight: 500;
-
-  @media screen and (max-width: 600px) {
-    font-size: 0.75rem;
-  }
-}
-
-.chartContainer {
-  background-color: #121c24;
-  border: 1px solid #fafafa;
-  border-radius: 8px;
-  padding: 16px;
-  margin-bottom: 20px;
-  min-width: 0;
-  overflow: hidden;
-
-  @media screen and (max-width: 600px) {
-    padding: 10px 8px;
-  }
-}
-
-// Summary box
-.summaryBox {
-  margin-top: 15px;
-  padding: 10px;
-  background-color: rgba(123, 104, 238, 0.1);
-  border: 1px solid #7b68ee;
-  border-radius: 4px;
-  text-align: center;
-}
-
-// Primary metrics grid
-.primaryMetricsGrid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 16px;
-  margin-bottom: 16px;
-
-  @media screen and (max-width: 700px) {
-    grid-template-columns: 1fr;
-    gap: 10px;
-  }
-}
-
-// Primary metric cards (larger, top row)
-.metricCardPrimary {
-  background-color: #121c24;
-  border: 1px solid #2a3a50;
-  padding: 20px 16px;
-  border-radius: 10px;
-  text-align: center;
-  transition: all 0.2s ease;
-  min-width: 0;
-  overflow: hidden;
-
-  &:hover {
-    border-color: #7b68ee;
-    transform: translateY(-2px);
-    box-shadow: 0 4px 16px rgba(123, 104, 238, 0.2);
-  }
-
-  .metricValue {
-    font-size: 1.8rem;
-    font-weight: 700;
-    margin-bottom: 6px;
-    word-break: break-word;
-
-    @media screen and (max-width: 700px) {
-      font-size: 1.4rem;
-    }
-  }
-
-  .metricLabel {
-    font-size: 0.85rem;
-
-    @media screen and (max-width: 700px) {
-      font-size: 0.8rem;
-    }
-  }
-}
-
-// Metric value colors
-.metricValueGreen {
-  color: #4ade80 !important;
-}
-
-.metricValueAmber {
-  color: #f59e0b !important;
-}
-
-.metricValuePurple {
-  color: #7b68ee !important;
-}
-
-// Chart grid layout
-.chartGrid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-  margin-bottom: 20px;
-
-  @media screen and (max-width: 900px) {
-    grid-template-columns: 1fr;
-    gap: 12px;
-  }
-}
-
-// Secondary chart grid (for bar charts side by side)
-.secondaryChartGrid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-  margin-bottom: 20px;
-
-  @media screen and (max-width: 900px) {
-    grid-template-columns: 1fr;
-    gap: 12px;
-  }
-}
-
-// Trend indicators
-.trendUp {
-  color: #4ade80;
-  font-size: 0.75rem;
-  font-weight: 500;
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  margin-top: 4px;
-}
-
-.trendDown {
-  color: #ef4444;
-  font-size: 0.75rem;
-  font-weight: 500;
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  margin-top: 4px;
-}
-
-.trendNeutral {
-  color: #b0b0b0;
-  font-size: 0.75rem;
-  font-weight: 500;
-  margin-top: 4px;
-}
-
-// View all link
-.viewAllLink {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: #7b68ee;
-  font-size: 0.85rem;
-  cursor: pointer;
-  transition: color 0.2s;
-  background: none;
-  border: none;
-  padding: 0;
-
-  &:hover {
-    color: #9b8aff;
-    text-decoration: underline;
-  }
-}
-
-// ========================================
-// Compact Dashboard Filter Strip
-// ========================================
-
-.dashboardFilterStrip {
+.rangeRow {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 12px;
-  background-color: rgba(123, 104, 238, 0.08);
-  border: 1px solid #2a3a50;
-  border-left: 3px solid #7b68ee;
-  border-radius: 6px;
-  margin-bottom: 20px;
   flex-wrap: wrap;
-  overflow: hidden;
-
-  @media screen and (max-width: 600px) {
-    padding: 8px 10px;
-    gap: 6px;
-  }
 }
 
-.filterLabel {
-  color: #b0b0b0;
-  font-size: 0.75rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.8px;
-  white-space: nowrap;
+.rangeLabel,
+.rangeText {
+  font-size: 12px;
+  color: var(--color-neutral-500);
 }
 
-.presetChip {
-  background-color: transparent;
-  color: #b0b0b0;
-  border: 1px solid #3a4a60;
-  padding: 4px 12px;
-  border-radius: 20px;
-  cursor: pointer;
-  font-size: 0.75rem;
-  transition: all 0.2s;
-  white-space: nowrap;
-
-  &:hover {
-    color: #fafafa;
-    border-color: #7b68ee;
-    background-color: rgba(123, 104, 238, 0.15);
-  }
-
-  &.activeChip {
-    color: #fafafa;
-    border-color: #7b68ee;
-    background-color: rgba(123, 104, 238, 0.25);
-    font-weight: 600;
-  }
+.rangeHint {
+  font-size: 12px;
+  color: $warn;
 }
 
-.filterDivider {
-  width: 1px;
-  height: 24px;
-  background-color: #3a4a60;
-  flex-shrink: 0;
-
-  @media screen and (max-width: 600px) {
-    display: none;
-  }
-}
-
-.filterDateInput {
-  padding: 4px 6px;
-  border: 1px solid #3a4a60;
-  border-radius: 4px;
-  background-color: #121c24;
-  color: #fafafa;
-  font-size: 0.75rem;
-  height: 28px;
-  box-sizing: border-box;
-  max-width: 130px;
-  min-width: 0;
-
-  &:focus {
-    outline: none;
-    border-color: #7b68ee;
-  }
-
-  @media screen and (max-width: 600px) {
-    max-width: 110px;
-    font-size: 0.7rem;
-  }
-}
-
-.filterApplyBtn {
-  background-color: #7b68ee;
-  color: #fafafa;
-  border: none;
-  padding: 4px 12px;
-  border-radius: 4px;
-  cursor: pointer;
-  font-size: 0.75rem;
-  font-weight: 500;
-  height: 28px;
-  transition: background-color 0.2s;
-
-  &:hover:not(:disabled) {
-    background-color: #6a5acd;
-  }
-
-  &:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-}
-
-.filterClearBtn {
-  background: none;
-  border: none;
-  color: #b0b0b0;
-  cursor: pointer;
-  font-size: 0.75rem;
-  padding: 4px 8px;
-  text-decoration: underline;
-
-  &:hover {
-    color: #fafafa;
-  }
-}
-
-// ========================================
-// Invoice Status Distribution Bar
-// ========================================
-
-.statusBarContainer {
-  margin-bottom: 20px;
-  padding: 14px 16px;
-  background-color: #121c24;
-  border: 1px solid #2a3a50;
-  border-radius: 8px;
-  overflow: hidden;
-
-  @media screen and (max-width: 600px) {
-    padding: 10px 12px;
-  }
-}
-
-.statusBarHeader {
+.segment {
   display: flex;
-  justify-content: space-between;
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 1px var(--color-divider);
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.segBtn {
+  all: unset;
+  cursor: pointer;
+  padding: 5px 11px;
+  font-size: 12.5px;
+  white-space: nowrap;
+  color: var(--color-neutral-400);
+  border-radius: var(--radius-md);
+
+  &:hover {
+    color: var(--color-text);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: -2px;
+  }
+}
+
+.segBtnActive {
+  color: var(--color-accent);
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+
+  &:hover {
+    color: var(--color-accent);
+  }
+}
+
+.segIcon {
+  padding: 4px 9px;
+  font-size: 13px;
+  display: inline-flex;
   align-items: center;
-  margin-bottom: 10px;
-  flex-wrap: wrap;
-  gap: 8px;
 }
 
-.statusBarTitle {
-  color: #fafafa;
-  font-size: 0.85rem;
-  font-weight: 600;
-}
-
-.statusBarLegend {
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.statusLegendItem {
+.customRange {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.75rem;
-  color: #b0b0b0;
+  flex-wrap: wrap;
 }
 
-.statusLegendDot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex-shrink: 0;
+.dateInput {
+  width: 150px;
 }
 
-.statusBarTrack {
-  width: 100%;
-  height: 10px;
-  background-color: #1e2d3d;
-  border-radius: 5px;
-  overflow: hidden;
+.clearBtn {
+  font-size: 12px;
+}
+
+/* ── overdue + unpaid ────────────────────────────────────────────────── */
+
+.topRow {
   display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  align-items: stretch;
 }
 
-.statusBarSegment {
-  height: 100%;
-  transition: width 0.4s ease;
-
-  &:first-child {
-    border-radius: 5px 0 0 5px;
-  }
-
-  &:last-child {
-    border-radius: 0 5px 5px 0;
-  }
-}
-
-/* ak-wnrr: gap-aware SVG earnings chart (buildEarningsTrendPaths).
- * Pre-ak-wnrr used recharts AreaChart type="monotone" which interpolated
- * across zero-revenue months. The SVG replacement renders those spans as
- * dashed connectors per §23 rule #8 (constant-composition honesty). */
-
-.chartSvg {
-  width: 100%;
-  height: 260px;
-  display: block;
-  overflow: visible;
-}
-
-.chartPlaceholder {
+.overdueCard {
+  flex: 2 1 420px;
+  min-width: 0;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 260px;
-  padding: 20px;
-  text-align: center;
-  font-size: 13px;
-  color: var(--color-neutral-500);
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 20px;
   border-radius: var(--radius-md);
   background: var(--color-surface);
-  box-shadow: inset 0 0 0 1px var(--color-neutral-900);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, #{$bad} 35%, transparent);
 }
 
-.chartXAxis {
-  position: relative;
-  height: 20px;
-  margin: 2px 0 0;
-}
-
-.chartXLabel {
-  position: absolute;
-  top: 0;
-  transform: translateX(-50%);
-  font-size: 10px;
-  color: var(--color-neutral-500);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-.chartGapNote {
-  margin-top: 6px;
-  font-size: 11px;
-  color: var(--color-accent-300);
-  text-align: center;
-}
-
-/* ───── ak-hpd3 distribution-list (Client + Unpaid-by-Currency) ───── */
-/* Shared shape used by "Who you work for" (Client Distribution) and
- * "Unpaid by currency" — a single visual language across the dashboard
- * after dropping recharts Pie + Bar on this surface. Nocturne tokens
- * throughout; rows are right-aligned on value + percent for tabular-
- * nums scannability. */
-
-.distList {
-  list-style: none;
-  padding: 0;
-  margin: 0;
+.overdueKicker {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.distRow {
-  display: grid;
-  grid-template-columns: minmax(110px, 1.8fr) minmax(0, 3fr) minmax(90px, auto) minmax(45px, auto);
-  gap: 12px;
   align-items: center;
-  padding: 6px 2px;
-  font-size: 13px;
-
-  @media (max-width: 600px) {
-    grid-template-columns: minmax(80px, 1.5fr) minmax(0, 2fr) minmax(80px, auto);
-
-    > *:nth-child(4) {
-      display: none;
-    }
-  }
-}
-
-.distName {
-  color: var(--color-text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 500;
-}
-
-.distNameSub {
-  color: var(--color-neutral-500);
-  font-weight: 400;
-  font-size: 11.5px;
-}
-
-.distTrack {
-  height: 8px;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--color-text) 6%, transparent);
-  overflow: hidden;
-}
-
-.distFill {
-  height: 100%;
-  border-radius: 4px;
-  transition: width 220ms ease;
-}
-
-.distValue {
-  color: var(--color-text);
-  font-size: 12.5px;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  white-space: nowrap;
-}
-
-.distPct {
+  gap: 8px;
+  font-size: 12px;
   color: var(--color-neutral-400);
-  font-size: 11.5px;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  white-space: nowrap;
 }
 
-.emptyRow {
-  padding: 20px 12px;
-  color: var(--color-neutral-500);
-  font-size: 13px;
-  text-align: center;
+.overdueIcon {
+  color: $bad;
+  font-size: 15px;
 }
 
-/* ───── ak-h8ab (FE-17) Freelance Dashboard redesign ───── */
-
-/* 1. Overdue hero card — orange-edge treatment per brief 06 §6/§7.
- * The left-edge sidebar carries the amber signal; main body carries
- * the kicker + client/invoice + amount + 3 action buttons. */
-.overdueHero {
+.overdueMain {
   display: flex;
-  background: color-mix(in srgb, oklch(0.82 0.12 75) 10%, var(--color-surface));
-  border-radius: var(--radius-md);
-  overflow: hidden;
-  margin-bottom: 20px;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, oklch(0.82 0.12 75) 35%, transparent);
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
 }
 
-.overdueHeroSide {
-  width: 6px;
-  flex: none;
-  background: oklch(0.82 0.12 75);
-}
-
-.overdueHeroBody {
-  flex: 1 1 auto;
-  padding: 14px 18px 16px;
+.overdueWho {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   min-width: 0;
 }
 
-.overdueHeroKicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: oklch(0.82 0.12 75);
-  font-weight: 500;
-
-  i {
-    font-size: 15px;
-  }
+.overdueClient {
+  font-size: 17px;
 }
 
-.overdueHeroTitle {
+.overdueMeta {
+  font-size: 12.5px;
+  color: var(--color-neutral-400);
+}
+
+.overdueAmountCol {
   display: flex;
-  align-items: baseline;
-  gap: 6px;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.overdueCur {
+  font-size: 11.5px;
+  color: var(--color-neutral-500);
+}
+
+.overdueActions {
+  display: flex;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
-.overdueHeroClient {
-  font-family: var(--font-heading);
-  font-size: 18px;
-  font-weight: var(--font-heading-weight);
-  letter-spacing: -0.015em;
-  color: var(--color-text);
-}
-
-.overdueHeroInvoice {
-  color: var(--color-neutral-400);
+.btn13 {
   font-size: 13px;
-  font-family: ui-monospace, "SF Mono", Consolas, "Roboto Mono", monospace;
 }
 
-.overdueHeroAmount {
-  font-family: var(--font-heading);
-  font-size: 20px;
+.mutedBtn {
+  color: var(--color-neutral-400);
+}
+
+.bigNumber {
+  font-size: 30px;
   font-weight: 500;
-  color: var(--color-text);
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }
 
-.overdueHeroDate {
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--color-neutral-500);
-  font-family: var(--font-body);
-}
-
-.overdueHeroActions {
+.unpaidCard {
+  flex: 1 1 260px;
+  min-width: 0;
   display: flex;
-  gap: 8px;
-  margin-top: 6px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 18px 20px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
 }
 
-.overdueHeroBtn {
-  font-size: 12.5px !important;
-  padding: 6px 12px !important;
+.cardLabel {
+  font-size: 12px;
+  color: var(--color-neutral-400);
+}
 
-  i {
-    font-size: 15px;
+.distBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.distCaption {
+  font-size: 11.5px;
+  color: var(--color-neutral-500);
+}
+
+.statusBar {
+  display: flex;
+  height: 6px;
+  gap: 2px;
+
+  > div {
+    border-radius: 2px;
   }
 }
 
-/* 2. 4-KPI grid — Paid-this-FY (gradient hero) / Monthly / Avg Invoice
- * / Collection Rate. Grid collapses from 4-col → 2-col at 880px.
- * Hero card spans the full row width on grid-column: 1 / -1 at narrow
- * widths where the 4 cards would stack. */
-.kpiGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
-  gap: 12px;
-  margin-bottom: 20px;
+.statusBarEmpty {
+  height: 6px;
+  border-radius: 2px;
+  background: var(--color-neutral-900);
 }
 
-.kpiCard {
+.seg_paid {
+  background: $ok;
+}
+
+.seg_pending {
+  background: $warn;
+}
+
+.seg_overdue {
+  background: $bad;
+}
+
+.statusLegend {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  color: var(--color-neutral-400);
+}
+
+.legendItem {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.legendDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+}
+
+/* ── KPI row ─────────────────────────────────────────────────────────── */
+
+.kpiRow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 10px;
+}
+
+.kpi {
   display: flex;
   flex-direction: column;
   gap: 6px;
   padding: 16px 18px;
   border-radius: var(--radius-md);
   background: var(--color-surface);
-  min-height: 92px;
+  min-width: 0;
 }
 
-.kpiCardHero {
-  background: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--color-accent) 18%, var(--color-surface)),
-    var(--color-surface) 70%
-  );
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 35%, transparent);
+.kpiHero {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--color-accent) 12%, var(--color-surface)), var(--color-surface) 70%);
+  box-shadow: inset 0 0 0 1px var(--color-accent-800);
 }
 
-.kpiLabel {
-  font-size: 11.5px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--color-neutral-500);
+.heroValue {
+  font-size: 26px;
   font-weight: 500;
-}
-
-.kpiValue {
-  font-family: var(--font-heading);
-  font-size: 22px;
-  font-weight: 500;
-  letter-spacing: -0.015em;
-  color: var(--color-text);
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }
 
-.kpiCardHero .kpiValue {
-  font-size: 26px;
+.kpiValue {
+  font-size: 22px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 
 .kpiSub {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--color-neutral-500);
 }
 
-/* 3. Shared side-card (Recurring + FY-for-CA) + "Sample" chip
- * convention (mirrors FE-3 ak-ff9r stub-chip + ak-4qgd Transactions
- * cards + ak-015p Files access-log). */
-.sideCard {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 14px 16px 16px;
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  margin-bottom: 20px;
+.trendUp {
+  color: $ok;
 }
 
-.sideCardHeader {
+.trendDown {
+  color: $bad;
+}
+
+.trendFlat {
+  color: var(--color-neutral-400);
+}
+
+/* ── chart + recent + aside ──────────────────────────────────────────── */
+
+.lower {
+  display: flex;
+  gap: 24px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+.mainCol {
+  flex: 999 1 520px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sectionHead {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-.sideCardTitle {
-  margin: 0;
-  font-family: var(--font-heading);
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--color-text);
+.recentHead {
+  align-items: baseline;
+  padding-top: 12px;
 }
 
-.sideCardFooter {
+.sectionTitle {
+  margin: 0;
+  font-size: 17px;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.bars {
+  @extend %grid-bg;
   display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  height: 180px;
+  padding: 10px 4px 0;
+}
+
+.barCol {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-top: 4px;
+  justify-content: flex-end;
+  gap: 6px;
 }
 
-.sideCardBtn {
-  font-size: 12.5px !important;
-  padding: 7px 12px !important;
-
-  i {
-    font-size: 15px;
-  }
-
-  &:disabled {
-    opacity: 0.55;
-    cursor: not-allowed;
-  }
+.bar {
+  width: 100%;
+  max-width: 38px;
+  border-radius: 4px 4px 0 0;
+  background: linear-gradient(to top, var(--color-accent-700), var(--color-accent));
 }
 
-.sideCardHint {
-  font-size: 11px;
+.barLabel {
+  font-size: 10.5px;
   color: var(--color-neutral-500);
+  white-space: nowrap;
 }
 
-.sampleChip {
-  font-size: 9.5px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  padding: 1px 5px;
-  border-radius: 4px;
-  color: var(--color-neutral-400);
-  border: 1px dashed var(--color-neutral-600);
-}
-
-/* 4. Recurring list items */
-.recurList {
-  list-style: none;
-  padding: 0;
-  margin: 0;
+.lineWrap {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
-.recurItem {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--color-text) 3%, transparent);
+.lineSvg {
+  @extend %grid-bg;
+  width: 100%;
+  height: 180px;
+  display: block;
 }
 
-.recurLeft {
+.lineArea {
+  fill: color-mix(in srgb, var(--color-accent) 14%, transparent);
+}
+
+.linePath {
+  fill: none;
+  stroke: var(--color-accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.lineGap {
+  fill: none;
+  stroke: var(--color-neutral-600);
+  stroke-width: 1.25;
+  stroke-dasharray: 2 3;
+}
+
+.lineLabels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10.5px;
+  color: var(--color-neutral-500);
+}
+
+.chartNote {
+  font-size: 11.5px;
+  color: var(--color-neutral-500);
+}
+
+.chartEmpty {
+  @extend %grid-bg;
+  height: 180px;
+  display: grid;
+  place-items: center;
+  font-size: 12.5px;
+  color: var(--color-neutral-500);
+}
+
+.manageAll {
+  font-size: 12.5px;
+  gap: 6px;
+}
+
+.tableWrap {
+  overflow-x: auto;
+}
+
+.table {
+  min-width: 520px;
+}
+
+.row {
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: -2px;
+  }
+}
+
+.right {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.center {
+  text-align: center;
+}
+
+.muted {
+  color: var(--color-neutral-500);
+}
+
+.emptyCell {
+  text-align: center;
+  color: var(--color-neutral-500);
+}
+
+.pill {
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  padding: 2px 8px;
+  border-radius: 5px;
+}
+
+.pill_paid {
+  color: $ok;
+  background: color-mix(in srgb, #{$ok} 14%, transparent);
+}
+
+.pill_overdue {
+  color: $bad-text;
+  background: color-mix(in srgb, #{$bad} 18%, transparent);
+}
+
+.pill_pending {
+  color: $warn;
+  background: color-mix(in srgb, #{$warn} 16%, transparent);
+}
+
+.aside {
+  flex: 1 1 320px;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  flex: 1 1 auto;
-  min-width: 0;
+  gap: 12px;
 }
 
-.recurVendor {
+.sideCard {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.sideTitle {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.sideEmpty {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--color-neutral-500);
+}
+
+.clientRow {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.clientLine {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
   font-size: 13px;
-  color: var(--color-text);
+}
+
+.clientName {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.recurMeta {
+.clientPct {
+  color: var(--color-neutral-300);
+  font-variant-numeric: tabular-nums;
+}
+
+.clientTrack {
+  height: 5px;
+  border-radius: 3px;
+  background: var(--color-neutral-900);
+}
+
+.clientFill,
+.clientFillTop {
+  height: 100%;
+  border-radius: 3px;
+  background: var(--color-accent-700);
+}
+
+.clientFillTop {
+  background: var(--color-accent);
+}
+
+.curRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.curCode {
+  width: 38px;
   font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--color-neutral-400);
+}
+
+.curAmt {
+  flex: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.curCount {
+  font-size: 12px;
   color: var(--color-neutral-500);
 }
 
-.recurAmount {
-  font-size: 13px;
-  color: var(--color-text);
-  font-variant-numeric: tabular-nums;
-  flex: none;
-}
-
-/* 5. FY-for-CA card lead copy */
-.fyCaLead {
-  margin: 0;
-  color: var(--color-neutral-300);
-  font-size: 12.5px;
-  line-height: 1.5;
-}
-
-/* 6. Recent invoices footer link */
-.recentInvoicesHeader {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 10px;
-}
-
-.recentInvoicesFooter {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--color-divider);
-}
-
-.recentInvoicesLink {
-  font-size: 12.5px !important;
-  padding: 4px 10px !important;
-
-  i {
-    font-size: 15px;
-  }
+.fyBtn {
+  align-self: flex-start;
 }
