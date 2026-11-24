@@ -24,6 +24,7 @@ import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext.tsx";
 import {useMessage} from "../../contexts/MessageContext.tsx";
 import {formatCompact, formatCurrency} from "../../components/WealthDigest/formatters.ts";
 import {formatDateString} from "../../utils/util.tsx";
+import {formatLedgerDay} from "../../utils/wireDate.ts";
 import type {FileDetails, Transaction} from "../../utils/interfaces.ts";
 import style from "./Transaction.module.scss";
 import React, {useRef} from "react";
@@ -352,25 +353,14 @@ const BankMono: React.FC<{bank: string | null | undefined}> = ({bank}) => (
 );
 
 /**
- * ak-f5vf: ledger date per design — "Thu, Oct 1, 2026". `yyyy-mm-dd` is
- * a calendar date, so it is formatted in UTC to avoid a timezone shift;
- * any other shape falls back to the shared formatter.
+ * ak-f5vf / ak-4msw: ledger date per design — "Thu, Oct 1, 2026".
+ * Prod rows arrive as Flask HTTP-dates of naive IST datetimes
+ * ("Thu, 01 Oct 2026 23:30:00 GMT", where "GMT" is mislabelled IST wall
+ * time), so the calendar day is read from the string's fields, never via a
+ * timezone conversion (utils/wireDate). Unparseable → "—".
  */
-const LEDGER_DATE_FMT = new Intl.DateTimeFormat("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-});
 function formatLedgerDate(date: string | null | undefined): string {
-    if (!date) return "—";
-    const m = /^(\d{4}-\d{2}-\d{2})/.exec(date);
-    if (m) {
-        const d = new Date(`${m[1]}T00:00:00Z`);
-        if (!Number.isNaN(d.getTime())) return LEDGER_DATE_FMT.format(d);
-    }
-    return formatDateString(date);
+    return formatLedgerDay(date) ?? "—";
 }
 
 /**

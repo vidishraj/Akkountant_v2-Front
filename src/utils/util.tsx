@@ -1,3 +1,4 @@
+import {wireCalendarParts} from "./wireDate.ts";
 import MilleniaCreditIcon from "../assets/icons/millenia-credit.jpg";
 import HdfcDebitIcon from "../assets/icons/hdfc-debit.png";
 import IciciAmazonPayIcon from "../assets/icons/icici-amazon-pay.png";
@@ -65,26 +66,25 @@ export const getBankIcon = (bankKey: string): string | null => {
 };
 
 export function formatDateString(dateString: string) {
-    const optionsFullDate: any = {year: "numeric", month: "long", day: "numeric"};
-    const optionsYearMonth: any = {year: "numeric", month: "long"};
+    const optionsFullDate: Intl.DateTimeFormatOptions = {year: "numeric", month: "long", day: "numeric", timeZone: "UTC"};
+    const optionsYearMonth: Intl.DateTimeFormatOptions = {year: "numeric", month: "long", timeZone: "UTC"};
 
-    // Check if the input matches the `yyyy-mm-dd` format
-    if (/^\d{4}-\d{2}-\d{2}$/.test(dateString)) {
-        const date = new Date(dateString);
-        return date.toLocaleDateString(undefined, optionsFullDate);
+    // ak-4msw: `yyyy-mm-dd`, naive datetimes and Flask HTTP-dates
+    // ("Fri, 23 Dec 2022 23:30:00 GMT" — a naive IST datetime the BE
+    // mislabels as GMT) are read from their date fields and formatted in
+    // UTC, so no browser timezone can shift the day (the old code parsed
+    // then formatted browser-local: +1 day for late-evening rows in IST,
+    // −1 day for "yyyy-mm-dd" west of UTC).
+    const parts = wireCalendarParts(dateString);
+    if (parts) {
+        return new Date(Date.UTC(parts.y, parts.m - 1, parts.d)).toLocaleDateString(undefined, optionsFullDate);
     }
 
     // Check if the input matches the `yyyy-mm` format
     if (/^\d{4}-\d{2}$/.test(dateString)) {
         const [year, month] = dateString.split("-");
-        const date = new Date(Number(year), Number(month) - 1); // Month is zero-based
+        const date = new Date(Date.UTC(Number(year), Number(month) - 1, 1));
         return date.toLocaleDateString(undefined, optionsYearMonth);
-    }
-
-    // Check if the input matches the `Fri, 23 Dec 2022 00:00:00 GMT` format
-    if (/^[A-Za-z]{3}, \d{2} [A-Za-z]{3} \d{4} \d{2}:\d{2}:\d{2} GMT$/.test(dateString)) {
-        const date = new Date(dateString);
-        return date.toLocaleDateString(undefined, optionsFullDate);
     }
 
     // If none of the formats match, return the original string
