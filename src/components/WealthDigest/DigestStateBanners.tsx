@@ -84,8 +84,8 @@ export const DigestEmptyBanner: React.FC<{latestDate: string | null}> = ({latest
         title={<>Today's digest hasn't arrived yet. It usually lands by 8&nbsp;a.m. IST.</>}
         body={
             latestDate
-                ? `Last successful digest: ${formatDigestDateLabel(latestDate)}. Tiles above show live portfolio state.`
-                : "Tiles above show live portfolio state."
+                ? `Last successful digest: ${formatDigestDateLabel(latestDate)}. The tiles below show your live portfolio.`
+                : "The tiles below show your live portfolio."
         }
     />
 );

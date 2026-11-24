@@ -145,18 +145,26 @@ const PortfolioTrendChart: React.FC<PortfolioTrendChartProps> = ({days = 90}) =>
     return (
         <div className={style.widgetCard}>
             <div className={style.widgetHeader}>
-                <h3 className={style.widgetTitle}>Portfolio value</h3>
-                <span className={style.widgetSubtitle}>Last {days} days</span>
+                {/* ak-e5a6: /investment-snapshot/history (InvestmentService
+                    .getPortfolioHistory) sums today's STOCK quantities ×
+                    each day's close from the Kite candle cache — MF / NPS /
+                    EPF / PPF / Gold are not in it. Label it for what it is;
+                    an all-asset trend needs a BE endpoint over the daily
+                    InvestmentSnapshot rows the digest itself reads. */}
+                <h3 className={style.widgetTitle}>Stocks value</h3>
+                <span className={style.widgetSubtitle}>Last {days} days · stocks only</span>
             </div>
             <div className={style.widgetBody}>
                 {loading ? (
                     <div className={style.widgetPlaceholder}>Loading…</div>
                 ) : !paths ? (
                     <div className={style.widgetPlaceholder}>
-                        Building your history
+                        No stock price history yet
                         <span className={style.widgetPlaceholderHint}>
-                            The trend appears once two complete days are recorded. It
-                            fills in meaningfully after about 30.
+                            This chart uses daily closing prices for the stocks you hold
+                            today, so it fills in as that price history is collected.
+                            Other assets (mutual funds, NPS, EPF, PPF, gold) aren't
+                            included yet.
                         </span>
                     </div>
                 ) : (
@@ -166,7 +174,7 @@ const PortfolioTrendChart: React.FC<PortfolioTrendChartProps> = ({days = 90}) =>
                             preserveAspectRatio="none"
                             className={style.trendSvg}
                             role="img"
-                            aria-label="Portfolio value trend"
+                            aria-label="Stocks value trend"
                         >
                             <defs>
                                 <linearGradient id="fejhy8-tg" x1="0" y1="0" x2="0" y2="1">

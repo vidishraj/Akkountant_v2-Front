@@ -53,3 +53,25 @@ export function formatDigestDateLabel(iso: string): string {
     const date = new Date(Date.UTC(y, m - 1, d));
     return `${DAY_NAMES[date.getUTCDay()]}, ${MONTH_NAMES[m - 1]} ${d}`;
 }
+
+/**
+ * ak-e5a6 (W12): the digest text can carry the agent's
+ * "[Personal use — not investment advice]" disclaimer inline or as its own
+ * paragraph. The page header already shows that line, so drop it from the
+ * narrative: every BRACKETED occurrence anywhere, plus any paragraph that is
+ * only the disclaimer (Home's ak-f9kg rule). Unbracketed prose that merely
+ * mentions "personal use" is left alone. The BE fix is ak-b7vn; this is
+ * display-only — Copy digest still copies the raw text.
+ */
+const DISCLAIMER_BRACKETED = /[ \t]?\[\s*personal use\s*[—–-]+\s*not investment advice\.?\s*\]\.?/gi;
+const DISCLAIMER_PARAGRAPH = /^\[?\s*personal use\b.*not investment advice\s*\]?\.?$/i;
+
+export function stripDisclaimer(text: string): string {
+    return text
+        .replace(DISCLAIMER_BRACKETED, "")
+        .split(/\n\s*\n/)
+        .filter((para) => !DISCLAIMER_PARAGRAPH.test(para.trim()))
+        .join("\n\n")
+        .trim();
+}
+

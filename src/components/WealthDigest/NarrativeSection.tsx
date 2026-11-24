@@ -1,6 +1,7 @@
 import React, {useLayoutEffect, useRef, useState} from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import {stripDisclaimer} from "./formatters";
 import style from "./WealthDigest.module.scss";
 
 interface NarrativeSectionProps {
@@ -13,7 +14,9 @@ interface NarrativeSectionProps {
  * the collapsed height. Signed-number colouring through markdown <strong>
  * is preserved so (+X%) / (−X%) still read green/red.
  */
-const NarrativeSection: React.FC<NarrativeSectionProps> = ({text}) => {
+const NarrativeSection: React.FC<NarrativeSectionProps> = ({text: rawText}) => {
+    // ak-e5a6: the header already carries the disclaimer.
+    const text = stripDisclaimer(rawText);
     const [open, setOpen] = useState(false);
     const [overflows, setOverflows] = useState(false);
     const bodyRef = useRef<HTMLDivElement | null>(null);
