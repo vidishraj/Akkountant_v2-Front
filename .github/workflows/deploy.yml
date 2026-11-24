@@ -18,16 +18,123 @@ jobs:
       with:
         ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
 
-    - name: Pull latest changes and restart service
+    - name: Build, then atomically switch the live docroot
       run: |
         ssh -o StrictHostKeyChecking=no ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} << 'EOF'
-          set -e
+          set -euo pipefail
+          log() { echo "deploy-fe: $*"; }
+
+          # ak-x6cl: the old `rm -rf docroot && mv dist docroot` left NO site
+          # if the mv failed (and served nothing in between). Now every build
+          # is its own release dir and the live path is a symlink switched
+          # with a single rename(2), so it always points at a complete build.
+          LIVE=/var/www/akkountant                    # nginx `root`
+          RELEASES=/var/www/akkountant-releases
+          KEEP=3                                      # newest releases kept
+          HOST=akkountant.vidish.online
+
           cd /home/opc/React/Akkountant_v2-Front
           sudo chown -R opc:opc .
-          git reset --hard
-          git pull origin Personal
-          npm i
-          npm run build
-          sudo rm -rf /var/www/akkountant/
-          sudo mv dist/ /var/www/akkountant/
+          DIRTY="$(git status --porcelain --untracked-files=no </dev/null || true)"
+          if [ -n "${DIRTY}" ]; then
+            log "discarding local edits to tracked files before pull:"
+            printf '%s\n' "${DIRTY}" | sed 's/^/deploy-fe:   /'
+          fi
+          git reset --hard </dev/null
+          git pull --ff-only origin Personal </dev/null
+          npm i </dev/null
+          npm run build </dev/null
+          [ -s dist/index.html ] || { log "build produced no dist/index.html; live site untouched"; exit 1; }
+
+          SHA="$(git rev-parse --short HEAD)"
+          STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+          REL="${RELEASES}/${STAMP}-${SHA}"
+          sudo mkdir -p "${RELEASES}"
+          # Copy into a temp name, then rename into place: a release dir is
+          # either complete or absent.
+          sudo cp -a dist "${REL}.partial"
+          sudo chmod -R a+rX "${REL}.partial"
+          sudo mv -T "${REL}.partial" "${REL}"
+          # SELinux label (permissive today, but keep the release correct).
+          sudo restorecon -R "${REL}" </dev/null || log "WARNING: restorecon failed on ${REL} (fine while SELinux is permissive)"
+
+          switch_to() {
+            # rename(2) over the old symlink: atomic, never a missing docroot.
+            sudo ln -sfn "$1" "${LIVE}.next"
+            sudo mv -T "${LIVE}.next" "${LIVE}"
+          }
+
+          healthy() {
+            # nginx must serve index.html with 200, and it must be THAT
+            # release's index.html (its entry bundle name is in the body).
+            local want body code
+            want="$(grep -oE 'assets/index-[A-Za-z0-9_-]+\.js' "$1/index.html" | head -1 || true)"
+            body="$(curl -sk -m 10 --resolve "${HOST}:443:127.0.0.1" -w '\n%{http_code}' "https://${HOST}/" </dev/null || true)"
+            code="${body##*$'\n'}"
+            [ "${code}" = 200 ] || { log "health: HTTP ${code}"; return 1; }
+            [ -z "${want}" ] || printf '%s' "${body}" | grep -qF "${want}" || { log "health: served index.html is not ${want}"; return 1; }
+          }
+
+          healthy_retry() {
+            # Up to 3 tries over ~5s so a briefly cached index.html (nginx
+            # open_file_cache) can't trigger a false rollback.
+            local n
+            for n in 1 2 3; do
+              healthy "$1" && return 0
+              [ "${n}" -lt 3 ] && sleep 2
+            done
+            return 1
+          }
+
+          # Never leave the site without a docroot: if this script dies (or
+          # a switch fails) while LIVE is missing, put PREV back.
+          guard_live() {
+            if [ ! -e "${LIVE}" ] && [ ! -L "${LIVE}" ] && [ -n "${PREV}" ] && [ -d "${PREV}" ]; then
+              log "!!! ${LIVE} missing on exit; restoring ${PREV}"
+              switch_to "${PREV}" 2>/dev/null || sudo mv -T "${PREV}" "${LIVE}" || log "!!! RESTORE FAILED: site has NO docroot. Manual fix: sudo ln -sfn ${PREV} ${LIVE}"
+            fi
+          }
+
+          # The rollback target is whatever is live now.
+          PREV=""
+          if [ -L "${LIVE}" ]; then
+            PREV="$(readlink -f "${LIVE}")"
+          elif [ -d "${LIVE}" ]; then
+            # One-time migration: LIVE is still a real directory. Keep it as
+            # a release; the switch follows immediately (a ms-scale gap, once).
+            PREV="${RELEASES}/legacy-${STAMP}"
+            log "migrating ${LIVE} (real dir) to ${PREV}"
+            trap guard_live EXIT
+            sudo mv -T "${LIVE}" "${PREV}"
+          else
+            # LIVE missing at start: newest complete release other than REL.
+            PREV="$(ls -1dt "${RELEASES}"/*/ 2>/dev/null | sed 's#/$##' | grep -v '\.partial$' | grep -vxF "${REL}" | head -1 || true)"
+            log "WARNING: ${LIVE} missing at start; previous = ${PREV:-none}"
+          fi
+          trap guard_live EXIT
+
+          switch_to "${REL}"
+          log "live -> ${REL} (previous: ${PREV:-none})"
+          if ! healthy_retry "${REL}"; then
+            if [ -n "${PREV}" ] && [ -d "${PREV}" ]; then
+              switch_to "${PREV}"
+              if healthy_retry "${PREV}"; then
+                log "rolled back to ${PREV}, healthy"
+              else
+                log "!!! rolled back to ${PREV}, STILL UNHEALTHY. Check nginx (journalctl -u nginx)"
+              fi
+            else
+              log "!!! no previous release to roll back to; ${REL} left live"
+            fi
+            exit 1
+          fi
+
+          # Retention: newest KEEP releases; never the live or previous one.
+          ls -1dt "${RELEASES}"/*/ 2>/dev/null | sed 's#/$##' | tail -n +$((KEEP + 1)) | while read -r old; do
+            case "${old}" in "${RELEASES}"/?*) ;; *) continue ;; esac
+            if [ "${old}" = "${REL}" ] || [ "${old}" = "${PREV}" ]; then continue; fi
+            sudo rm -rf -- "${old}"
+          done
+          sudo rm -rf -- "${RELEASES}"/*.partial
+          log "OK at ${SHA}"
         EOF
