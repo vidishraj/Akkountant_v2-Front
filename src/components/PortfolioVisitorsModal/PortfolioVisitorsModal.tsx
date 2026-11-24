@@ -68,6 +68,13 @@ import {
  *     hook (same shape as the ak-cfzj hook).
  */
 
+type VisitorTab = "daily" | "geo" | "log";
+const VISITOR_TABS: {key: VisitorTab; label: string}[] = [
+    {key: "daily", label: "Daily"},
+    {key: "geo", label: "Location"},
+    {key: "log", label: "Visits"},
+];
+
 interface PortfolioVisitorsModalProps {
     open: boolean;
     onClose: () => void;
@@ -110,7 +117,8 @@ function useMediaQuery(query: string): boolean {
 
 const PortfolioVisitorsModal: React.FC<PortfolioVisitorsModalProps> = ({open, onClose}) => {
     const fullScreen = useMediaQuery('(max-width:900px)');
-    const [tab, setTab] = useState<0 | 1>(0);
+    // ak-katj: design tabs Daily / Location / Visits (was Overview / All Visitors).
+    const [tab, setTab] = useState<VisitorTab>("daily");
     const [loading, setLoading] = useState(false);
     const [visitors, setVisitors] = useState<PortfolioVisitor[]>([]);
     const [stats, setStats] = useState<VisitorStats | null>(null);
@@ -174,7 +182,7 @@ const PortfolioVisitorsModal: React.FC<PortfolioVisitorsModalProps> = ({open, on
     }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
     useEffect(() => {
-        if (open && tab === 1) {
+        if (open && tab === "log") {
             loadVisitors();
         }
     }, [page, rowsPerPage]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -367,30 +375,24 @@ const PortfolioVisitorsModal: React.FC<PortfolioVisitorsModalProps> = ({open, on
                         </div>
                     )}
 
-                    {/* Tabs */}
+                    {/* ak-katj: design tabs — Daily / Location / Visits. */}
                     <div className={style.tabBar} role="tablist" aria-label="Visitor views">
-                        <button
-                            type="button"
-                            role="tab"
-                            aria-selected={tab === 0}
-                            className={`${style.tab} ${tab === 0 ? style.tabActive : ''}`}
-                            onClick={() => setTab(0)}
-                        >
-                            Overview
-                        </button>
-                        <button
-                            type="button"
-                            role="tab"
-                            aria-selected={tab === 1}
-                            className={`${style.tab} ${tab === 1 ? style.tabActive : ''}`}
-                            onClick={() => setTab(1)}
-                        >
-                            All Visitors
-                        </button>
+                        {VISITOR_TABS.map((t) => (
+                            <button
+                                key={t.key}
+                                type="button"
+                                role="tab"
+                                aria-selected={tab === t.key}
+                                className={`${style.tab} ${tab === t.key ? style.tabActive : ''}`}
+                                onClick={() => setTab(t.key)}
+                            >
+                                {t.label}
+                            </button>
+                        ))}
                     </div>
 
-                    {/* Tab 0: Overview */}
-                    {tab === 0 && stats && (
+                    {/* Daily — date + counts only, no PII */}
+                    {tab === "daily" && stats && (
                         <div className={style.overviewContainer}>
                             {/* Daily visits — date + counts only, no PII */}
                             <div className={style.section}>
@@ -429,6 +431,12 @@ const PortfolioVisitorsModal: React.FC<PortfolioVisitorsModalProps> = ({open, on
                                 </div>
                             </div>
 
+                        </div>
+                    )}
+
+                    {/* Location — countries (always) + cities (reveal-gated) */}
+                    {tab === "geo" && stats && (
+                        <div className={style.overviewContainer}>
                             {/* Side-by-side: Countries (always visible) + Cities (reveal-gated) */}
                             <div className={style.sideBySide}>
                                 <div className={style.section}>
@@ -447,16 +455,9 @@ const PortfolioVisitorsModal: React.FC<PortfolioVisitorsModalProps> = ({open, on
                                                     <tr key={c.country}>
                                                         <td>
                                                             <span className={style.countryCell}>
-                                                                {c.country_code && (
-                                                                    <img
-                                                                        src={`https://flagcdn.com/16x12/${c.country_code.toLowerCase()}.png`}
-                                                                        alt={c.country_code}
-                                                                        className={style.flag}
-                                                                        onError={(e) => {
-                                                                            (e.target as HTMLImageElement).style.display = 'none';
-                                                                        }}
-                                                                    />
-                                                                )}
+                                                                {/* ak-katj: no flagcdn.com images — a third-party
+                                                                    request per country leaked the visitor list, and
+                                                                    the design has no flags. */}
                                                                 <span>{c.country}</span>
                                                             </span>
                                                         </td>
@@ -523,8 +524,8 @@ const PortfolioVisitorsModal: React.FC<PortfolioVisitorsModalProps> = ({open, on
                         </div>
                     )}
 
-                    {/* Tab 1: All Visitors */}
-                    {tab === 1 && (
+                    {/* Visits — the per-visit log (IPs masked, per-row reveal) */}
+                    {tab === "log" && (
                         <div className={style.visitorsTableContainer}>
                             <div className={style.piiHint}>
                                 <i className="ph ph-info" aria-hidden/>
@@ -576,16 +577,7 @@ const PortfolioVisitorsModal: React.FC<PortfolioVisitorsModalProps> = ({open, on
                                                         </td>
                                                         <td className={style.noWrap}>
                                                             <span className={style.countryCell}>
-                                                                {v.country_code && (
-                                                                    <img
-                                                                        src={`https://flagcdn.com/16x12/${v.country_code.toLowerCase()}.png`}
-                                                                        alt={v.country_code}
-                                                                        className={style.flag}
-                                                                        onError={(e) => {
-                                                                            (e.target as HTMLImageElement).style.display = 'none';
-                                                                        }}
-                                                                    />
-                                                                )}
+                                                                {/* ak-katj: no third-party flag images. */}
                                                                 <span>{v.country || '-'}</span>
                                                             </span>
                                                         </td>
