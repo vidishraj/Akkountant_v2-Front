@@ -2,6 +2,8 @@ import React, {useState, useRef, useCallback} from "react";
 import {Box, Button, Typography, LinearProgress} from "@mui/material";
 import {useFilterContext} from "../../contexts/FilterContext.tsx";
 import styles from "./TransactionSummary.module.scss";
+import DegradedDedupBanner from "../DegradedDedupBanner/DegradedDedupBanner.tsx";
+import {parseDedupCount} from "../DegradedDedupBanner/dedupCount.ts";
 import ClearFilterButton from "../ClearFilterComponent.tsx";
 import DateModal from "../DateModalComponent.tsx";
 import RefreshIcon from "@mui/icons-material/Refresh";
@@ -84,9 +86,7 @@ const TransactionSummary: React.FC<TransactionSummaryProps> = (props) => {
                     // default per bead invariant ("if BE drops the field,
                     // show nothing").
                     const rawDedup = (r as {degraded_dedup_rows?: unknown}).degraded_dedup_rows;
-                    const dedupNum = typeof rawDedup === 'number' && Number.isFinite(rawDedup)
-                        ? rawDedup
-                        : 0;
+                    const dedupNum = parseDedupCount(rawDedup);
                     setDegradedDedupCount(dedupNum);
                     // Reset dismissed flag so a fresh scan with a positive
                     // count re-shows the banner even if the previous run
@@ -203,30 +203,11 @@ const TransactionSummary: React.FC<TransactionSummaryProps> = (props) => {
                 (same signed-money palette as FreelanceDashboard overdue hero
                 and KiteMonitoring warn chips). Session-level: persists
                 until dismiss OR until a fresh scan supplies a new count. */}
-            {degradedDedupCount > 0 && !degradedDedupDismissed && (
-                <Box
-                    role="status"
-                    aria-live="polite"
-                    className={styles.degradedDedupBanner}
-                >
-                    <i
-                        className="ph ph-warning-circle"
-                        aria-hidden="true"
-                        style={{color: 'oklch(0.82 0.12 75)', fontSize: 16}}
-                    />
-                    <Box className={styles.degradedDedupText}>
-                        <strong>{degradedDedupCount}</strong>
-                        {' row'}{degradedDedupCount === 1 ? '' : 's'}{' used degraded dedup during this import — the extractor missed both reference ID and line position on these rows. Review the ingested transactions against your source PDF to confirm no legitimate duplicates were silently collapsed.'}
-                    </Box>
-                    <Button
-                        type="button"
-                        onClick={() => setDegradedDedupDismissed(true)}
-                        className={styles.degradedDedupDismiss}
-                        aria-label="Dismiss degraded-dedup warning"
-                    >
-                        Dismiss
-                    </Button>
-                </Box>
+            {!degradedDedupDismissed && (
+                <DegradedDedupBanner
+                    count={degradedDedupCount}
+                    onDismiss={() => setDegradedDedupDismissed(true)}
+                />
             )}
 
             <DateModal

@@ -16,6 +16,7 @@ import {
   type ConfirmPreview,
 } from "../../services/agentService";
 import { formatPreviewField, opVerb, OUTCOME_ICON } from "./confirmPreviewFormat";
+import DegradedDedupBanner from "../DegradedDedupBanner/DegradedDedupBanner";
 import styles from "./AgentChat.module.scss";
 import { useAgentChatBridge } from "../../contexts/AgentChatBridgeContext";
 import { useMessage } from "../../contexts/MessageContext";
@@ -156,6 +157,18 @@ interface ProposalRecord {
   outcome?: ConfirmOutcome;
 }
 
+/**
+ * ak-cvqr / ak-b5sv: one degraded-dedup banner per assistant turn, summing
+ * every `ingest_notice` (one per scan-tool call) in that turn. Anchored
+ * like ProposalRecord so it never enters the /agent/chat payload.
+ */
+interface IngestNoticeRecord {
+  id: string;
+  beforeIndex: number;
+  count: number;
+  dismissed: boolean;
+}
+
 const TOOL_LABELS: Record<string, string> = {
   fetch_portfolio_summary: "Fetching portfolio summary",
   fetch_user_securities: "Fetching securities",
@@ -289,6 +302,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
   const [confirmedCalls, setConfirmedCalls] = useState<string[]>([]);
   // ak-10f2: decided proposals + their outcome lines.
   const [proposals, setProposals] = useState<ProposalRecord[]>([]);
+  const [ingestNotices, setIngestNotices] = useState<IngestNoticeRecord[]>([]);
   // ak-10f2 / ak-2ye9 delta 5: confirm_ids the user cancelled. Revocation
   // is best-effort across BE workers (until ak-erkm), so a cancelled id is
   // NEVER sent again — not in confirmed_calls, not in cancelled_calls.
@@ -379,6 +393,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
     // across agent-type / conversation switches.
     setConfirmedCalls([]);
     setProposals([]);
+    setIngestNotices([]);
     partialAssistantRef.current = null;
     setPendingAttachments([]);
     void refreshConversations(agentType);
@@ -391,6 +406,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
     setConfirmedTools([]);
     setConfirmedCalls([]);  // ak-z8uc m1
     setProposals([]);
+    setIngestNotices([]);
     partialAssistantRef.current = null;
     setPendingAttachments([]);
   }, [isLoading]);
@@ -407,6 +423,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
       setConfirmedTools([]);
       setConfirmedCalls([]);  // ak-z8uc m1
       setProposals([]);
+      setIngestNotices([]);
       partialAssistantRef.current = null;
       setPendingAttachments([]);
       setConversationsError(null);
@@ -442,6 +459,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
         setConfirmedTools([]);
         setConfirmedCalls([]);  // ak-z8uc m1
         setProposals([]);
+        setIngestNotices([]);
         partialAssistantRef.current = null;
         setPendingAttachments([]);
       }
@@ -696,6 +714,10 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
         partialAssistantRef.current = null;
       }
 
+      // ak-cvqr: this turn's degraded-dedup total (summed across notices).
+      const noticeId = `ingest-${Date.now()}`;
+      let turnDedupRows = 0;
+
       let fullText = "";
       // Per-turn accumulator that captures the interleaved order of text
       // and file_attachment blocks as SSE events arrive. Stays empty on
@@ -789,6 +811,19 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
               confirmId,
               preview: extra?.preview,
               reason: extra?.reason,
+            });
+          },
+          onIngestNotice: (notice) => {
+            if (notice.degradedDedupRows <= 0) return;
+            turnDedupRows += notice.degradedDedupRows;
+            const count = turnDedupRows;
+            setIngestNotices((prev) => {
+              const rest = prev.filter((n) => n.id !== noticeId);
+              // Rendered just before this turn's assistant reply.
+              return [
+                ...rest,
+                { id: noticeId, beforeIndex: messagesAfterSend.length, count, dismissed: false },
+              ];
             });
           },
           onOutcome: (outcome) => {
@@ -1027,6 +1062,20 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
     );
   };
 
+  const renderIngestNotice = (n: IngestNoticeRecord) =>
+    n.dismissed ? null : (
+      <div key={n.id} className={styles.ingestNotice}>
+        <DegradedDedupBanner
+          count={n.count}
+          onDismiss={() =>
+            setIngestNotices((prev) =>
+              prev.map((x) => (x.id === n.id ? { ...x, dismissed: true } : x)),
+            )
+          }
+        />
+      </div>
+    );
+
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
@@ -1187,6 +1236,9 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
               {proposals
                 .filter((p) => p.beforeIndex === i)
                 .map((p) => renderProposalRecord(p))}
+              {ingestNotices
+                .filter((n) => n.beforeIndex === i)
+                .map((n) => renderIngestNotice(n))}
               <div
                 className={`${styles.message} ${
                   msg.role === "user"
@@ -1257,6 +1309,9 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
             {proposals
               .filter((p) => p.beforeIndex >= messages.length)
               .map((p) => renderProposalRecord(p))}
+            {ingestNotices
+              .filter((n) => n.beforeIndex >= messages.length)
+              .map((n) => renderIngestNotice(n))}
 
             {isLoading && !activeTool && !streamedText && !confirmDialog && (
               <div className={styles.thinkingIndicator}>

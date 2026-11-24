@@ -19,7 +19,8 @@ export interface SSEEvent {
     | "partial_assistant"
     | "conversation_id"
     | "file_attachment"
-    | "outcome";
+    | "outcome"
+    | "ingest_notice";
   content?: string;
   tool?: string;
   input?: Record<string, unknown>;
@@ -66,6 +67,17 @@ export interface SSEEvent {
   // ak-u8c4: on cancelled / not_executed — false means the token store
   // errored, so the revoke isn't confirmed (nothing was recorded).
   revoked?: boolean;
+  // ak-b5sv `ingest_notice` (scan tools): counts parsed defensively.
+  degraded_dedup_rows?: unknown;
+  dual_tier_tuples?: unknown;
+}
+
+/** ak-b5sv: one per scan-tool call that reported a non-zero count. */
+export interface IngestNotice {
+  tool: string;
+  degradedDedupRows: number;
+  /** Second WARN count — parsed, not shown (lead decision pending). */
+  dualTierTuples: number;
 }
 
 /** ak-2ye9: one row of the confirm preview, in display order. */
@@ -234,6 +246,9 @@ interface StreamCallbacks {
   ) => void;
   // ak-10f2 / ak-2ye9: outcome of a token-path proposal.
   onOutcome?: (outcome: ConfirmOutcome) => void;
+  // ak-cvqr / ak-b5sv: degraded-dedup notice from a scan tool. Arrives
+  // with the buffered tool events, and also before an `error` frame.
+  onIngestNotice?: (notice: IngestNotice) => void;
   onDone: (mutations: string[]) => void;
   onError: (message: string) => void;
   onPartialAssistant?: (content: object[]) => void;
@@ -352,6 +367,11 @@ class ServerResponseError extends Error {
     super(message);
     this.name = "ServerResponseError";
   }
+}
+
+/** ak-b5sv: non-number / NaN / negative → 0 (same rule as ak-dngn). */
+function nonNegativeCount(v: unknown): number {
+  return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0;
 }
 
 /** Defensive shape check — a malformed preview falls back to the legacy card. */
@@ -518,6 +538,13 @@ export async function streamAgentChat(
             break;
           case "error":
             callbacks.onError(event.message || "Unknown error");
+            break;
+          case "ingest_notice":
+            callbacks.onIngestNotice?.({
+              tool: event.tool || "",
+              degradedDedupRows: nonNegativeCount(event.degraded_dedup_rows),
+              dualTierTuples: nonNegativeCount(event.dual_tier_tuples),
+            });
             break;
           case "file_attachment":
             // Agent produced a downloadable artifact mid-stream. Requires
