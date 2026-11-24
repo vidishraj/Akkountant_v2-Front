@@ -48,6 +48,18 @@ const getFYDates = (offset: number = 0) => {
     };
 };
 
+// ak-xdak: TZ-immune local YYYY-MM-DD (same discipline as formatDateLocal
+// below, hoisted so the initial state can use it).
+const toLocalYmd = (d: Date): string =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+/** Default range = the "This FY" preset: FY start → min(FY end, today). */
+const defaultFyRange = (): {start: string; end: string} => {
+    const now = new Date();
+    const fy = getFYDates(0);
+    return {start: toLocalYmd(fy.start), end: toLocalYmd(fy.end > now ? now : fy.end)};
+};
+
 const formatMonthLabel = (month: string) => {
     const [y, m] = month.split("-");
     const labels = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -180,10 +192,13 @@ function buildEarningsTrendPaths(points: MonthlyPoint[], w = 600, h = 220): {
 const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage}: FreelanceDashboardProps = {}) => {
     const [dashboardData, setDashboardData] = useState<DashboardData | null>(null);
     const [loading, setLoading] = useState(true);
-    const [startDate, setStartDate] = useState("");
-    const [endDate, setEndDate] = useState("");
+    // ak-xdak: the "This FY" chip is highlighted by default, so the range must
+    // BE the FY from the very first render. It was previously applied in an
+    // effect after data loaded; prod showed the all-time total and a 12-month
+    // mean until Apply was clicked. Seeding the state removes that window.
+    const [startDate, setStartDate] = useState(() => defaultFyRange().start);
+    const [endDate, setEndDate] = useState(() => defaultFyRange().end);
     const [activePreset, setActivePreset] = useState<DatePreset | null>("currentFY");
-    const [initialFilterApplied, setInitialFilterApplied] = useState(false);
     const [previewInvoice, setPreviewInvoice] = useState<InvoiceData | null>(null);
     const [previewLoading, setPreviewLoading] = useState(false);
     const [previewOpen, setPreviewOpen] = useState(false);
@@ -234,7 +249,7 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
         if (isActive) loadDashboardData();
     }, [isActive, loadDashboardData]);
 
-    // Auto-apply "Current FY" filter on first data load
+    // ak-xdak: the default FY range is now seeded in useState (above).
     // ak-5rg0 (ak-p3id companion) MINOR-1 fix: TZ-immune
     // `YYYY-MM-DD` formatter for the date-picker. Pre-fix used
     // `Date.toISOString().split("T")[0]` which emits UTC — for a
@@ -256,18 +271,6 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
         const day = String(d.getDate()).padStart(2, "0");
         return `${y}-${m}-${day}`;
     };
-
-    useEffect(() => {
-        if (dashboardData && !initialFilterApplied) {
-            setInitialFilterApplied(true);
-            const now = new Date();
-            const fy = getFYDates(0);
-            const end = fy.end > now ? now : fy.end;
-            setStartDate(formatDateLocal(fy.start));
-            setEndDate(formatDateLocal(end));
-            setActivePreset("currentFY");
-        }
-    }, [dashboardData, initialFilterApplied]);
 
     const applyPreset = (preset: DatePreset) => {
         const now = new Date();
@@ -1124,7 +1127,7 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
                             <div className={ownStyles.recurLeft}>
                                 <span className={ownStyles.recurVendor}>{r.name}</span>
                                 <span className={ownStyles.recurMeta}>
-                                    {r.cadence} \u00b7 next {r.next}
+                                    {r.cadence} · next {r.next}
                                 </span>
                             </div>
                             <span className={ownStyles.recurAmount}>
@@ -1167,7 +1170,7 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
                 </div>
                 <p className={ownStyles.fyCaLead}>
                     One-click PDF summarising this financial year's earnings,
-                    invoice breakdown, and monthly roll-up \u2014 ready to hand
+                    invoice breakdown, and monthly roll-up — ready to hand
                     to your chartered accountant. Generated locally; nothing
                     is uploaded.
                 </p>
@@ -1181,7 +1184,7 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
                         {preparingFyPdf ? (
                             <>
                                 <i className="ph ph-circle-notch" aria-hidden="true"/>
-                                <span>Preparing\u2026</span>
+                                <span>Preparing…</span>
                             </>
                         ) : (
                             <>
@@ -1191,7 +1194,7 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
                         )}
                     </button>
                     <span className={ownStyles.sideCardHint}>
-                        Saved to downloads \u00b7 IST-dated filename
+                        Saved to downloads · IST-dated filename
                     </span>
                 </div>
             </div>

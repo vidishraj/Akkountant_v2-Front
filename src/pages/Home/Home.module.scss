@@ -3,13 +3,17 @@
  * var(--...). Breakpoints match the shared scope §36 (1280/880/720/480).
  */
 
-/* ak-f9kg: the legacy global `a { color: #646cff }` (index.css) leaked accent
- * purple into every <a>-based tile on Home (KPI values, activity titles,
- * quick start, jump-to). Neutralise it for links inside Home only.
- * Specificity (0,1,0) beats the bare `a` rule but ties with Home's own
- * classes, which come later in this file, so a deliberate accent link class
- * still wins. */
-.page :where(a) {
+/* ak-f9kg / ak-xdak: Home's tiles, activity rows, quick-start and jump-to
+ * entries are <a> elements, and two rules tint every link accent: the
+ * legacy global `a { color: #646cff }` (index.css, 0,0,1) and Nocturne's
+ * `.nocturne a { color: var(--color-accent) }` (nocturne-root.css, 0,1,1).
+ * The design renders these as neutral text. This rule is (0,3,1), so it
+ * wins regardless of stylesheet order. Home's deliberate accent bits (alert
+ * CTAs, kicker, sparkle, retry) are spans/icons INSIDE the links and keep
+ * their own colour. Button-styled anchors (`.btn`, e.g. "Open full
+ * digest") are excluded so they keep the Nocturne button colours (review
+ * ak-xdak). Add `keepAccent` to any other <a> to opt it out. */
+.page a:not(.keepAccent):not([class~="btn"]) {
     color: inherit;
 }
 
