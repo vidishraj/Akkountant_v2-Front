@@ -4,6 +4,7 @@ import useModalA11y from '../../hooks/useModalA11y';
 import {
     createInvoice,
     updateInvoice,
+    fetchAllInvoices,
     fetchInvoiceById,
     fetchInvoiceTemplates,
     saveInvoiceTemplate,
@@ -14,7 +15,7 @@ import {useMessage} from '../../contexts/MessageContext';
 import {useUser} from '../../contexts/GlobalContext';
 import CustomerDropdown from './CustomerDropdown';
 import TemplateDropdown from './TemplateDropdown';
-import styles from '../../pages/Freelance/Freelance.module.scss';
+import {fillFromLastInvoice, latestInvoice, recalcInvoice} from '../../utils/invoiceFill';
 import formStyles from './InvoiceForm.module.scss';
 
 interface InvoiceFormTabProps {
@@ -25,6 +26,10 @@ interface InvoiceFormTabProps {
     onEditComplete?: () => void;
     onInvoiceUpdated?: (invoiceId?: string) => void;
     onDuplicateComplete?: () => void;
+    /** ak-0und: the Invoice details / PDF preview switch, shown in the top bar. */
+    modeSwitch?: React.ReactNode;
+    /** ak-0und: summary-rail "Preview PDF". */
+    onPreview?: () => void;
 }
 
 const generateInvoiceNumber = () => {
@@ -62,8 +67,13 @@ const InvoiceFormTab = ({
     duplicatingInvoiceData,
     onEditComplete,
     onInvoiceUpdated,
-    onDuplicateComplete
+    onDuplicateComplete,
+    modeSwitch,
+    onPreview,
 }: InvoiceFormTabProps) => {
+    // ak-0und F13: validation box only after a save attempt (not on a pristine form).
+    const [showErrors, setShowErrors] = useState(false);
+    const [filling, setFilling] = useState(false);
     const [formData, setFormData] = useState<InvoiceData>(getDefaultFormData());
     const [errors, setErrors] = useState<string[]>([]);
     const [loading, setLoading] = useState(false);
@@ -78,7 +88,6 @@ const InvoiceFormTab = ({
     const [editingTemplate, setEditingTemplate] = useState<InvoiceTemplate | null>(null);
     const [editTemplateName, setEditTemplateName] = useState('');
     const [saveAsDefault, setSaveAsDefault] = useState(false);
-    const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
     // ak-73nc: destructive-gate state for template delete.
     const [deleteTemplateConfirm, setDeleteTemplateConfirm] = useState<InvoiceTemplate | null>(null);
     const deleteTemplateDialogRef = useRef<HTMLDivElement>(null);
@@ -139,22 +148,8 @@ const InvoiceFormTab = ({
      * acceptable here because they never persist; the backend uses
      * Decimal arithmetic for the source-of-truth values.
      */
-    const recalculate = useCallback((data: InvoiceData): InvoiceData => {
-        let subtotal = 0;
-        const items = data.items.map(item => {
-            const amount = (item.quantity || 0) * (item.rate || 0);
-            subtotal += amount;
-            return {...item, amount};
-        });
-        const taxAmount = data.tax ? subtotal * ((data.tax.rate || 0) / 100) : 0;
-        return {
-            ...data,
-            items,
-            subtotal,
-            tax: {rate: data.tax?.rate || 0, amount: taxAmount},
-            total: subtotal + taxAmount
-        };
-    }, []);
+    // ak-0und: the same preview math, now in utils/invoiceFill (checked there).
+    const recalculate = useCallback((data: InvoiceData): InvoiceData => recalcInvoice(data), []);
 
     const validate = useCallback((data: InvoiceData): string[] => {
         const errs: string[] = [];
@@ -216,10 +211,6 @@ const InvoiceFormTab = ({
         }
         obj[parts[parts.length - 1]] = value;
         updateFormData(next);
-    };
-
-    const toggleSection = (section: string) => {
-        setCollapsedSections(prev => ({...prev, [section]: !prev[section]}));
     };
 
     const toggleHiddenCoreField = (field: string) => {
@@ -510,7 +501,32 @@ const InvoiceFormTab = ({
         }
     };
 
+    // ak-0und F21 (rule approved by the lead): copy from the selected
+    // customer's latest invoice. See utils/invoiceFill.fillFromLastInvoice.
+    const fillFromLastMonth = async () => {
+        if (!formData.customerId) return;
+        try {
+            setFilling(true);
+            const resp = await fetchAllInvoices(1, 5, undefined, 'issue_date', 'desc', undefined, formData.customerId);
+            const last = latestInvoice(resp.invoices || [], isEditMode ? formData.invoiceNumber : undefined);
+            if (!last) {
+                setPayload({type: 'info', message: 'No earlier invoice for this customer to copy from'});
+                return;
+            }
+            updateFormData(fillFromLastInvoice(formData, last, {
+                today: new Date().toLocaleDateString('en-CA'),
+                newNumber: isEditMode ? formData.invoiceNumber : generateInvoiceNumber(),
+            }));
+            setPayload({type: 'success', message: `Filled from ${last.invoiceNumber}. Review the amounts before saving.`});
+        } catch {
+            setPayload({type: 'error', message: 'Could not load the last invoice'});
+        } finally {
+            setFilling(false);
+        }
+    };
+
     const resetToDefault = () => {
+        setShowErrors(false);
         updateFormData(getDefaultFormData());
         setSelectedTemplate('');
         setShowTemplateActions(false);
@@ -565,389 +581,321 @@ const InvoiceFormTab = ({
         return symbols[currency] || '$';
     };
 
-    const sectionHeader = (title: string, key: string) => (
-        <div
-            className={formStyles.collapsibleSectionHeader}
-            onClick={() => toggleSection(key)}
-        >
-            <span>{title}</span>
-            <span className={formStyles.collapseIcon}>{collapsedSections[key] ? '▶' : '▼'}</span>
-        </div>
-    );
-
     const isFieldError = (field: string) => errors.some(e => e.toLowerCase().includes(field.toLowerCase()));
 
+
+    const railExtra = (
+        <button
+            type="button"
+            className={`btn btn-ghost ${formStyles.btn125}`}
+            onClick={() => void fillFromLastMonth()}
+            disabled={!formData.customerId || filling || loading}
+            title={formData.customerId ? "Copy line items, currency, tax, notes and terms from this customer's latest invoice" : 'Select a customer first'}
+        >
+            <i className={`ph ${filling ? 'ph-circle-notch' : 'ph-sparkle'}`} aria-hidden/>
+            Fill from last month
+        </button>
+    );
+    const sym = getCurrencySymbol(formData.currency);
+    const money = (v: number) => `${sym}${(Number.isFinite(v) ? v : 0).toFixed(2)}`;
+    // ak-0und F13: errors are shown only after a save attempt.
+    const visibleErrors = showErrors ? errors : [];
+    const fieldErr = (field: string) => showErrors && isFieldError(field);
+    const saveLabel = loading
+        ? (isEditMode ? 'Updating…' : 'Saving…')
+        : (isEditMode ? 'Update invoice' : duplicatingInvoiceData ? 'Save duplicate' : 'Save invoice');
+    const editingLabel = isEditMode
+        ? `Editing ${formData.invoiceNumber}`
+        : duplicatingInvoiceData ? 'Duplicating an invoice' : 'New invoice';
+
+    const hideToggle = (key: string) => {
+        const hidden = !!formData.hiddenCoreFields?.[key];
+        return (
+            <button
+                type="button"
+                className={`${formStyles.hideBtn} ${hidden ? formStyles.hideBtnOn : ''}`}
+                onClick={() => toggleHiddenCoreField(key)}
+                aria-pressed={hidden}
+                title="Hide from PDF"
+            >
+                <i className={`ph ${hidden ? 'ph-eye-slash' : 'ph-eye'}`} aria-hidden/>
+                Hide
+            </button>
+        );
+    };
+
     return (
-        <div>
-            {/* Quick Start & Actions */}
-            <div className={styles.invoiceForm} style={{marginBottom: '15px'}}>
-                <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '10px', flexWrap: 'wrap', gap: '10px'}}>
-                    <h3 style={{color: 'var(--color-text)', margin: 0}}>
-                        {isEditMode ? 'Edit Invoice' : duplicatingInvoiceData ? 'Duplicate Invoice' : 'Create Invoice'}
-                    </h3>
-                    <div style={{display: 'flex', gap: '6px', flexWrap: 'wrap'}}>
-                        <button className={styles.secondaryBtn} onClick={() => setShowSaveTemplate(!showSaveTemplate)} style={{padding: '6px 10px', fontSize: '0.85rem'}}>
-                            Save Template
-                        </button>
-                        <button className={styles.secondaryBtn} onClick={resetToDefault} style={{padding: '6px 10px', fontSize: '0.85rem'}}>
-                            Reset
-                        </button>
-                    </div>
-                </div>
-
-                {/* Template and Customer Selection */}
-                <div className={styles.formRow}>
-                    <div className={styles.formGroup} style={{flex: 1, minWidth: 0}}>
-                        <label className={styles.formLabel}>Load Saved Template</label>
-                        <TemplateDropdown
-                            value={selectedTemplate}
-                            onChange={(templateId) => {
-                                setSelectedTemplate(templateId);
-                                if (templateId) loadTemplate(templateId);
-                            }}
-                            templates={templates}
-                            className={styles.formInput}
-                            placeholder="Select a template..."
-                        />
-                    </div>
-                    <div className={styles.formGroup} style={{flex: 1, minWidth: 0}}>
-                        <label className={styles.formLabel}>Select Customer (Required) *</label>
-                        <CustomerDropdown
-                            value={formData.customerId || ''}
-                            onChange={handleCustomerSelection}
-                            className={styles.formInput}
-                        />
-                    </div>
-                </div>
-
-                {/* Template Actions */}
-                {selectedTemplate && showTemplateActions && (
-                    <div style={{marginTop: '15px', paddingTop: '15px', borderTop: '1px solid rgba(255,255,255,0.2)'}}>
-                        <div className={styles.formRow}>
-                            <div className={styles.formGroup}>
-                                <label className={styles.formLabel}>Template Actions</label>
-                                <div style={{display: 'flex', gap: '6px', flexWrap: 'wrap'}}>
-                                    <button className={styles.secondaryBtn} onClick={() => handleEditTemplate(selectedTemplate)} style={{padding: '6px 10px', fontSize: '0.85rem'}} disabled={loading}>Edit Template</button>
-                                    <button className={styles.dangerBtn} onClick={() => handleDeleteTemplate(selectedTemplate)} style={{padding: '6px 10px', fontSize: '0.85rem'}} disabled={loading}>Delete Template</button>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+        <div className={formStyles.create}>
+            {/* ak-0und F11: mode switch + editing label + Save as template / Save. */}
+            <div className={formStyles.topBar}>
+                {modeSwitch}
+                <span className={formStyles.editingLabel}>{editingLabel}</span>
+                <span className={formStyles.spacer}/>
+                {isEditMode && (
+                    <button type="button" className={`btn btn-ghost ${formStyles.btn125}`} onClick={() => {setIsEditMode(false); onEditComplete?.();}} disabled={loading}>
+                        Cancel edit
+                    </button>
                 )}
-
-                {/* Edit Template Modal */}
-                {editingTemplate && (
-                    <div style={{marginTop: '10px', padding: '12px', backgroundColor: 'var(--color-surface)', borderRadius: '6px', border: '1px solid var(--color-neutral-700)'}}>
-                        <h4 style={{color: 'var(--color-text)', marginBottom: '10px', fontSize: '1rem'}}>Edit Template: {editingTemplate.name}</h4>
-                        <div className={styles.formRow}>
-                            <div className={styles.formGroup}>
-                                <label className={styles.formLabel}>Template Name *</label>
-                                <input type="text" className={styles.formInput} value={editTemplateName} onChange={e => setEditTemplateName(e.target.value)} placeholder="Enter template name..." />
-                            </div>
-                        </div>
-                        <div style={{display: 'flex', gap: '10px', marginTop: '15px'}}>
-                            <button className={styles.primaryBtn} onClick={handleUpdateTemplate} disabled={loading}>{loading ? 'Updating...' : 'Update Template'}</button>
-                            <button className={styles.secondaryBtn} onClick={() => {setEditingTemplate(null); setEditTemplateName('');}} disabled={loading}>Cancel</button>
-                        </div>
-                    </div>
+                {duplicatingInvoiceData && !isEditMode && (
+                    <button type="button" className={`btn btn-ghost ${formStyles.btn125}`} onClick={() => onDuplicateComplete?.()} disabled={loading}>
+                        Cancel duplicate
+                    </button>
                 )}
+                <button type="button" className={`btn btn-ghost ${formStyles.btn125}`} onClick={resetToDefault} disabled={loading} title="Clear the form">
+                    <i className="ph ph-arrow-counter-clockwise" aria-hidden/>
+                    Reset
+                </button>
+                <button type="button" className={`btn btn-secondary ${formStyles.btn125}`} onClick={() => setShowSaveTemplate(!showSaveTemplate)}>
+                    <i className="ph ph-bookmark-simple" aria-hidden/>
+                    Save as template
+                </button>
+                <button type="button" className={`btn btn-primary ${formStyles.btn13}`} onClick={() => { setShowErrors(true); void handleCreateOrUpdateInvoice(); }} disabled={loading}>
+                    <i className="ph ph-floppy-disk" aria-hidden/>
+                    {saveLabel}
+                </button>
+            </div>
 
-                {/* Save Template Panel */}
-                {showSaveTemplate && (
-                    <div style={{marginTop: '10px', padding: '12px', backgroundColor: 'var(--color-surface)', borderRadius: '6px', border: '1px solid var(--color-neutral-700)'}}>
-                        <h4 style={{color: 'var(--color-text)', marginBottom: '10px', fontSize: '1rem'}}>Save as Template</h4>
-                        <div className={styles.formRow}>
-                            <div className={styles.formGroup}>
-                                <label className={styles.formLabel}>Template Name *</label>
-                                <input type="text" className={styles.formInput} value={templateName} onChange={e => setTemplateName(e.target.value)} placeholder="Enter template name..." />
-                            </div>
-                        </div>
-                        <div style={{marginBottom: '15px'}}>
-                            <label style={{display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--color-text)', cursor: 'pointer'}}>
-                                <input type="checkbox" checked={isCustomerTemplate} onChange={e => {setIsCustomerTemplate(e.target.checked); if (!e.target.checked) {setSelectedCustomerForTemplate(''); setSaveAsDefault(false);}}} style={{accentColor: 'var(--color-accent)'}} />
-                                Link to specific customer
-                            </label>
-                            {isCustomerTemplate && (
-                                <label style={{display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--color-text)', cursor: 'pointer', marginLeft: '26px', marginTop: '8px'}}>
-                                    <input type="checkbox" checked={saveAsDefault} onChange={e => setSaveAsDefault(e.target.checked)} style={{accentColor: 'var(--color-accent)'}} />
-                                    Set as customer default template
-                                </label>
-                            )}
+            {visibleErrors.length > 0 && (
+                <div className={formStyles.errorBox} role="alert">
+                    <span className={formStyles.errorTitle}>Validation errors:</span>
+                    {visibleErrors.map((err, i) => <span key={i} className={formStyles.errorItem}>• {err}</span>)}
+                </div>
+            )}
+
+            {/* F12: Save as Template inline panel. */}
+            {showSaveTemplate && (
+                <div className={formStyles.tplPanel}>
+                    <span className={formStyles.panelTitle}>Save as Template</span>
+                    <div className={formStyles.tplGrid}>
+                        <div className="field">
+                            <label htmlFor="tpl-name">Template Name *</label>
+                            <input id="tpl-name" className="input" type="text" value={templateName} onChange={e => setTemplateName(e.target.value)} placeholder="Enter template name..."/>
                         </div>
                         {isCustomerTemplate && (
-                            <div className={styles.formRow}>
-                                <div className={styles.formGroup}>
-                                    <label className={styles.formLabel}>Select Customer *</label>
-                                    <CustomerDropdown value={selectedCustomerForTemplate} onChange={id => setSelectedCustomerForTemplate(id)} className={styles.formInput} />
+                            <div className="field">
+                                <label>Select Customer *</label>
+                                <CustomerDropdown value={selectedCustomerForTemplate} onChange={id => setSelectedCustomerForTemplate(id)}/>
+                            </div>
+                        )}
+                    </div>
+                    <label className={formStyles.check}>
+                        <input type="checkbox" checked={isCustomerTemplate} onChange={e => {setIsCustomerTemplate(e.target.checked); if (!e.target.checked) {setSelectedCustomerForTemplate(''); setSaveAsDefault(false);}}}/>
+                        Link to a specific customer
+                    </label>
+                    {isCustomerTemplate && (
+                        <label className={formStyles.check}>
+                            <input type="checkbox" checked={saveAsDefault} onChange={e => setSaveAsDefault(e.target.checked)}/>
+                            Use as this customer's default template
+                        </label>
+                    )}
+                    <div className={formStyles.rowBtns}>
+                        <button type="button" className={`btn btn-primary ${formStyles.btn125}`} onClick={saveTemplate} disabled={loading}>{loading ? 'Saving…' : 'Save template'}</button>
+                        <button type="button" className={`btn btn-secondary ${formStyles.btn125}`} onClick={() => {setShowSaveTemplate(false); setTemplateName(''); setSelectedCustomerForTemplate(''); setIsCustomerTemplate(false); setSaveAsDefault(false);}} disabled={loading}>Cancel</button>
+                    </div>
+                </div>
+            )}
+
+            {editingTemplate && (
+                <div className={formStyles.tplPanel}>
+                    <span className={formStyles.panelTitle}>Edit Template: {editingTemplate.name}</span>
+                    <div className="field">
+                        <label htmlFor="tpl-edit-name">Template Name *</label>
+                        <input id="tpl-edit-name" className="input" type="text" value={editTemplateName} onChange={e => setEditTemplateName(e.target.value)} placeholder="Enter template name..."/>
+                    </div>
+                    <div className={formStyles.rowBtns}>
+                        <button type="button" className={`btn btn-primary ${formStyles.btn125}`} onClick={handleUpdateTemplate} disabled={loading}>{loading ? 'Updating…' : 'Update template'}</button>
+                        <button type="button" className={`btn btn-secondary ${formStyles.btn125}`} onClick={() => {setEditingTemplate(null); setEditTemplateName('');}} disabled={loading}>Cancel</button>
+                    </div>
+                </div>
+            )}
+
+            <div className={formStyles.layout}>
+                <div className={formStyles.main}>
+                    {/* F14: template + customer. */}
+                    <section className={formStyles.pickCard}>
+                        <div className="field">
+                            <label>Load Saved Template</label>
+                            <TemplateDropdown
+                                value={selectedTemplate}
+                                onChange={(templateId) => {
+                                    setSelectedTemplate(templateId);
+                                    if (templateId) loadTemplate(templateId);
+                                }}
+                                templates={templates}
+                                placeholder="Select a template..."
+                            />
+                        </div>
+                        <div className="field">
+                            <label>Select Customer (Required) *</label>
+                            <CustomerDropdown value={formData.customerId || ''} onChange={handleCustomerSelection} className={fieldErr('select a customer') ? formStyles.inputError : ''}/>
+                        </div>
+                        {selectedTemplate && showTemplateActions && (
+                            <div className="field">
+                                <label>Template Actions</label>
+                                <div className={formStyles.rowBtns}>
+                                    <button type="button" className={`btn btn-secondary ${formStyles.btn12}`} onClick={() => handleEditTemplate(selectedTemplate)} disabled={loading}>Edit Template</button>
+                                    <button type="button" className={`btn btn-secondary ${formStyles.btn12} ${formStyles.danger}`} onClick={() => handleDeleteTemplate(selectedTemplate)} disabled={loading}>Delete Template</button>
                                 </div>
                             </div>
                         )}
-                        <div style={{display: 'flex', gap: '10px', marginTop: '20px'}}>
-                            <button className={styles.primaryBtn} onClick={saveTemplate} disabled={loading}>{loading ? 'Saving...' : 'Save Template'}</button>
-                            <button className={styles.secondaryBtn} onClick={() => {setShowSaveTemplate(false); setTemplateName(''); setSelectedCustomerForTemplate(''); setIsCustomerTemplate(false); setSaveAsDefault(false);}} disabled={loading}>Cancel</button>
-                        </div>
-                    </div>
-                )}
-            </div>
+                    </section>
 
-            {/* Validation Errors */}
-            {errors.length > 0 && (
-                <div className={styles.errorMessage} style={{marginBottom: '15px'}}>
-                    <strong>Validation Errors:</strong>
-                    <ul style={{margin: '5px 0 0', paddingLeft: '18px'}}>
-                        {errors.map((err, i) => <li key={i}>{err}</li>)}
-                    </ul>
-                </div>
-            )}
+                    {/* F15: invoice fields in one flat row. */}
+                    <section className={formStyles.section}>
+                        <span className={formStyles.kicker}>Invoice</span>
+                        <div className={formStyles.invoiceRow}>
+                            <div className="field">
+                                <label htmlFor="inv-no">Invoice Number *</label>
+                                <input id="inv-no" className={`input ${fieldErr('invoice number') ? formStyles.inputError : ''}`} value={formData.invoiceNumber} onChange={e => updateField('invoiceNumber', e.target.value)}/>
+                            </div>
+                            <div className="field">
+                                <label htmlFor="inv-project">Project Name *</label>
+                                <input id="inv-project" className={`input ${fieldErr('project name') ? formStyles.inputError : ''}`} value={formData.projectName} onChange={e => updateField('projectName', e.target.value)} placeholder="e.g. Engineering consulting"/>
+                            </div>
+                            <div className="field">
+                                <label htmlFor="inv-issue">Issue Date</label>
+                                <input id="inv-issue" className="input" type="date" value={formData.issueDate} onChange={e => updateField('issueDate', e.target.value)}/>
+                            </div>
+                            <div className="field">
+                                <label htmlFor="inv-due">Due Date</label>
+                                <input id="inv-due" className="input" type="date" value={formData.dueDate} onChange={e => updateField('dueDate', e.target.value)}/>
+                            </div>
+                            <div className="field">
+                                <label htmlFor="inv-cur">Currency</label>
+                                <select id="inv-cur" className="input" value={formData.currency} onChange={e => updateField('currency', e.target.value)}>
+                                    <option value="USD">USD ($)</option>
+                                    <option value="INR">INR (₹)</option>
+                                    <option value="GBP">GBP (£)</option>
+                                    <option value="EUR">EUR (€)</option>
+                                    <option value="AUD">AUD (A$)</option>
+                                </select>
+                            </div>
+                            <div className="field">
+                                <label htmlFor="inv-status">Status</label>
+                                <select id="inv-status" className="input" value={formData.status || 'draft'} onChange={e => updateField('status', e.target.value)}>
+                                    <option value="draft">Draft</option>
+                                    <option value="sent">Sent</option>
+                                    <option value="paid">Paid</option>
+                                    <option value="overdue">Overdue</option>
+                                </select>
+                            </div>
+                        </div>
+                    </section>
 
-            {errors.length === 0 && (
-                <div className={styles.successMessage} style={{marginBottom: '15px'}}>
-                    Valid Invoice - Total: {getCurrencySymbol(formData.currency)}{formData.total.toFixed(2)}
-                </div>
-            )}
+                    {/* F16: From / To side by side, hide-from-PDF toggles. */}
+                    <section className={formStyles.parties}>
+                        <div className={formStyles.party}>
+                            <span className={formStyles.kicker}>From</span>
+                            <div className="field">
+                                <label htmlFor="from-name">Name *</label>
+                                <input id="from-name" className={`input ${fieldErr('sender name') ? formStyles.inputError : ''}`} value={formData.from.name} onChange={e => updateField('from.name', e.target.value)}/>
+                            </div>
+                            <div className="field">
+                                <label htmlFor="from-email" className={formStyles.labelRow}><span>Email</span>{hideToggle('from.email')}</label>
+                                <input id="from-email" className={`input ${formData.hiddenCoreFields?.['from.email'] ? formStyles.dimmed : ''}`} type="email" value={formData.from.email} onChange={e => updateField('from.email', e.target.value)}/>
+                            </div>
+                            <div className="field">
+                                <label htmlFor="from-address">Address</label>
+                                <textarea id="from-address" className="input" rows={2} value={formData.from.address} onChange={e => updateField('from.address', e.target.value)}/>
+                            </div>
+                            <div className="field">
+                                <label htmlFor="from-phone" className={formStyles.labelRow}><span>Phone</span>{hideToggle('from.phone')}</label>
+                                <input id="from-phone" className={`input ${formData.hiddenCoreFields?.['from.phone'] ? formStyles.dimmed : ''}`} value={formData.from.phone || ''} onChange={e => updateField('from.phone', e.target.value)}/>
+                            </div>
+                        </div>
+                        <div className={formStyles.party}>
+                            <span className={formStyles.kicker}>To</span>
+                            <div className="field">
+                                <label htmlFor="to-name">Name *</label>
+                                <input id="to-name" className={`input ${fieldErr('recipient name') ? formStyles.inputError : ''}`} value={formData.to.name} onChange={e => updateField('to.name', e.target.value)}/>
+                            </div>
+                            <div className="field">
+                                <label htmlFor="to-email" className={formStyles.labelRow}><span>Email</span>{hideToggle('to.email')}</label>
+                                <input id="to-email" className={`input ${formData.hiddenCoreFields?.['to.email'] ? formStyles.dimmed : ''}`} type="email" value={formData.to.email} onChange={e => updateField('to.email', e.target.value)}/>
+                            </div>
+                            <div className="field">
+                                <label htmlFor="to-address">Address</label>
+                                <textarea id="to-address" className="input" rows={2} value={formData.to.address} onChange={e => updateField('to.address', e.target.value)}/>
+                            </div>
+                            <div className="field">
+                                <label htmlFor="to-company" className={formStyles.labelRow}><span>Company</span>{hideToggle('to.company')}</label>
+                                <input id="to-company" className={`input ${formData.hiddenCoreFields?.['to.company'] ? formStyles.dimmed : ''}`} value={formData.to.company || ''} onChange={e => updateField('to.company', e.target.value)}/>
+                            </div>
+                        </div>
+                    </section>
 
-            {/* Invoice Details Section */}
-            <div className={styles.invoiceForm} style={{marginBottom: '15px'}}>
-                {sectionHeader('Invoice Details', 'details')}
-                {!collapsedSections.details && (
-                    <div className={styles.formRow} style={{marginTop: '10px', flexWrap: 'wrap'}}>
-                        <div className={styles.formGroup} style={{flex: 1, minWidth: '180px'}}>
-                            <label className={styles.formLabel}>Invoice Number *</label>
-                            <input type="text" className={`${styles.formInput} ${isFieldError('invoice number') ? styles.errorInput : ''}`} value={formData.invoiceNumber} onChange={e => updateField('invoiceNumber', e.target.value)} />
+                    {/* F17: line items + tax + totals (display-only preview math). */}
+                    <section className={formStyles.section}>
+                        <span className={formStyles.kicker}>Line items</span>
+                        <div className={`${formStyles.itemGrid} ${formStyles.itemHead}`}>
+                            <span>Description *</span><span>Qty</span><span>Rate</span><span className={formStyles.right}>Amount</span><span/>
                         </div>
-                        <div className={styles.formGroup} style={{flex: 1, minWidth: '180px'}}>
-                            <label className={styles.formLabel}>Project Name *</label>
-                            <input type="text" className={`${styles.formInput} ${isFieldError('project name') ? styles.errorInput : ''}`} value={formData.projectName} onChange={e => updateField('projectName', e.target.value)} />
-                        </div>
-                        <div className={styles.formGroup} style={{flex: 1, minWidth: '140px'}}>
-                            <label className={styles.formLabel}>Issue Date</label>
-                            <input type="date" className={styles.formInput} value={formData.issueDate} onChange={e => updateField('issueDate', e.target.value)} />
-                        </div>
-                        <div className={styles.formGroup} style={{flex: 1, minWidth: '140px'}}>
-                            <label className={styles.formLabel}>Due Date</label>
-                            <input type="date" className={styles.formInput} value={formData.dueDate} onChange={e => updateField('dueDate', e.target.value)} />
-                        </div>
-                        <div className={styles.formGroup} style={{flex: 1, minWidth: '120px'}}>
-                            <label className={styles.formLabel}>Currency</label>
-                            <select className={styles.formInput} value={formData.currency} onChange={e => updateField('currency', e.target.value)}>
-                                <option value="USD">USD ($)</option>
-                                <option value="INR">INR (₹)</option>
-                                <option value="GBP">GBP (£)</option>
-                                <option value="EUR">EUR (€)</option>
-                                <option value="AUD">AUD (A$)</option>
-                            </select>
-                        </div>
-                        <div className={styles.formGroup} style={{flex: 1, minWidth: '120px'}}>
-                            <label className={styles.formLabel}>Status</label>
-                            <select className={styles.formInput} value={formData.status || 'draft'} onChange={e => updateField('status', e.target.value)}>
-                                <option value="draft">Draft</option>
-                                <option value="sent">Sent</option>
-                                <option value="paid">Paid</option>
-                                <option value="overdue">Overdue</option>
-                            </select>
-                        </div>
-                    </div>
-                )}
-            </div>
-
-            {/* From (Sender) Section */}
-            <div className={styles.invoiceForm} style={{marginBottom: '15px'}}>
-                {sectionHeader('From (Sender)', 'from')}
-                {!collapsedSections.from && (
-                    <div style={{marginTop: '10px'}}>
-                        <div className={styles.formRow} style={{flexWrap: 'wrap'}}>
-                            <div className={styles.formGroup} style={{flex: 1, minWidth: '200px'}}>
-                                <label className={styles.formLabel}>Name *</label>
-                                <input type="text" className={`${styles.formInput} ${isFieldError('sender name') ? styles.errorInput : ''}`} value={formData.from.name} onChange={e => updateField('from.name', e.target.value)} />
+                        {formData.items.map((item, index) => (
+                            <div key={index} className={formStyles.itemGrid}>
+                                <input className={`input ${fieldErr(`item ${index + 1}`) ? formStyles.inputError : ''}`} aria-label={`Item ${index + 1} description`} value={item.description} onChange={e => updateItem(index, 'description', e.target.value)} placeholder="Service description..."/>
+                                <input className="input" type="number" aria-label={`Item ${index + 1} quantity`} value={item.quantity} onChange={e => updateItem(index, 'quantity', parseFloat(e.target.value) || 0)} min={0} step="0.5"/>
+                                <input className="input" type="number" aria-label={`Item ${index + 1} rate`} value={item.rate} onChange={e => updateItem(index, 'rate', parseFloat(e.target.value) || 0)} min={0} step="0.01"/>
+                                <span className={formStyles.amount}>{money(item.amount)}</span>
+                                <button type="button" className={`btn btn-icon ${formStyles.iconBtn}`} onClick={() => removeItem(index)} disabled={formData.items.length <= 1} title="Remove line" aria-label={`Remove item ${index + 1}`}>
+                                    <i className="ph ph-x" aria-hidden/>
+                                </button>
                             </div>
-                            <div className={styles.formGroup} style={{flex: 1, minWidth: '200px'}}>
-                                <div style={{display: 'flex', alignItems: 'center', gap: '8px'}}>
-                                    <label className={styles.formLabel}>Email</label>
-                                    <label className={formStyles.fieldVisibilityToggle} title="Hide from PDF">
-                                        <input type="checkbox" checked={!!formData.hiddenCoreFields?.['from.email']} onChange={() => toggleHiddenCoreField('from.email')} />
-                                        <span>Hide</span>
-                                    </label>
-                                </div>
-                                <input type="email" className={styles.formInput} value={formData.from.email} onChange={e => updateField('from.email', e.target.value)} />
-                            </div>
-                        </div>
-                        <div className={styles.formRow} style={{flexWrap: 'wrap', marginTop: '10px'}}>
-                            <div className={styles.formGroup} style={{flex: 2, minWidth: '200px'}}>
-                                <label className={styles.formLabel}>Address</label>
-                                <textarea className={styles.formInput} value={formData.from.address} onChange={e => updateField('from.address', e.target.value)} rows={2} />
-                            </div>
-                            <div className={styles.formGroup} style={{flex: 1, minWidth: '150px'}}>
-                                <div style={{display: 'flex', alignItems: 'center', gap: '8px'}}>
-                                    <label className={styles.formLabel}>Phone</label>
-                                    <label className={formStyles.fieldVisibilityToggle} title="Hide from PDF">
-                                        <input type="checkbox" checked={!!formData.hiddenCoreFields?.['from.phone']} onChange={() => toggleHiddenCoreField('from.phone')} />
-                                        <span>Hide</span>
-                                    </label>
-                                </div>
-                                <input type="text" className={styles.formInput} value={formData.from.phone || ''} onChange={e => updateField('from.phone', e.target.value)} />
-                            </div>
-                        </div>
-                    </div>
-                )}
-            </div>
-
-            {/* To (Recipient) Section */}
-            <div className={styles.invoiceForm} style={{marginBottom: '15px'}}>
-                {sectionHeader('To (Recipient)', 'to')}
-                {!collapsedSections.to && (
-                    <div style={{marginTop: '10px'}}>
-                        <div className={styles.formRow} style={{flexWrap: 'wrap'}}>
-                            <div className={styles.formGroup} style={{flex: 1, minWidth: '200px'}}>
-                                <label className={styles.formLabel}>Name *</label>
-                                <input type="text" className={`${styles.formInput} ${isFieldError('recipient name') ? styles.errorInput : ''}`} value={formData.to.name} onChange={e => updateField('to.name', e.target.value)} />
-                            </div>
-                            <div className={styles.formGroup} style={{flex: 1, minWidth: '200px'}}>
-                                <div style={{display: 'flex', alignItems: 'center', gap: '8px'}}>
-                                    <label className={styles.formLabel}>Email</label>
-                                    <label className={formStyles.fieldVisibilityToggle} title="Hide from PDF">
-                                        <input type="checkbox" checked={!!formData.hiddenCoreFields?.['to.email']} onChange={() => toggleHiddenCoreField('to.email')} />
-                                        <span>Hide</span>
-                                    </label>
-                                </div>
-                                <input type="email" className={styles.formInput} value={formData.to.email} onChange={e => updateField('to.email', e.target.value)} />
-                            </div>
-                        </div>
-                        <div className={styles.formRow} style={{flexWrap: 'wrap', marginTop: '10px'}}>
-                            <div className={styles.formGroup} style={{flex: 2, minWidth: '200px'}}>
-                                <label className={styles.formLabel}>Address</label>
-                                <textarea className={styles.formInput} value={formData.to.address} onChange={e => updateField('to.address', e.target.value)} rows={2} />
-                            </div>
-                            <div className={styles.formGroup} style={{flex: 1, minWidth: '150px'}}>
-                                <div style={{display: 'flex', alignItems: 'center', gap: '8px'}}>
-                                    <label className={styles.formLabel}>Company</label>
-                                    <label className={formStyles.fieldVisibilityToggle} title="Hide from PDF">
-                                        <input type="checkbox" checked={!!formData.hiddenCoreFields?.['to.company']} onChange={() => toggleHiddenCoreField('to.company')} />
-                                        <span>Hide</span>
-                                    </label>
-                                </div>
-                                <input type="text" className={styles.formInput} value={formData.to.company || ''} onChange={e => updateField('to.company', e.target.value)} />
-                            </div>
-                        </div>
-                    </div>
-                )}
-            </div>
-
-            {/* Line Items Section */}
-            <div className={styles.invoiceForm} style={{marginBottom: '15px'}}>
-                {sectionHeader('Line Items', 'items')}
-                {!collapsedSections.items && (
-                    <div style={{marginTop: '10px'}}>
-                        <div className={formStyles.lineItemsTable}>
-                            <div className={formStyles.lineItemHeader}>
-                                <span style={{flex: 3}}>Description *</span>
-                                <span style={{flex: 1}}>Qty</span>
-                                <span style={{flex: 1}}>Rate</span>
-                                <span style={{flex: 1}}>Amount</span>
-                                <span style={{width: '40px'}}></span>
-                            </div>
-                            {formData.items.map((item, index) => (
-                                <div key={index} className={formStyles.lineItemRow}>
-                                    <div style={{flex: 3}}>
-                                        <input type="text" className={styles.formInput} value={item.description} onChange={e => updateItem(index, 'description', e.target.value)} placeholder="Service description..." />
-                                    </div>
-                                    <div style={{flex: 1}}>
-                                        <input type="number" className={styles.formInput} value={item.quantity} onChange={e => updateItem(index, 'quantity', parseFloat(e.target.value) || 0)} min={0} step="0.5" />
-                                    </div>
-                                    <div style={{flex: 1}}>
-                                        <input type="number" className={styles.formInput} value={item.rate} onChange={e => updateItem(index, 'rate', parseFloat(e.target.value) || 0)} min={0} step="0.01" />
-                                    </div>
-                                    <div style={{flex: 1}} className={formStyles.computedField}>
-                                        {getCurrencySymbol(formData.currency)}{item.amount.toFixed(2)}
-                                    </div>
-                                    <button className={formStyles.removeItemBtn} onClick={() => removeItem(index)} disabled={formData.items.length <= 1} style={{width: '40px', padding: '4px'}}>
-                                        ×
-                                    </button>
-                                </div>
-                            ))}
-                        </div>
-                        <button className={formStyles.addItemBtn} onClick={addItem} style={{marginTop: '10px'}}>
-                            + Add Item
+                        ))}
+                        <button type="button" className={`btn btn-ghost ${formStyles.addBtn}`} onClick={addItem}>
+                            <i className="ph ph-plus" aria-hidden/>
+                            Add line
                         </button>
-                    </div>
-                )}
-            </div>
-
-            {/* Tax & Totals Section */}
-            <div className={styles.invoiceForm} style={{marginBottom: '15px'}}>
-                {sectionHeader('Tax & Totals', 'totals')}
-                {!collapsedSections.totals && (
-                    <div style={{marginTop: '10px'}}>
-                        <div className={styles.formRow} style={{flexWrap: 'wrap'}}>
-                            <div className={styles.formGroup} style={{flex: 1, minWidth: '150px'}}>
-                                <label className={styles.formLabel}>Tax Rate (%)</label>
-                                <input type="number" className={styles.formInput} value={formData.tax?.rate || 0} onChange={e => updateField('tax.rate', parseFloat(e.target.value) || 0)} min={0} step="0.1" />
+                        <div className={formStyles.totalsRow}>
+                            <div className={`field ${formStyles.taxField}`}>
+                                <label htmlFor="inv-tax">Tax Rate (%)</label>
+                                <input id="inv-tax" className="input" type="number" value={formData.tax?.rate || 0} onChange={e => updateField('tax.rate', parseFloat(e.target.value) || 0)} min={0} step="0.1"/>
                             </div>
-                            <div className={styles.formGroup} style={{flex: 1, minWidth: '150px'}}>
-                                <label className={styles.formLabel}>Tax Amount</label>
-                                <div className={formStyles.computedField} style={{padding: '10px', minHeight: '38px', display: 'flex', alignItems: 'center'}}>
-                                    {getCurrencySymbol(formData.currency)}{(formData.tax?.amount || 0).toFixed(2)}
-                                </div>
+                            <div className={formStyles.totals}>
+                                <div className={formStyles.totalLine}><span>Subtotal</span><span>{money(formData.subtotal)}</span></div>
+                                <div className={formStyles.totalLine}><span>Tax Amount</span><span>{money(formData.tax?.amount || 0)}</span></div>
+                                <div className={formStyles.grandTotal}><span>Total</span><span>{money(formData.total)}</span></div>
                             </div>
                         </div>
-                        <div className={formStyles.totalSection} style={{marginTop: '15px'}}>
-                            <div className={formStyles.totalRow}>
-                                <span>Subtotal</span>
-                                <span>{getCurrencySymbol(formData.currency)}{formData.subtotal.toFixed(2)}</span>
-                            </div>
-                            {(formData.tax?.amount || 0) > 0 && (
-                                <div className={formStyles.totalRow}>
-                                    <span>Tax ({formData.tax?.rate || 0}%)</span>
-                                    <span>{getCurrencySymbol(formData.currency)}{(formData.tax?.amount || 0).toFixed(2)}</span>
-                                </div>
-                            )}
-                            <div className={`${formStyles.totalRow} ${formStyles.final}`}>
-                                <span>Total</span>
-                                <span>{getCurrencySymbol(formData.currency)}{formData.total.toFixed(2)}</span>
-                            </div>
-                        </div>
-                    </div>
-                )}
-            </div>
+                    </section>
 
-            {/* Custom Fields Section */}
-            <div className={styles.invoiceForm} style={{marginBottom: '15px'}}>
-                {sectionHeader(`Custom Fields (${formData.customFields?.length || 0}/8)`, 'customFields')}
-                {!collapsedSections.customFields && (
-                    <div style={{marginTop: '10px'}}>
+                    {/* F18: custom fields (max 8). */}
+                    <section className={formStyles.section}>
+                        <span className={formStyles.kicker}>Custom fields ({formData.customFields?.length || 0}/8)</span>
                         {(formData.customFields || []).map((field, index) => (
-                            <div key={index} className={styles.formRow} style={{marginBottom: '8px', flexWrap: 'wrap'}}>
-                                <div className={styles.formGroup} style={{flex: 1, minWidth: '150px'}}>
-                                    <input type="text" className={styles.formInput} value={field.key} onChange={e => updateCustomField(index, 'key', e.target.value)} placeholder="Field name" />
-                                </div>
-                                <div className={styles.formGroup} style={{flex: 2, minWidth: '200px'}}>
-                                    <input type="text" className={styles.formInput} value={field.value} onChange={e => updateCustomField(index, 'value', e.target.value)} placeholder="Field value" />
-                                </div>
-                                <label className={formStyles.fieldVisibilityToggle}>
-                                    <input type="checkbox" checked={!!field.hidden} onChange={e => updateCustomField(index, 'hidden', e.target.checked)} />
-                                    <span>Hide</span>
-                                </label>
-                                <button className={formStyles.removeItemBtn} onClick={() => removeCustomField(index)} style={{padding: '4px 8px'}}>×</button>
+                            <div key={index} className={formStyles.customGrid}>
+                                <input className="input" aria-label={`Custom field ${index + 1} name`} value={field.key} onChange={e => updateCustomField(index, 'key', e.target.value)} placeholder="Field name"/>
+                                <input className="input" aria-label={`Custom field ${index + 1} value`} value={field.value} onChange={e => updateCustomField(index, 'value', e.target.value)} placeholder="Field value"/>
+                                <button
+                                    type="button"
+                                    className={`${formStyles.hideBtn} ${field.hidden ? formStyles.hideBtnOn : ''}`}
+                                    onClick={() => updateCustomField(index, 'hidden', !field.hidden)}
+                                    aria-pressed={!!field.hidden}
+                                    title="Hide from PDF"
+                                >
+                                    <i className={`ph ${field.hidden ? 'ph-eye-slash' : 'ph-eye'}`} aria-hidden/>
+                                    Hide
+                                </button>
+                                <button type="button" className={`btn btn-icon ${formStyles.iconBtn}`} onClick={() => removeCustomField(index)} aria-label={`Remove custom field ${index + 1}`}>
+                                    <i className="ph ph-x" aria-hidden/>
+                                </button>
                             </div>
                         ))}
                         {(formData.customFields?.length || 0) < 8 && (
-                            <button className={formStyles.addItemBtn} onClick={addCustomField} style={{marginTop: '8px'}}>
-                                + Add Custom Field
+                            <button type="button" className={`btn btn-ghost ${formStyles.addBtn}`} onClick={addCustomField}>
+                                <i className="ph ph-plus" aria-hidden/>
+                                Add field
                             </button>
                         )}
-                    </div>
-                )}
-            </div>
+                    </section>
 
-            {/* Payment Info */}
-            {(
-                <div className={styles.invoiceForm} style={{marginBottom: '15px'}}>
-                    {sectionHeader('Payment Information', 'payment')}
-                    {!collapsedSections.payment && (
-                        <div style={{marginTop: '10px'}}>
-                            <div className={styles.formRow} style={{flexWrap: 'wrap'}}>
-                                <div className={styles.formGroup} style={{flex: 1, minWidth: '180px'}}>
-                                    <label className={styles.formLabel}>Payment Method *</label>
-                                    <select className={styles.formInput} value={formData.payment?.paymentMethod || ''} onChange={e => updateField('payment.paymentMethod', e.target.value)}>
+                    {/* F19: payment section only when the invoice is paid. */}
+                    {formData.status === 'paid' && (
+                        <section className={formStyles.payment}>
+                            <span className={formStyles.paymentKicker}>Payment</span>
+                            <div className={formStyles.payGrid}>
+                                <div className="field">
+                                    <label htmlFor="pay-method">Payment Method *</label>
+                                    <select id="pay-method" className={`input ${fieldErr('payment method') ? formStyles.inputError : ''}`} value={formData.payment?.paymentMethod || ''} onChange={e => updateField('payment.paymentMethod', e.target.value)}>
                                         <option value="">Select method...</option>
                                         <option value="bank_transfer">Bank Transfer</option>
                                         <option value="check">Check</option>
@@ -958,83 +906,68 @@ const InvoiceFormTab = ({
                                         <option value="other">Other</option>
                                     </select>
                                 </div>
-                                <div className={styles.formGroup} style={{flex: 1, minWidth: '150px'}}>
-                                    <label className={styles.formLabel}>Amount Received *</label>
-                                    <input type="number" className={styles.formInput} value={formData.payment?.amountReceived || 0} onChange={e => updateField('payment.amountReceived', parseFloat(e.target.value) || 0)} min={0} step="0.01" />
+                                <div className="field">
+                                    <label htmlFor="pay-amt">Amount Received *</label>
+                                    <input id="pay-amt" className={`input ${fieldErr('amount received') ? formStyles.inputError : ''}`} type="number" value={formData.payment?.amountReceived || 0} onChange={e => updateField('payment.amountReceived', parseFloat(e.target.value) || 0)} min={0} step="0.01"/>
                                 </div>
-                                <div className={styles.formGroup} style={{flex: 1, minWidth: '150px'}}>
-                                    <label className={styles.formLabel}>Payment Date</label>
-                                    <input type="date" className={styles.formInput} value={formData.payment?.paymentDate || ''} onChange={e => updateField('payment.paymentDate', e.target.value)} />
-                                </div>
-                            </div>
-                            <div className={styles.formRow} style={{marginTop: '10px'}}>
-                                <div className={styles.formGroup} style={{flex: 1}}>
-                                    <label className={styles.formLabel}>Payment Notes</label>
-                                    <textarea className={styles.formInput} value={formData.payment?.notes || ''} onChange={e => updateField('payment.notes', e.target.value)} rows={2} placeholder="Payment notes..." />
+                                <div className="field">
+                                    <label htmlFor="pay-date">Payment Date</label>
+                                    <input id="pay-date" className="input" type="date" value={formData.payment?.paymentDate || ''} onChange={e => updateField('payment.paymentDate', e.target.value)}/>
                                 </div>
                             </div>
-
-                            {/* Payment Breakdown */}
-                            <div style={{marginTop: '15px'}}>
-                                <label className={styles.formLabel}>Payment Breakdown (optional)</label>
+                            <div className="field">
+                                <label htmlFor="pay-notes">Payment Notes</label>
+                                <textarea id="pay-notes" className="input" rows={2} value={formData.payment?.notes || ''} onChange={e => updateField('payment.notes', e.target.value)} placeholder="Payment notes..."/>
+                            </div>
+                            <div className={formStyles.breakdown}>
+                                <span className={formStyles.subLabel}>Payment Breakdown (optional)</span>
                                 {Object.entries(formData.payment?.breakdown || {}).map(([key, val]) => (
-                                    <div key={key} className={styles.formRow} style={{marginTop: '5px'}}>
-                                        <div className={styles.formGroup} style={{flex: 1}}>
-                                            <input type="text" className={styles.formInput} value={key} onChange={e => updateBreakdownEntry(key, e.target.value, val)} placeholder="Label" />
-                                        </div>
-                                        <div className={styles.formGroup} style={{flex: 1}}>
-                                            <input type="number" className={styles.formInput} value={val} onChange={e => updateBreakdownEntry(key, key, parseFloat(e.target.value) || 0)} min={0} step="0.01" />
-                                        </div>
-                                        <button className={formStyles.removeItemBtn} onClick={() => removeBreakdownEntry(key)} style={{padding: '4px 8px'}}>×</button>
+                                    <div key={key} className={formStyles.breakdownGrid}>
+                                        <input className="input" aria-label="Breakdown label" value={key} onChange={e => updateBreakdownEntry(key, e.target.value, val)} placeholder="Label"/>
+                                        <input className="input" type="number" aria-label={`${key} amount`} value={val} onChange={e => updateBreakdownEntry(key, key, parseFloat(e.target.value) || 0)} min={0} step="0.01"/>
+                                        <button type="button" className={`btn btn-icon ${formStyles.iconBtn}`} onClick={() => removeBreakdownEntry(key)} aria-label={`Remove ${key}`}>
+                                            <i className="ph ph-x" aria-hidden/>
+                                        </button>
                                     </div>
                                 ))}
-                                <button className={formStyles.addItemBtn} onClick={addBreakdownEntry} style={{marginTop: '8px', padding: '6px 12px', fontSize: '0.85rem'}}>
-                                    + Add Breakdown Entry
+                                <button type="button" className={`btn btn-ghost ${formStyles.addBtn}`} onClick={addBreakdownEntry}>
+                                    <i className="ph ph-plus" aria-hidden/>
+                                    Add entry
                                 </button>
                             </div>
-                        </div>
+                        </section>
                     )}
-                </div>
-            )}
 
-            {/* Notes & Terms Section */}
-            <div className={styles.invoiceForm} style={{marginBottom: '15px'}}>
-                {sectionHeader('Notes & Terms', 'notes')}
-                {!collapsedSections.notes && (
-                    <div style={{marginTop: '10px'}}>
-                        <div className={styles.formRow} style={{flexWrap: 'wrap'}}>
-                            <div className={styles.formGroup} style={{flex: 1, minWidth: '200px'}}>
-                                <label className={styles.formLabel}>Notes</label>
-                                <textarea className={styles.formInput} value={formData.notes || ''} onChange={e => updateField('notes', e.target.value)} rows={3} placeholder="Additional notes for the client..." />
-                            </div>
-                            <div className={styles.formGroup} style={{flex: 1, minWidth: '200px'}}>
-                                <label className={styles.formLabel}>Terms & Conditions</label>
-                                <textarea className={styles.formInput} value={formData.terms || ''} onChange={e => updateField('terms', e.target.value)} rows={3} placeholder="Payment terms and conditions..." />
-                            </div>
+                    {/* F20: notes / terms. */}
+                    <section className={formStyles.notes}>
+                        <div className="field">
+                            <label htmlFor="inv-notes">Notes</label>
+                            <textarea id="inv-notes" className="input" rows={3} value={formData.notes || ''} onChange={e => updateField('notes', e.target.value)} placeholder="Additional notes for the client..."/>
                         </div>
-                    </div>
-                )}
-            </div>
+                        <div className="field">
+                            <label htmlFor="inv-terms">Terms &amp; Conditions</label>
+                            <textarea id="inv-terms" className="input" rows={3} value={formData.terms || ''} onChange={e => updateField('terms', e.target.value)} placeholder="Payment terms and conditions..."/>
+                        </div>
+                    </section>
+                </div>
 
-            {/* Action Buttons */}
-            <div className={styles.actionButtons}>
-                <button
-                    className={styles.primaryBtn}
-                    onClick={handleCreateOrUpdateInvoice}
-                    disabled={loading || errors.length > 0}
-                >
-                    {loading ? (isEditMode ? 'Updating...' : 'Creating...') : (isEditMode ? 'Update Invoice' : duplicatingInvoiceData ? 'Save Duplicate' : 'Save Invoice')}
-                </button>
-                {isEditMode && (
-                    <button className={styles.secondaryBtn} onClick={() => {setIsEditMode(false); onEditComplete?.();}} disabled={loading}>
-                        Cancel Edit
-                    </button>
-                )}
-                {duplicatingInvoiceData && !isEditMode && (
-                    <button className={styles.secondaryBtn} onClick={() => onDuplicateComplete?.()} disabled={loading}>
-                        Cancel Duplicate
-                    </button>
-                )}
+                {/* F21: summary rail. */}
+                <aside className={formStyles.rail}>
+                    <span className={formStyles.kicker}>Summary</span>
+                    <span className={formStyles.railNo}>{formData.invoiceNumber || '—'}</span>
+                    <span className={formStyles.railClient}>{formData.to.company || formData.to.name || 'No customer selected'}</span>
+                    <span className={formStyles.railTotal}>{money(formData.total)}</span>
+                    <span className={formStyles.railMeta}>
+                        {formData.items.length} line{formData.items.length === 1 ? '' : 's'} · status {formData.status || 'draft'}
+                    </span>
+                    {onPreview && (
+                        <button type="button" className={`btn btn-secondary ${formStyles.btn125}`} onClick={onPreview}>
+                            <i className="ph ph-file-pdf" aria-hidden/>
+                            Preview PDF
+                        </button>
+                    )}
+                    {railExtra}
+                </aside>
             </div>
 
             {/* ak-73nc: Nocturne destructive gate for template delete.
@@ -1072,7 +1005,7 @@ const InvoiceFormTab = ({
                         <div className={formStyles.confirmActions}>
                             <button
                                 type="button"
-                                className={styles.secondaryBtn}
+                                className="btn btn-secondary"
                                 onClick={() => setDeleteTemplateConfirm(null)}
                             >
                                 Cancel

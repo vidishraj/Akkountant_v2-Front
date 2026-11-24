@@ -236,3 +236,452 @@
     outline-offset: 2px;
   }
 }
+
+/* ── ak-0und design pass (Freelance.dc.html › Create invoice) ─────────────
+ * Nocturne .field/.input/.btn; flat sections, side summary rail. Status
+ * hues are the design's oklch values (no token for them). */
+$f-bad: oklch(0.74 0.15 25);
+$f-bad-text: oklch(0.85 0.09 25);
+$f-ok: oklch(0.80 0.13 155);
+
+.creator,
+.create {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.topBar,
+.previewBar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.modes {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 1px var(--color-neutral-800);
+}
+
+.mode {
+  all: unset;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  font-size: 12.5px;
+  border-radius: 6px;
+  color: var(--color-neutral-400);
+
+  &:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 1px;
+  }
+}
+
+.modeActive {
+  color: var(--color-text);
+  background: var(--color-surface);
+}
+
+.editingLabel {
+  font-size: 12.5px;
+  color: var(--color-neutral-400);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.btn12 { font-size: 12px; }
+.btn125 { font-size: 12.5px; }
+.btn13 { font-size: 13px; }
+
+.danger {
+  color: $f-bad;
+}
+
+.errorBox {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  font-size: 12.5px;
+  background: color-mix(in srgb, #{$f-bad} 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, #{$f-bad} 40%, transparent);
+}
+
+.errorTitle {
+  font-weight: 500;
+}
+
+.errorItem {
+  color: $f-bad-text;
+}
+
+.inputError {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, #{$f-bad} 70%, transparent);
+}
+
+.tplPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1px var(--color-accent-700);
+}
+
+.panelTitle {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.tplGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+
+  input {
+    accent-color: var(--color-accent);
+  }
+}
+
+.rowBtns {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.layout {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+.main {
+  flex: 999 1 560px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.pickCard {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 10px;
+  padding: 16px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.kicker {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-neutral-500);
+}
+
+.invoiceRow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  gap: 10px;
+}
+
+.parties {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 12px;
+}
+
+.party {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 1px var(--color-neutral-800);
+}
+
+.labelRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  > span:first-child {
+    flex: 1;
+  }
+}
+
+.hideBtn {
+  all: unset;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--color-neutral-500);
+
+  &:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+.hideBtnOn {
+  color: var(--color-accent-300);
+}
+
+.dimmed {
+  opacity: 0.5;
+}
+
+.itemGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(56px, 0.7fr) minmax(80px, 1fr) minmax(90px, 1fr) 32px;
+  gap: 8px;
+  align-items: center;
+}
+
+.itemHead {
+  font-size: 11.5px;
+  color: var(--color-neutral-500);
+  padding: 0 2px;
+}
+
+.right {
+  text-align: right;
+}
+
+.amount {
+  text-align: right;
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.iconBtn {
+  width: 30px;
+  height: 30px;
+  color: var(--color-neutral-500);
+}
+
+.addBtn {
+  align-self: flex-start;
+  font-size: 12.5px;
+}
+
+.totalsRow {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding-top: 6px;
+}
+
+.taxField {
+  width: 120px;
+}
+
+.totals {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 220px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.totalLine {
+  display: flex;
+  justify-content: space-between;
+  color: var(--color-neutral-400);
+}
+
+.grandTotal {
+  display: flex;
+  justify-content: space-between;
+  font-size: 17px;
+  padding-top: 6px;
+  background: linear-gradient(to right, transparent, var(--color-divider) 24px) no-repeat top / 100% 1px;
+
+  > span:last-child {
+    font-weight: 500;
+  }
+}
+
+.customGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto 32px;
+  gap: 8px;
+  align-items: center;
+}
+
+.payment {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, #{$f-ok} 30%, transparent);
+}
+
+.paymentKicker {
+  @extend .kicker;
+  color: $f-ok;
+}
+
+.payGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 10px;
+}
+
+.breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.subLabel {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-neutral-400);
+}
+
+.breakdownGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) 32px;
+  gap: 8px;
+}
+
+.notes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 10px;
+}
+
+.rail {
+  flex: 1 1 280px;
+  min-width: 0;
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.railNo {
+  font-size: 15px;
+}
+
+.railClient {
+  font-size: 12.5px;
+  color: var(--color-neutral-400);
+}
+
+.railTotal {
+  font-size: 28px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.railMeta {
+  font-size: 12px;
+  color: var(--color-neutral-500);
+}
+
+/* PDF preview (F22) */
+.previewLayout {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+.pdfControls {
+  flex: 1 1 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.pdfKv {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 12px;
+  font-size: 12.5px;
+}
+
+.pdfKey {
+  color: var(--color-accent-300);
+}
+
+.pdfPane {
+  flex: 3 1 480px;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 420px;
+  padding: 20px;
+  border-radius: var(--radius-md);
+  background: var(--color-neutral-900);
+}
+
+.pdfFrame {
+  width: 100%;
+  height: 800px;
+  max-width: 100%;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-neutral-100);
+}
+
+.previewEmpty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 48px 20px;
+  text-align: center;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.previewEmptyIcon {
+  font-size: 32px;
+  color: var(--color-neutral-500);
+}

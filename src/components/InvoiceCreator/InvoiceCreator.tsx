@@ -3,7 +3,7 @@ import { InvoiceData } from '../../utils/interfaces';
 import { fetchInvoiceById } from '../../services/freelanceService';
 import InvoiceFormTab from './InvoiceFormTab';
 import InvoicePDFPreview from './InvoicePDFPreview';
-import styles from '../../pages/Freelance/Freelance.module.scss';
+import ownStyles from './InvoiceForm.module.scss';
 
 type InvoiceSubTab = 'creation' | 'pdf-preview';
 
@@ -38,65 +38,53 @@ const InvoiceCreator = ({ editingInvoiceId, duplicatingInvoiceData, onEditComple
         setInvoiceData(data);
     };
 
-    const renderSubTabContent = () => {
-        switch (activeSubTab) {
-            case 'creation':
-                return (
-                    <InvoiceFormTab
-                        onInvoiceDataChange={handleInvoiceDataChange}
-                        invoiceData={invoiceData}
-                        editingInvoiceId={editingInvoiceId}
-                        duplicatingInvoiceData={duplicatingInvoiceData}
-                        onEditComplete={onEditComplete}
-                        onInvoiceUpdated={onInvoiceUpdated}
-                        onDuplicateComplete={onDuplicateComplete}
-                    />
-                );
-            case 'pdf-preview':
-                return <InvoicePDFPreview invoiceData={invoiceData} />;
-            default:
-                return (
-                    <InvoiceFormTab
-                        onInvoiceDataChange={handleInvoiceDataChange}
-                        invoiceData={invoiceData}
-                        editingInvoiceId={editingInvoiceId}
-                        duplicatingInvoiceData={duplicatingInvoiceData}
-                        onEditComplete={onEditComplete}
-                        onInvoiceUpdated={onInvoiceUpdated}
-                        onDuplicateComplete={onDuplicateComplete}
-                    />
-                );
-        }
-    };
-
-    // ak-73nc: emoji → Phosphor on the sub-tab icons so the invoice
-    // creator reads as the same visual system as the rest of the Nocturne
-    // chain (FE-1 + ak-zyli sub-tabs).
-    const subTabs = [
-        { key: 'creation' as InvoiceSubTab, label: 'Create Invoice', icon: 'ph-note-pencil' },
-        { key: 'pdf-preview' as InvoiceSubTab, label: 'PDF Preview', icon: 'ph-file-pdf' }
+    // ak-0und F11 (design: Create › Invoice details / PDF preview segment).
+    // The form stays MOUNTED in preview mode (hidden), so switching modes no
+    // longer throws away unsaved input (it used to unmount and reset).
+    const modes = [
+        { key: 'creation' as InvoiceSubTab, label: 'Invoice details', icon: 'ph-pencil-simple' },
+        { key: 'pdf-preview' as InvoiceSubTab, label: 'PDF preview', icon: 'ph-file-pdf' },
     ];
+    const modeSwitch = (
+        <div className={ownStyles.modes} role="tablist" aria-label="Invoice view">
+            {modes.map(m => (
+                <button
+                    key={m.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={activeSubTab === m.key}
+                    className={`${ownStyles.mode} ${activeSubTab === m.key ? ownStyles.modeActive : ''}`}
+                    onClick={() => setActiveSubTab(m.key)}
+                    data-tab={m.key}
+                >
+                    <i className={`ph ${m.icon}`} aria-hidden/>
+                    {m.label}
+                </button>
+            ))}
+        </div>
+    );
 
     return (
-        <div>
-            {/* Sub-tabs for invoice creation */}
-            <div className={styles.tabContainer}>
-                {subTabs.map(tab => (
-                    <button
-                        key={tab.key}
-                        className={`${styles.tab} ${activeSubTab === tab.key ? styles.active : ''}`}
-                        onClick={() => setActiveSubTab(tab.key)}
-                        data-tab={tab.key}
-                    >
-                        <i className={`ph ${tab.icon}`} style={{ marginRight: '8px' }} aria-hidden/>
-                        {tab.label}
-                    </button>
-                ))}
+        <div className={ownStyles.creator}>
+            <div hidden={activeSubTab !== 'creation'}>
+                <InvoiceFormTab
+                    onInvoiceDataChange={handleInvoiceDataChange}
+                    invoiceData={invoiceData}
+                    editingInvoiceId={editingInvoiceId}
+                    duplicatingInvoiceData={duplicatingInvoiceData}
+                    onEditComplete={onEditComplete}
+                    onInvoiceUpdated={onInvoiceUpdated}
+                    onDuplicateComplete={onDuplicateComplete}
+                    modeSwitch={modeSwitch}
+                    onPreview={() => setActiveSubTab('pdf-preview')}
+                />
             </div>
-
-            <div className={styles.tabContent}>
-                {renderSubTabContent()}
-            </div>
+            {activeSubTab === 'pdf-preview' && (
+                <>
+                    <div className={ownStyles.previewBar}>{modeSwitch}</div>
+                    <InvoicePDFPreview invoiceData={invoiceData} onBackToEditing={() => setActiveSubTab('creation')} />
+                </>
+            )}
         </div>
     );
 };

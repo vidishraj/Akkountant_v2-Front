@@ -7,13 +7,14 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px;
-  background-color: var(--color-bg);
-  border: 1px solid var(--color-text);
-  border-radius: 4px;
+  /* ak-0und: matches Nocturne .input (was a white 1px border). */
+  padding: 6px 10px;
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-md);
   cursor: pointer;
-  font-size: 0.9rem;
-  min-height: 38px; /* Match the height of formInput */
+  font-size: 14px;
+  min-height: 36px;
   box-sizing: border-box;
   
   /* Match formInput focus styles exactly */
@@ -105,7 +106,7 @@
   transition: all 0.2s ease;
 
   &:hover {
-    background-color: rgba(255, 255, 255, 0.1);
+    background-color: color-mix(in srgb, var(--color-text) 6%, transparent);
     color: var(--color-text);
   }
 
@@ -131,18 +132,18 @@
   left: 0;
   right: 0;
   background-color: var(--color-bg);
-  border: 1px solid var(--color-text);
+  border: 1px solid var(--color-divider);
   border-top: none;
   border-radius: 0 0 4px 4px;
   max-height: 250px;
   overflow: hidden;
   z-index: 1000;
-  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+  box-shadow: var(--shadow-md);
 }
 
 .searchContainer {
   padding: 8px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+  border-bottom: 1px solid var(--color-divider);
   background-color: var(--color-bg);
 }
 
@@ -150,7 +151,7 @@
   width: 100%;
   padding: 6px 10px;
   background-color: var(--color-bg);
-  border: 1px solid var(--color-text);
+  border: 1px solid var(--color-divider);
   border-radius: 4px;
   color: var(--color-text);
   font-size: 13px;
@@ -180,7 +181,7 @@
   }
 
   &::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.3);
+    background: var(--color-neutral-700);
     border-radius: 3px;
 
     &:hover {
@@ -196,7 +197,7 @@
   padding: 8px 12px;
   cursor: pointer;
   transition: background-color 0.2s ease;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  border-bottom: 1px solid color-mix(in srgb, var(--color-text) 6%, transparent);
 
   &:hover {
     background-color: color-mix(in srgb, var(--color-neutral-900) 60%, transparent);

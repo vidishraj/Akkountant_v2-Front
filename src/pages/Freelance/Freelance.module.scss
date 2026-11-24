@@ -769,25 +769,16 @@ p.freelanceContainer {
 }
 
 .subTabBar {
+  /* ak-0und F10 (design: underline sub-tabs over a faded divider). */
   display: flex;
   gap: 4px;
-  padding: 4px 0 0;
-  margin: -4px 0 12px;
-  border-bottom: 1px solid var(--color-divider);
+  flex-wrap: wrap;
+  padding: 0;
+  margin: 0 0 16px;
+  background: linear-gradient(to right, transparent, var(--color-divider) 48px, var(--color-divider) calc(100% - 48px), transparent) no-repeat bottom / 100% 1px;
   overflow-x: auto;
   flex-shrink: 0;
-
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-neutral-800) transparent;
-
-  &::-webkit-scrollbar {
-    height: 3px;
-  }
-
-  &::-webkit-scrollbar-thumb {
-    background: var(--color-neutral-800);
-    border-radius: 2px;
-  }
+  scrollbar-width: none;
 }
 
 .subTab {
@@ -797,8 +788,8 @@ p.freelanceContainer {
   align-items: center;
   gap: 6px;
   padding: 8px 12px;
-  font-size: 12.5px;
-  color: var(--color-neutral-500);
+  font-size: 13px;
+  color: var(--color-neutral-400);
   border-radius: var(--radius-sm) var(--radius-sm) 0 0;
   position: relative;
   white-space: nowrap;
