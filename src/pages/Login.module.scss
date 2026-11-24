@@ -7,99 +7,88 @@
  * — centered here because the sign-in moment is center-anchored).
  */
 
+/* ak-wwo0: "Sign In.dc.html" › Sign in — same radial ground as the
+ * landing; the card sits left-aligned in the content column. */
 .page {
     display: flex;
-    align-items: center;
-    justify-content: center;
+    flex-direction: column;
     width: 100%;
     min-height: 80vh;
-    padding: 32px 20px;
     box-sizing: border-box;
     background:
-        radial-gradient(
-            900px 600px at 50% -5%,
-            color-mix(in srgb, var(--color-accent) 10%, transparent),
-            transparent 65%
-        ),
+        radial-gradient(900px 600px at 0% 0%, color-mix(in srgb, var(--color-accent) 12%, transparent), transparent 70%),
+        radial-gradient(700px 500px at 100% 100%, color-mix(in srgb, var(--color-accent) 6%, transparent), transparent 70%),
         var(--color-bg);
     color: var(--color-text);
     font-family: var(--font-body);
 }
 
-.card {
-    width: 100%;
-    max-width: 380px;
-    padding: 28px 28px 24px;
-    border-radius: var(--radius-lg);
-    background: var(--color-surface);
-    box-shadow: var(--shadow-md);
+.main {
+    flex: 1;
     display: flex;
-    flex-direction: column;
-    gap: 14px;
+    align-items: center;
+    padding: 40px 56px 56px;
 
-    @media (max-width: 480px) {
-        padding: 22px 20px 20px;
-        gap: 12px;
+    @media (max-width: 800px) {
+        padding: 20px 18px 32px;
     }
 }
 
-/* Brand mark — matches Header.module.scss `.brand*` byte-for-byte so
- * the sign-in moment uses the same visual vocabulary as the authed
- * header pinned above the page. */
-.brand {
+.card {
+    width: 100%;
+    max-width: 380px;
+    padding: 28px;
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-lg);
     display: flex;
-    align-items: center;
-    gap: 9px;
-    color: var(--color-text);
+    flex-direction: column;
+    gap: 16px;
+    box-sizing: border-box;
 }
 
-.brandChip {
-    width: 26px;
-    height: 26px;
-    border-radius: 7px;
-    display: grid;
-    place-items: center;
-    box-shadow: inset 0 0 0 1.5px var(--color-accent);
-    background: var(--color-accent-900);
-    font-family: var(--font-heading);
-    font-size: 14px;
-    font-weight: 500;
-    color: var(--color-text);
-}
-
-.brandWord {
-    font-family: var(--font-heading);
-    font-size: 16.5px;
-    font-weight: 500;
-    letter-spacing: -0.015em;
+.headingBlock {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
 }
 
 .heading {
-    margin: 4px 0 0;
-    font-family: var(--font-heading);
-    font-size: 22px;
+    margin: 0;
+    font-size: 26px;
     font-weight: var(--font-heading-weight);
-    letter-spacing: -0.015em;
 }
 
 .sub {
-    margin: 0 0 4px;
-    font-size: 13px;
-    color: color-mix(in srgb, var(--color-text) 65%, transparent);
+    font-size: 13.5px;
+    color: var(--color-neutral-400);
 }
 
-.form {
+.error {
     display: flex;
-    flex-direction: column;
-    gap: 12px;
+    gap: 8px;
+    align-items: flex-start;
+    padding: 10px 12px;
+    border-radius: var(--radius-md);
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: oklch(0.88 0.06 25);
+    background: color-mix(in srgb, oklch(0.74 0.15 25) 14%, transparent);
+
+    i {
+        margin-top: 2px;
+    }
 }
 
-/* The global `.btn-block` ships with margin-top: var(--space-2); we
- * add a small additional lift here so the button reads as a distinct
- * action step after the field rows. */
 .submitBtn {
-    margin-top: 6px;
-    min-height: 40px;
+    font-size: 14px;
+    padding: 10px;
+}
+
+.backBtn {
+    align-self: flex-start;
+    font-size: 12.5px;
+    color: var(--color-neutral-400);
 }
 
 /* Spinner used only during the submission tick. One keyframe, local
@@ -114,6 +103,7 @@
 }
 
 .loading {
+    margin: auto;
     font-size: 15px;
     color: color-mix(in srgb, var(--color-text) 70%, transparent);
 }

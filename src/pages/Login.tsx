@@ -23,15 +23,15 @@ import {useNavigate, useSearchParams} from 'react-router-dom';
 import {useUser} from '../contexts/GlobalContext';
 import {auth} from '../components/FirebaseConfig.tsx';
 import {useAuth} from '../contexts/AuthContext';
-import {useMessage} from '../contexts/MessageContext.tsx';
 import style from './Login.module.scss';
 
 const Login = () => {
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [loading, setLoading] = useState(false);
+    // ak-wwo0: design shows sign-in errors inline in the card (was a toast).
+    const [error, setError] = useState('');
     const {setUser} = useUser();
-    const {setPayload} = useMessage();
     const navigate = useNavigate();
     const {currentUser, loading: authLoading} = useAuth();
     const [searchParams] = useSearchParams();
@@ -39,6 +39,11 @@ const Login = () => {
 
     const handleLogin = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (!email || !password) {
+            setError('Enter your email and password.');
+            return;
+        }
+        setError('');
         setLoading(true);
         try {
             const userCredential = await signInWithEmailAndPassword(
@@ -50,7 +55,7 @@ const Login = () => {
             navigate(returnUrl ? decodeURIComponent(returnUrl) : '/home');
         } catch (error: unknown) {
             const msg = error instanceof Error ? error.message : 'Login failed';
-            setPayload({type: 'error', message: msg.replace('Firebase: ', '')});
+            setError(msg.replace('Firebase: ', ''));
         } finally {
             setLoading(false);
         }
@@ -73,16 +78,17 @@ const Login = () => {
         );
     }
 
+    // ak-wwo0: "Sign In.dc.html" › Sign in — left-aligned card, design copy,
+    // inline error, "Login" CTA and a Back link to the landing. The brand
+    // mark lives in the app header (as in the design), not in the card.
     return (
         <div className={style.page}>
-            <div className={style.card}>
-                <div className={style.brand}>
-                    <span className={style.brandChip} aria-hidden="true">Ak</span>
-                    <span className={style.brandWord}>Akkountant</span>
-                </div>
-                <h3 className={style.heading}>Sign in</h3>
-                <p className={style.sub}>Enter your credentials to continue.</p>
-                <form onSubmit={handleLogin} className={style.form} noValidate>
+            <main className={style.main} data-screen-label="Sign in">
+                <form onSubmit={handleLogin} className={style.card} noValidate>
+                    <div className={style.headingBlock}>
+                        <h2 className={style.heading}>Sign in</h2>
+                        <span className={style.sub}>Welcome back. You'll land on Home.</span>
+                    </div>
                     <div className="field">
                         <label htmlFor="login-email">Email</label>
                         <input
@@ -93,7 +99,10 @@ const Login = () => {
                             required
                             className="input"
                             value={email}
-                            onChange={(e) => setEmail(e.target.value)}
+                            onChange={(e) => {
+                                setEmail(e.target.value);
+                                setError('');
+                            }}
                         />
                     </div>
                     <div className="field">
@@ -105,31 +114,34 @@ const Login = () => {
                             required
                             className="input"
                             value={password}
-                            onChange={(e) => setPassword(e.target.value)}
+                            onChange={(e) => {
+                                setPassword(e.target.value);
+                                setError('');
+                            }}
                         />
                     </div>
+                    {error && (
+                        <div className={style.error} role="alert">
+                            <i className="ph ph-warning-circle" aria-hidden="true"/>
+                            <span>{error}</span>
+                        </div>
+                    )}
                     <button
                         type="submit"
-                        disabled={loading || !email || !password}
+                        disabled={loading}
                         className={`btn btn-primary btn-block ${style.submitBtn}`}
                     >
-                        {loading ? (
-                            <>
-                                <i
-                                    className={`ph ph-circle-notch ${style.spin}`}
-                                    aria-hidden="true"
-                                />
-                                <span>Signing in…</span>
-                            </>
-                        ) : (
-                            <>
-                                <i className="ph ph-sign-in" aria-hidden="true"/>
-                                <span>Sign in</span>
-                            </>
-                        )}
+                        {loading ? 'Signing in…' : 'Login'}
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => navigate('/')}
+                        className={`btn btn-ghost ${style.backBtn}`}
+                    >
+                        <i className="ph ph-arrow-left" aria-hidden="true"/>Back
                     </button>
                 </form>
-            </div>
+            </main>
         </div>
     );
 };
