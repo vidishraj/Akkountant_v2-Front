@@ -11,7 +11,8 @@ import styles from "./FileUpload.module.scss";
  * (dlg "upload"; design_dlg_upload). Nocturne-native (was an unmounted MUI
  * dialog). Behaviour preserved from the pre-cleanup MSNCard caller:
  * POST /uploadSecuritiesFile {file, serviceType: Stocks|NPS|EPF}, then
- * refresh the summary (+ realized P&L and F&O for Stocks).
+ * refresh the summary (+ realized P&L and F&O for Stocks; the complete-EPG
+ * payload for EPF).
  *
  * Fixed vs the old caller: a failed upload no longer reports success (the
  * old onUpload swallowed the error and resolved with it), and dropped files
@@ -65,7 +66,7 @@ interface FileUploadProps {
 }
 
 const FileUploadDialog: React.FC<FileUploadProps> = ({open, onClose, asset}) => {
-    const {fetchAndSetSummary, fetchAndSetRealizedPnL, fetchAndSetFOSummary, fetchAndSetUserSecurities} = useMSNContext();
+    const {fetchAndSetSummary, fetchAndSetRealizedPnL, fetchAndSetFOSummary, AllInfoForEpf} = useMSNContext();
     const {setPayload} = useMessage();
     const [file, setFile] = useState<File | undefined>();
     const [phase, setPhase] = useState<Phase>("idle");
@@ -132,14 +133,19 @@ const FileUploadDialog: React.FC<FileUploadProps> = ({open, onClose, asset}) => 
             setResult(message);
             setPhase("done");
             setPayload({type: "success", message});
-            // Same refreshes as before (+ EPF page data, which reads user securities).
-            fetchAndSetSummary(service, true);
             axios.storage.remove(`fetchUserSecurities-{\\"serviceType\\":\\"${service}\\"}`);
-            if (asset === "stocks") {
-                fetchAndSetRealizedPnL(true);
-                fetchAndSetFOSummary(true);
+            if (asset === "epf") {
+                // The EPF page renders from the complete-EPG payload, not the
+                // MSN summary, and EPF has no MSN list slot: a user-securities
+                // fetch here would land in lists.nps (the context's fallback key).
+                AllInfoForEpf(service, true);
+            } else {
+                fetchAndSetSummary(service, true);
+                if (asset === "stocks") {
+                    fetchAndSetRealizedPnL(true);
+                    fetchAndSetFOSummary(true);
+                }
             }
-            if (asset === "epf") fetchAndSetUserSecurities(true);
         } catch {
             setPhase("error");
             setPayload({type: "error", message: "Failed to read file"});
