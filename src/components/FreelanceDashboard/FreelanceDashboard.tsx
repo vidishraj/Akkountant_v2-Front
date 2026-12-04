@@ -34,7 +34,7 @@ import ErrorBoundary from "../ErrorBoundary";
 import RecordPaymentDialog, {PaymentTarget} from "../RecordPayment/RecordPaymentDialog";
 import {prefillAmount} from "../../utils/recordPayment";
 import {currencyService} from "../../services/currencyService";
-import {monthlyAverage, unpaidTotalInINR} from "../../utils/freelanceMetrics";
+import {monthlyAverage, readBeUnpaidTotal, unpaidTotalInINR, unpaidView} from "../../utils/freelanceMetrics";
 import {
     clientShares,
     fyBounds,
@@ -305,12 +305,17 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
     const [fxVersion, setFxVersion] = useState(0);
 
     // ak-f9kg: shared with Home's "Owed to you" (utils/freelanceMetrics).
+    // ak-0wny: the BE's unpaidTotalInr is authoritative when sent; the FE
+    // conversion is only the fallback for an older payload.
     const unpaidTotalInfo = useMemo(
-        () => unpaidTotalInINR(dashboardData?.unpaidByCurrency, (c) => currencyService.getRateToINR(c)),
+        () => unpaidView(
+            readBeUnpaidTotal(dashboardData?.unpaidTotalInr),
+            unpaidTotalInINR(dashboardData?.unpaidByCurrency, (c) => currencyService.getRateToINR(c)),
+        ),
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [dashboardData, fxVersion],
     );
-    const unpaidTotal = unpaidTotalInfo?.total ?? null;
+    const unpaidTotal = unpaidTotalInfo.total;
 
     const avgInvoiceValue = useMemo(() => {
         if (!dashboardData) return 0;
@@ -575,7 +580,8 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
     const bars = monthBars(filteredMonthlyData, allTime ? undefined : startDate, allTime ? undefined : endDate);
     const linePaths = chartMode === "line" ? buildEarningsTrendPaths(filteredMonthlyData, 600, 200) : null;
     const clients = clientShares(dashboardData.earningsByClient);
-    const unpaidRows = (dashboardData.unpaidByCurrency ?? []).filter((r) => r.amount > 0);
+    // ak-0wny: keep rows whose native amount is null (unknown, still owed).
+    const unpaidRows = (dashboardData.unpaidByCurrency ?? []).filter((r) => r.amount === null || r.amount > 0);
     const statusSegments: {key: "paid" | "pending" | "overdue"; label: string; n: number}[] = [
         {key: "paid", label: "Paid", n: statusDistribution.paid},
         {key: "pending", label: "Pending", n: statusDistribution.pending},
@@ -706,11 +712,9 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
                     <span className={ownStyles.cardLabel}>Unpaid Value</span>
                     <span
                         className={ownStyles.bigNumber}
-                        title={unpaidTotal === null
-                            ? "Unknown: an unpaid invoice's currency has no exchange rate"
-                            : unpaidTotalInfo?.approx ? "Approximate: live exchange rates unavailable" : undefined}
+                        title={unpaidTotalInfo.note ?? undefined}
                     >
-                        {unpaidTotal === null ? "—" : `${unpaidTotalInfo?.approx ? "≈ " : ""}${formatBaseCurrency(unpaidTotal)}`}
+                        {unpaidTotal === null ? "—" : `${unpaidTotalInfo.approx ? "≈ " : ""}${formatBaseCurrency(unpaidTotal)}`}
                     </span>
                     <div className={ownStyles.distBlock}>
                         <span className={ownStyles.distCaption}>Invoice Status Distribution</span>
@@ -767,13 +771,9 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
                     <span className={ownStyles.cardLabel}>Collection Rate</span>
                     <span
                         className={ownStyles.kpiValue}
-                        title={collectionRate === null
-                            ? "Unknown: an unpaid invoice's currency has no exchange rate"
-                            : unpaidTotalInfo?.approx
-                                ? "Approximate: live exchange rates unavailable"
-                                : "Paid vs billed"}
+                        title={unpaidTotalInfo.note ?? "Paid vs billed"}
                     >
-                        {collectionRate === null ? "—" : `${unpaidTotalInfo?.approx ? "≈ " : ""}${collectionRate.toFixed(0)}%`}
+                        {collectionRate === null ? "—" : `${unpaidTotalInfo.approx ? "≈ " : ""}${collectionRate.toFixed(0)}%`}
                     </span>
                 </div>
             </section>
@@ -939,7 +939,9 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
                         ) : unpaidRows.map((u) => (
                             <div key={u.currency} className={ownStyles.curRow}>
                                 <span className={ownStyles.curCode}>{u.currency}</span>
-                                <span className={ownStyles.curAmt}>{formatCurrency(u.amount, u.currency)}</span>
+                                <span className={ownStyles.curAmt} title={u.amount === null ? "Amount in this currency can't be netted (payments were in another currency)" : undefined}>
+                                    {u.amount === null ? "—" : formatCurrency(u.amount, u.currency)}
+                                </span>
                                 {typeof u.count === "number" && u.count > 0 && (
                                     <span className={ownStyles.curCount}>{u.count} invoice{u.count === 1 ? "" : "s"}</span>
                                 )}

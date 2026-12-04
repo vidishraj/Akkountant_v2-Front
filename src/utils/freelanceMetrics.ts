@@ -11,7 +11,8 @@ export interface MonthEarnings {
 
 export interface UnpaidRow {
     currency: string;
-    amount: number;
+    /** ak-0wny: null = native remainder can't be netted (still unpaid money). */
+    amount: number | null;
 }
 
 /**
@@ -78,6 +79,8 @@ export function unpaidTotalInINR(
     let total = 0;
     let approx = false;
     for (const r of rows) {
+        // ak-0wny: a null native amount is UNKNOWN, never 0 (Number(null) is 0).
+        if (r.amount === null || r.amount === undefined) return null;
         const amount = Number(r.amount);
         if (!Number.isFinite(amount)) return null;
         const info = rateToINR((r.currency || "INR").toUpperCase());
@@ -142,5 +145,82 @@ export function fyToDateDelta(
         prior: prev.sum,
         fromMonth: fy.start,
         toMonth: toMonthStr,
+    };
+}
+
+// ── ak-0wny: backend-authoritative unpaid INR ──────────────────────────────
+// BE (ak-0wny) converts "unpaid by currency" itself and sends
+// unpaidTotalInr {total|null, knownTotal, unconvertedCurrencies[],
+// approximate, rateVintage, rateAsOf}. When present it is CONSUMED verbatim;
+// the FE conversion above is only the fallback for an older payload.
+
+export interface BeUnpaidTotal {
+    total: number | null;
+    knownTotal: number;
+    unconvertedCurrencies: string[];
+    approximate: boolean;
+    rateVintage: string | null;
+    rateAsOf: string | null;
+}
+
+export interface UnpaidView {
+    /** null = unknown (some currency has no rate) → "—". */
+    total: number | null;
+    approx: boolean;
+    /** Hint text for the "≈" / "—" title. */
+    note: string | null;
+    source: "backend" | "frontend";
+}
+
+/** Normalise BE unpaidTotalInr; undefined when the payload predates ak-0wny. */
+export function readBeUnpaidTotal(raw: unknown): BeUnpaidTotal | undefined {
+    if (!raw || typeof raw !== "object") return undefined;
+    const r = raw as Record<string, unknown>;
+    if (!("total" in r)) return undefined;
+    const total = r.total === null ? null : Number(r.total);
+    if (total !== null && !Number.isFinite(total)) return undefined;
+    const known = Number(r.knownTotal);
+    return {
+        total,
+        knownTotal: Number.isFinite(known) ? known : 0,
+        unconvertedCurrencies: Array.isArray(r.unconvertedCurrencies)
+            ? r.unconvertedCurrencies.filter((c): c is string => typeof c === "string")
+            : [],
+        approximate: r.approximate === true,
+        rateVintage: typeof r.rateVintage === "string" ? r.rateVintage : null,
+        rateAsOf: typeof r.rateAsOf === "string" ? r.rateAsOf : null,
+    };
+}
+
+/** One view for the Unpaid Value card / Home tile: BE when sent, else FE fallback. */
+export function unpaidView(be: BeUnpaidTotal | undefined, fe: InrTotal | null): UnpaidView {
+    if (be) {
+        if (be.total === null) {
+            const cur = be.unconvertedCurrencies.join(", ");
+            return {
+                total: null,
+                approx: false,
+                note: `Unknown: no exchange rate for ${cur || "a currency"}` +
+                    (be.knownTotal > 0 ? ` (the rest comes to ₹${be.knownTotal.toLocaleString("en-IN", {maximumFractionDigits: 2})})` : ""),
+                source: "backend",
+            };
+        }
+        return {
+            total: be.total,
+            approx: be.approximate,
+            note: be.approximate
+                ? `Approximate: fallback exchange rates${be.rateVintage ? ` (${be.rateVintage})` : ""}`
+                : null,
+            source: "backend",
+        };
+    }
+    if (fe === null) {
+        return {total: null, approx: false, note: "Unknown: an unpaid invoice's currency has no exchange rate", source: "frontend"};
+    }
+    return {
+        total: fe.total,
+        approx: fe.approx,
+        note: fe.approx ? "Approximate: live exchange rates unavailable" : null,
+        source: "frontend",
     };
 }

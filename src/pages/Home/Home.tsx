@@ -19,7 +19,7 @@ import {refreshStatementAttention, useStatementAttention} from "../../services/s
 import {fetchOptedBanks} from "../../services/transactionService.ts";
 import {listVaultFiles} from "../../services/fileStorageService.ts";
 import {activityDate, activityMemo, bankDisplayName, invoiceAmount, stripInlineMarkdown} from "../../utils/displayFormat.ts";
-import {currentFyMonths, fyToDateDelta, monthlyAverage, toMonth, unpaidTotalInINR} from "../../utils/freelanceMetrics.ts";
+import {currentFyMonths, fyToDateDelta, monthlyAverage, readBeUnpaidTotal, toMonth, unpaidTotalInINR, unpaidView} from "../../utils/freelanceMetrics.ts";
 import {currencyService} from "../../services/currencyService.ts";
 import ReconciliationDialog from "../../components/ReconciliationDialog/ReconciliationDialog.tsx";
 import {formatCompact, formatCurrency} from "../../components/WealthDigest/formatters.ts";
@@ -341,8 +341,14 @@ const Home = () => {
             .finally(() => { if (alive) setFxVersion((v) => v + 1); });
         return () => { alive = false; };
     }, []);
+    // ak-0wny: BE unpaidTotalInr when sent; FE conversion only as fallback.
     const unpaidTotalINR = useMemo(
-        () => (freelance ? unpaidTotalInINR(freelance.unpaidByCurrency, (c) => currencyService.getRateToINR(c)) : null),
+        () => (freelance
+            ? unpaidView(
+                readBeUnpaidTotal(freelance.unpaidTotalInr),
+                unpaidTotalInINR(freelance.unpaidByCurrency, (c) => currencyService.getRateToINR(c)),
+            )
+            : null),
         // fxVersion: re-read once fresh rates land.
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [freelance, fxVersion],
@@ -838,11 +844,7 @@ const Home = () => {
                         <span className={style.kpiKicker}>Owed to you</span>
                         <span
                             className={style.kpiValue}
-                            title={unpaidTotalINR === null && freelance
-                                ? "Unknown: an unpaid invoice's currency has no exchange rate"
-                                : unpaidTotalINR?.approx
-                                    ? "Approximate: live exchange rates unavailable"
-                                    : undefined}
+                            title={unpaidTotalINR?.note ?? undefined}
                         >
                             {unpaidTotalINR?.approx && !hide ? "≈ " : ""}
                             {moneyOrUnknown(unpaidTotalINR?.total ?? null)}

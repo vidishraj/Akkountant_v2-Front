@@ -425,8 +425,16 @@ export interface FreelanceEarning {
 
 export interface UnpaidByCurrency {
     currency: string;
-    amount: number;
+    // ak-0wny: null when the native remainder can't be netted (rare); the
+    // row is still unpaid money, so it is shown as "—", not dropped.
+    amount: number | null;
     count: number;
+    // ak-0wny (BE-authoritative conversion; absent on older payloads).
+    inrAmount?: number | null;
+    fxRate?: number | null;
+    fxRateSource?: string | null;
+    rateAsOf?: string | null;
+    approximate?: boolean;
 }
 
 export interface CombinedEarningsFx {
@@ -470,6 +478,9 @@ export interface FreelanceDashboard {
     earningsByClientCombinedFx?: CombinedEarningsFx;
     recentInvoices: FreelanceEarning[];
     unpaidByCurrency?: UnpaidByCurrency[]; // Unpaid invoices breakdown by currency
+    // ak-0wny: BE total of unpaidByCurrency in INR; read via
+    // utils/freelanceMetrics.readBeUnpaidTotal (unknown until then).
+    unpaidTotalInr?: unknown;
 }
 
 export interface SignatureData {

@@ -3,7 +3,7 @@
 //     --format=esm --outfile=node_modules/.cache/freelanceMetrics.check.mjs \
 //     && node node_modules/.cache/freelanceMetrics.check.mjs
 // Synthetic amounts only.
-import {currentFyMonths, fyToDateDelta, monthlyAverage, toMonth, unpaidTotalInINR} from "./freelanceMetrics.ts";
+import {currentFyMonths, fyToDateDelta, monthlyAverage, readBeUnpaidTotal, toMonth, unpaidTotalInINR, unpaidView} from "./freelanceMetrics.ts";
 
 let failures = 0;
 const check = (label: string, actual: unknown, expected: unknown): void => {
@@ -73,6 +73,23 @@ check("in April (no completed FY month) → null", fyToDateDelta(hist, new Date(
 check("in May compares April only",
     fyToDateDelta([{month: "2026-04", earnings: 100}, {month: "2027-04", earnings: 110}, {month: "2027-05", earnings: 9}], new Date(2027, 4, 2))?.prior, 100);
 check("no data → null", fyToDateDelta(undefined, NOV24), null);
+
+// ── ak-0wny: backend-authoritative unpaid INR ──
+check("old payload (no unpaidTotalInr) → undefined", readBeUnpaidTotal(undefined), undefined);
+check("non-contract object → undefined", readBeUnpaidTotal({foo: 1}), undefined);
+const beOk = readBeUnpaidTotal({total: 155991.13, knownTotal: 155991.13, unconvertedCurrencies: [], approximate: false, rateVintage: null, rateAsOf: "2026-11-24T10:00:00Z"});
+check("BE total consumed verbatim (not recomputed)", unpaidView(beOk, {total: 1, approx: true}).total, 155991.13);
+check("BE exact → no ≈, source backend", [unpaidView(beOk, null).approx, unpaidView(beOk, null).source], [false, "backend"]);
+const beApprox = readBeUnpaidTotal({total: 63000, knownTotal: 63000, unconvertedCurrencies: [], approximate: true, rateVintage: "2024-Q4", rateAsOf: null});
+check("BE approximate → ≈ with the vintage", [unpaidView(beApprox, null).approx, unpaidView(beApprox, null).note], [true, "Approximate: fallback exchange rates (2024-Q4)"]);
+const beUnknown = readBeUnpaidTotal({total: null, knownTotal: 5000, unconvertedCurrencies: ["XYZ"], approximate: false, rateVintage: null, rateAsOf: null});
+check("BE unknown → total null ('—'), never the smaller knownTotal", unpaidView(beUnknown, {total: 9999, approx: false}).total, null);
+check("BE unknown hint names the currency + known part", unpaidView(beUnknown, null).note, "Unknown: no exchange rate for XYZ (the rest comes to ₹5,000)");
+check("BE nothing owed → 0 (not unknown)", unpaidView(readBeUnpaidTotal({total: 0, knownTotal: 0, unconvertedCurrencies: [], approximate: false, rateVintage: null, rateAsOf: null}), null).total, 0);
+check("fallback to FE when BE absent", unpaidView(undefined, {total: 8800, approx: true}), {total: 8800, approx: true, note: "Approximate: live exchange rates unavailable", source: "frontend"});
+check("FE unknown → null", unpaidView(undefined, null).total, null);
+check("fallback: a null native amount → unknown, not 0", unpaidTotalInINR([{currency: "USD", amount: null}, {currency: "INR", amount: 100}], rate), null);
+check("BE total non-numeric → treated as absent (fallback)", readBeUnpaidTotal({total: "abc"}), undefined);
 
 if (failures > 0) {
     console.log(`\n${failures} freelanceMetrics check(s) FAILED`);
