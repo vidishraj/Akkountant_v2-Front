@@ -50,17 +50,21 @@ check("legacy row, known bank, no counts → shown", isStatementRecord(rec({bank
 check("legacy row, BE-listed future bank → shown", isStatementRecord(rec({bank: "FEDERAL"}), ["FEDERAL"]), true);
 check("investment email → hidden (other view)", isStatementRecord(rec({bank: "HDFC_DEBIT", category: "investment", items_extracted: 3}), []), false);
 check("classifier-dropped not_financial → hidden", isStatementRecord(rec({bank: "UNKNOWN", category: "not_financial"}), []), false);
-check("legacy unknown id, no counts → hidden", isStatementRecord(rec({bank: "VAULT_DOC", statementCount: 0}), ["HDFC_DEBIT"]), false);
-check("no bank, no counts, no category → hidden", isStatementRecord(rec({}), []), false);
+check("no category, unknown id → shown (fail-visible, ak-9i7a)", isStatementRecord(rec({bank: "VAULT_DOC", statementCount: 0}), ["HDFC_DEBIT"]), true);
+check("no bank, no counts, no category → shown (fail-visible)", isStatementRecord(rec({}), []), true);
 check("failed bank statement (0 rows) still shown", isStatementRecord(rec({bank: "BOB", category: "bank_statement", statementCount: 0}), []), true);
+// ak-d06w contract: every statement-type category the BE now returns is shown.
+check("brokerage statement → shown", isStatementRecord(rec({bank: "Unknown", category: "brokerage_statement"}), []), true);
+check("NPS statement → shown", isStatementRecord(rec({bank: "CAMS", category: "nps_statement"}), []), true);
+check("EPF passbook → shown", isStatementRecord(rec({bank: "Unknown", category: "epf_passbook"}), []), true);
 
 // Unrecognised + prototype safety (review MINOR).
 check("'UNKNOWN' label", [bankName("UNKNOWN"), bankShortName("UNKNOWN")], ["Unrecognised bank", "Unrecognised bank"]);
 check("'UNKNOWN' monogram", bankMonogram("UNKNOWN"), "?");
 check("'constructor' is not a label", bankName("constructor"), "Constructor");
 check("'__proto__' is not a label", bankShortName("__proto__"), "Proto");
-check("'toString' not treated as a known bank", isStatementRecord(rec({bank: "toString"}), []), false);
-check("'hasOwnProperty' not treated as a known bank", isStatementRecord(rec({bank: "hasOwnProperty"}), []), false);
+check("'toString' uncategorised → shown (fail-visible)", isStatementRecord(rec({bank: "toString"}), []), true);
+check("'hasOwnProperty' uncategorised → shown (fail-visible)", isStatementRecord(rec({bank: "hasOwnProperty"}), []), true);
 
 if (failures > 0) {
     console.log(`\n${failures} bankLabels check(s) FAILED`);

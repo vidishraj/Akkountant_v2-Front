@@ -1,4 +1,5 @@
 import {useEffect, useMemo, useRef, useState} from "react";
+import {fetchPersonalName} from "../../services/transactionService";
 import {Link, useLocation, useNavigate} from "react-router-dom";
 import {getAuth} from "firebase/auth";
 import {useAuth} from "../../contexts/AuthContext";
@@ -165,10 +166,30 @@ const Header = () => {
         return location.pathname.startsWith(href);
     };
 
-    // Initials derive from displayName (preferred) → email (fallback) → "U".
-    // Keeps the design's "VR" shape without leaking the raw email.
+    // ak-9i7a: the account name comes from the stored personal info
+    // (first / last name) — Firebase displayName is empty for this account,
+    // which made the menu read "Account" and the initials "VI" (email letters).
+    const [personalName, setPersonalName] = useState<string | null>(null);
+    useEffect(() => {
+        if (!currentUser) {
+            setPersonalName(null);
+            return;
+        }
+        let live = true;
+        fetchPersonalName()
+            .then((n) => {
+                if (live) setPersonalName(n ? `${n.first} ${n.last}`.trim() : null);
+            })
+            .catch(() => undefined);
+        return () => {
+            live = false;
+        };
+    }, [currentUser]);
+    const accountName = personalName || currentUser?.displayName?.trim() || null;
+
+    // Initials: stored name → displayName → email → "U" ("VR", per design).
     const initials = useMemo(() => {
-        const name = currentUser?.displayName?.trim();
+        const name = accountName;
         if (name) {
             const parts = name.split(/\s+/).filter(Boolean);
             if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
@@ -177,7 +198,7 @@ const Header = () => {
         const email = currentUser?.email;
         if (email) return email.slice(0, 2).toUpperCase();
         return "U";
-    }, [currentUser]);
+    }, [accountName, currentUser]);
 
     const signOut = () => {
         setAvatarOpen(false);
@@ -407,7 +428,7 @@ const Header = () => {
                     <div className={styles.popoverAvatarIdentity}>
                         {/* ak-rns8: AccountMenu.dc.html header — name, then "Signed in". */}
                         <span className={styles.popoverAvatarName}>
-                            {currentUser?.displayName || "Account"}
+                            {accountName || "Account"}
                         </span>
                         <span className={styles.popoverAvatarMeta}>
                             Signed in

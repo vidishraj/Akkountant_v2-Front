@@ -1,4 +1,4 @@
-import {RefObject, useEffect, useRef} from "react";
+import {RefObject, useEffect, useLayoutEffect, useRef} from "react";
 
 /**
  * FE-7 (ak-6lyp) Shared modal-a11y hook. The reviewer flagged the same
@@ -81,6 +81,31 @@ interface UseModalA11yOptions {
     firstFocusableRef?: RefObject<HTMLElement>;
 }
 
+// ak-9i7a: remember the last element the user pressed. Safari and macOS
+// Firefox do NOT focus a <button> on mouse click, so when a dialog opens
+// document.activeElement is <body> and "restore focus to the trigger" had
+// nothing to restore to. One passive, capture-phase listener per page.
+let lastPressed: HTMLElement | null = null;
+if (typeof document !== "undefined") {
+    document.addEventListener(
+        "pointerdown",
+        (e) => {
+            const el = (e.target as Element | null)?.closest?.(
+                "button, a[href], [role='button'], [role='menuitem'], [tabindex]",
+            );
+            lastPressed = el instanceof HTMLElement ? el : null;
+        },
+        {capture: true, passive: true},
+    );
+}
+
+/** The element focus should return to: the focused one, else the pressed one. */
+function currentTrigger(): HTMLElement | null {
+    const active = document.activeElement as HTMLElement | null;
+    if (active && active !== document.body) return active;
+    return lastPressed;
+}
+
 export function useModalA11y({
     open,
     panelRef,
@@ -88,13 +113,17 @@ export function useModalA11y({
 }: UseModalA11yOptions): void {
     const previouslyFocusedRef = useRef<HTMLElement | null>(null);
 
+    // ak-9i7a: capture the trigger in a LAYOUT effect — before paint and
+    // before anything inside the dialog can take focus — with the
+    // pressed-element fallback above (Safari / macOS Firefox).
+    useLayoutEffect(() => {
+        if (!open) return;
+        previouslyFocusedRef.current = currentTrigger();
+    }, [open]);
+
     // Focus-on-open + focus-restore-on-close.
     useEffect(() => {
         if (!open) return;
-
-        // Capture whatever had focus before open. Stored in the ref so the
-        // cleanup closure sees the same element the open captured.
-        previouslyFocusedRef.current = (document.activeElement as HTMLElement) ?? null;
 
         // Microtask so the panel's render has committed before we focus —
         // React may not have attached refs or painted the panel on the same

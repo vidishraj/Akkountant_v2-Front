@@ -74,6 +74,18 @@ export function bankMonogram(key: string | null | undefined): string {
     return words.map((w) => w[0]).join("").toUpperCase().slice(0, 3);
 }
 
+/**
+ * ak-9i7a (contract ak-d06w): the statement categories the BE Statements list
+ * returns. Any of them is a statement; other explicit categories (investment
+ * confirmations, not_financial, …) belong to other views.
+ */
+export const STATEMENT_CATEGORIES: ReadonlySet<string> = new Set([
+    "bank_statement",
+    "brokerage_statement",
+    "nps_statement",
+    "epf_passbook",
+]);
+
 /** The FileDetails fields the Statements visibility rule reads. */
 export interface StatementRecordLike {
     bank?: string | null;
@@ -86,18 +98,19 @@ export interface StatementRecordLike {
  * Statements view visibility (ak-5aw4). Decided by WHAT THE RECORD IS, not by
  * a bank-id list (review MAJOR: prod has rows stamped "UNKNOWN", pre-ak-iu8i,
  * and legacy ids like "HDFC", that carry real transactions):
- * 1. category "bank_statement" → shown, whatever the bank id.
+ * 1. a statement category (STATEMENT_CATEGORIES) → shown, whatever the bank id.
  * 2. any OTHER explicit category (investment, not_financial, …) → hidden;
  *    those records belong to other views.
- * 3. no category (legacy rows) → shown when it has extracted statements /
- *    items (i.e. linked transactions), or its bank is BE-listed / labelled.
+ * 3. no category → SHOWN (ak-9i7a: fail-visible). A record the classifier
+ *    never labelled may be a real statement; hiding it silently loses it,
+ *    showing it costs one extra card.
  */
-export function isStatementRecord(rec: StatementRecordLike, beBanks: readonly string[]): boolean {
+// `_beBanks` is kept for API stability (callers pass the opted banks); since
+// the fail-visible rule it no longer changes the result. The leading
+// underscore exempts it from tsc's noUnusedParameters (TS6133).
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function isStatementRecord(rec: StatementRecordLike, _beBanks: readonly string[]): boolean {
     const category = rec.category ?? null;
-    if (category === "bank_statement") return true;
-    if (category) return false;
-    if ((Number(rec.statementCount) || 0) > 0 || (Number(rec.items_extracted) || 0) > 0) return true;
-    const bank = rec.bank;
-    if (!bank) return false;
-    return beBanks.includes(bank) || labelFor(bank) !== undefined;
+    if (category && STATEMENT_CATEGORIES.has(category)) return true;
+    return !category;
 }

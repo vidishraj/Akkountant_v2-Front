@@ -295,3 +295,20 @@ export async function retryStatementEmail(gmailId: string): Promise<{status: num
             })
     );
 }
+
+/**
+ * ak-9i7a: the user's stored first / last name (GET /getPersonalInfo) for the
+ * account menu. Only the name fields are read; the masked PII the endpoint
+ * also returns is ignored. null when no record exists.
+ */
+export async function fetchPersonalName(): Promise<{first: string; last: string} | null> {
+    return queueRequest(() =>
+        axios.get('/getPersonalInfo').then((res) => {
+            const d = res.data ?? {};
+            if (d.exists === false) return null;
+            const first = typeof d.first_name === 'string' ? d.first_name.trim() : '';
+            const last = typeof d.last_name === 'string' ? d.last_name.trim() : '';
+            return first || last ? {first, last} : null;
+        })
+    );
+}

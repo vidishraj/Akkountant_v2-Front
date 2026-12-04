@@ -5,7 +5,7 @@
 //     && node node_modules/.cache/maskAccountIds.check.mjs
 // All identifiers below are synthetic.
 import {containsAccountId, MASK_INPUT_MAX, maskAccountIds} from "./maskAccountIds.ts";
-import {EMAIL_BODY_CSP, withEmailBodyCsp} from "./emailSandbox.ts";
+import {EMAIL_BODY_CSP, EMAIL_IFRAME_SANDBOX, EMAIL_LINK_HEAD, withEmailBodyCsp} from "./emailSandbox.ts";
 
 let failures = 0;
 const check = (label: string, actual: unknown, expected: unknown): void => {
@@ -86,8 +86,13 @@ check("UPI rule stays fast on a pathological 16k string (< 50 ms)", Date.now() -
 
 // ── ak-36mz: email body CSP ───────────────────────────────────────────────
 const META = `<meta http-equiv="Content-Security-Policy" content="${EMAIL_BODY_CSP}">`;
-check("CSP value", EMAIL_BODY_CSP, "default-src 'none'; img-src data: cid:; style-src 'unsafe-inline'");
-const PREFIX = `<!doctype html>${META}`;
+check("CSP value", EMAIL_BODY_CSP, "default-src 'none'; img-src data: cid:; style-src 'unsafe-inline'; form-action 'none'");
+const PREFIX = `<!doctype html>${META}${EMAIL_LINK_HEAD}`;
+// ak-9i7a: links leave in a new tab, never navigating the iframe.
+check("link head: base target _blank + no-referrer", EMAIL_LINK_HEAD, `<meta name="referrer" content="no-referrer"><base target="_blank">`);
+check("sandbox: no scripts", /allow-scripts/.test(EMAIL_IFRAME_SANDBOX), false);
+check("sandbox: no top navigation", /allow-top-navigation/.test(EMAIL_IFRAME_SANDBOX), false);
+check("sandbox: popups allowed for new-tab links", /allow-popups\b/.test(EMAIL_IFRAME_SANDBOX), true);
 check("CSP first, before a normal document", withEmailBodyCsp("<html><head><title>t</title></head><body>x</body></html>"),
     `${PREFIX}<html><head><title>t</title></head><body>x</body></html>`);
 check("CSP first, sender doctype dropped", withEmailBodyCsp("<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0\"><p>x</p>"), `${PREFIX}<p>x</p>`);

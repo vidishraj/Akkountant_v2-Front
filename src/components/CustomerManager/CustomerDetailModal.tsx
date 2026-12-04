@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import {EMAIL_IFRAME_SANDBOX, hardenEmailLinks, withEmailBodyCsp} from "../../utils/emailSandbox.ts";
 import { createPortal } from 'react-dom';
 import { Customer, InvoiceData, CustomerEmailLink } from '../../utils/interfaces';
 import { fetchAllInvoices, fetchCustomerEmails, unlinkEmailFromCustomer } from '../../services/freelanceService';
 import { fetchEmailBody } from '../../services/investmentService';
 import useModalA11y from '../../hooks/useModalA11y';
 import EmailLinkModal from './EmailLinkModal';
-import { withEmailBodyCsp } from '../../utils/emailSandbox';
 import { initials, invoiceStatusPill } from '../../utils/freelanceDashboardView';
 import styles from './CustomerManager.module.scss';
 
@@ -395,10 +395,12 @@ const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({ customer, ope
                             ) : emailBodyHtml ? (
                                 <iframe
                                     ref={iframeRef}
-                                    // ak-36mz CSP: no remote images / pixels / CSS.
+                                    // ak-36mz CSP: no remote images / pixels / CSS. ak-9i7a: links
+                                    // open in a new tab only (no in-frame navigation to trackers).
                                     srcDoc={withEmailBodyCsp(emailBodyHtml)}
                                     className={styles.emailIframe}
-                                    sandbox="allow-same-origin"
+                                    sandbox={EMAIL_IFRAME_SANDBOX}
+                                    onLoad={(e) => hardenEmailLinks(e.currentTarget)}
                                     title="Email content"
                                 />
                             ) : emailBodyText ? (

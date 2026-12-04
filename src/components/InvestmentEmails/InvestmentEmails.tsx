@@ -3,7 +3,7 @@ import {createPortal} from "react-dom";
 import {fetchInvestmentEmails, fetchEmailBody} from "../../services/investmentService.ts";
 import {InvestmentEmail} from "../../utils/interfaces.ts";
 import {containsAccountId, maskAccountIds} from "../../utils/maskAccountIds.ts";
-import {withEmailBodyCsp} from "../../utils/emailSandbox.ts";
+import {EMAIL_IFRAME_SANDBOX, hardenEmailLinks, withEmailBodyCsp} from "../../utils/emailSandbox.ts";
 import useModalA11y from "../../hooks/useModalA11y.ts";
 import style from "./InvestmentEmails.module.scss";
 
@@ -163,8 +163,12 @@ const InvestmentEmails = ({category, serviceTypeFilter, categories, customBadgeC
     return (
         <div className={style.container}>
             <div className={style.privacyBar}>
-                <i className="ph ph-lock-simple" aria-hidden/>
-                <span>Account IDs masked · bodies fetched only when you open one</span>
+                <i className={`ph ${revealIds ? "ph-lock-simple-open" : "ph-lock-simple"}`} aria-hidden/>
+                {/* ak-9i7a: the bar must state the CURRENT state (it said
+                    "masked" even while IDs were revealed). */}
+                <span>
+                    {revealIds ? "IDs revealed" : "Account IDs masked"} · bodies fetched only when you open one
+                </span>
                 {anyIds && (
                     <button
                         type="button"
@@ -292,7 +296,9 @@ const InvestmentEmails = ({category, serviceTypeFilter, categories, customBadgeC
                                     // ak-36mz: CSP blocks remote images / tracking pixels / remote CSS.
                                     srcDoc={withEmailBodyCsp(emailBodyHtml)}
                                     className={style.emailIframe}
-                                    sandbox="allow-same-origin"
+                                    // ak-9i7a: links open in a new tab (never navigate this frame).
+                                    sandbox={EMAIL_IFRAME_SANDBOX}
+                                    onLoad={(e) => hardenEmailLinks(e.currentTarget)}
                                     title="Email content"
                                 />
                             ) : emailBodyText ? (
