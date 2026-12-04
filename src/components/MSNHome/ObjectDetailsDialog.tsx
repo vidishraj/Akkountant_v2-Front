@@ -141,6 +141,11 @@ const ObjectDetailsDialog: React.FC<ObjectDetailsDialogProps> = ({open, onClose,
                                     {sixMonthBasis && " vs 6 months ago"}
                                 </span>
                             )}
+                            {/* ak-g2sk: null = 6-month history / NAV unknown or stale;
+                                show it as unknown, never as a flat 0. */}
+                            {sixMonthBasis && change === null && pChange === null && (
+                                <span className={`${style.change} ${style.changeUnknown}`}>— vs 6 months ago</span>
+                            )}
                         </div>
                     )}
 
