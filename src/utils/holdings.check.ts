@@ -21,6 +21,7 @@ import {
     getTotalQuantity,
     isDayChangeKnown,
     isPresentNumber,
+    isKiteUnpriced,
     isRowUnpriced,
 } from "./holdings.ts";
 import {MSNListResponse, MSNRateResponse} from "./interfaces.ts";
@@ -506,6 +507,25 @@ check("stale row: still priced (has a real lastPrice)", isRowUnpriced(staleRow, 
 check("stale row: value + P&L still computed from the last-known price", getRowCurrentValue(staleRow, staleRow.info.lastPrice) > 0, true);
 check("non-stale error row is still unpriced", isRowUnpriced(row({info: {...baseInfo, error: "API_FAILED"}}), baseInfo.lastPrice), true);
 check("stale but unpriced:true stays unpriced", isRowUnpriced(row({info: {...baseInfo, stale: true, unpriced: true, error: "API_FAILED"}}), baseInfo.lastPrice), true);
+
+// ── ak-jv24: Kite row with no broker price (current_value / unrealized_pnl null) ──
+// BE `invested` covers total_qty (settled 100 + T+1 10); the NSE fallback must
+// value the same 110 shares, not just the settled 100.
+const kiteUnpriced = row({
+    settled_qty: 100, t1_qty: 10, total_qty: 110, invested: 110 * 2400,
+    current_value: null, unrealized_pnl: null, last_price: null, kite_unpriced: true,
+    day_change_amount: 0, day_change_known: false,
+});
+check("jv24: flagged kite_unpriced", isKiteUnpriced(kiteUnpriced), true);
+check("jv24: not unpriced while the NSE price is present", isRowUnpriced(kiteUnpriced, baseInfo.lastPrice), false);
+check("jv24: value = NSE price × total_qty (incl. T+1)", getRowCurrentValue(kiteUnpriced, 2450.5), 2450.5 * 110);
+check("jv24: P&L on the same qty as BE invested", getRowUnrealizedPnL(kiteUnpriced, 2450.5), 2450.5 * 110 - 110 * 2400);
+check("jv24: invested stays the BE number", getRowInvested(kiteUnpriced), 110 * 2400);
+check("jv24: no price at all → value 0 and row unpriced", [getRowCurrentValue(kiteUnpriced, null as unknown as number), isRowUnpriced(kiteUnpriced, null)], [0, true]);
+// Rows without BE `invested` (MF / NPS / legacy) keep the settled-qty basis.
+check("jv24: legacy row keeps settled qty", getRowCurrentValue(row({t1_qty: 10}), 2450.5), 2450.5 * 100);
+check("jv24: priced Kite row still consumes BE current_value", getRowCurrentValue(row({total_qty: 110, invested: 1, current_value: 123}), 2450.5), 123);
+check("jv24: kite_unpriced absent → false", isKiteUnpriced(row()), false);
 
 if (failures > 0) {
     console.log(`\n${failures} holdings check(s) FAILED`);

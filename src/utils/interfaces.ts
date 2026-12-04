@@ -223,8 +223,9 @@ export interface MSNListResponse {
     t1_qty?: number;                 // bought, pending demat settlement (T+1 window)
     total_qty?: number;              // blended (settled + T+1)
     invested?: number;               // server-computed: avg × total_qty
-    current_value?: number;          // server-computed: last_price × total_qty
-    unrealized_pnl?: number;         // server-computed: current_value − invested
+    current_value?: number | null;   // server-computed: last_price × total_qty; null = no Kite price (ak-jv24)
+    unrealized_pnl?: number | null;  // server-computed: current_value − invested; null with current_value
+    kite_unpriced?: boolean;         // ak-jv24: Kite gave no usable last_price
     day_change_amount?: number;      // server-computed: total_qty × (last_price − close_price)
     realised_quantity?: number;      // broker realised quantity
     collateral_quantity?: number;    // quantity pledged as collateral
@@ -253,7 +254,7 @@ export interface MSNListResponse {
     // Broker's own price. DO NOT RENDER — the live NSE feed (`info.lastPrice`) remains
     // the pricing source; this exists purely for backend-side comparison until the
     // pricing-source swap is decided on its own bead.
-    last_price?: number;
+    last_price?: number | null;     // null when Kite has no usable price (ak-jv24)
     // On the wire but not rendered. MTF is margin-funded quantity; we have no
     // confirmation the Overseer uses it, so showing it would add row weight for a
     // figure that is always zero. Wire them up only once that is confirmed.

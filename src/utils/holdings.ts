@@ -150,6 +150,10 @@ export const getRowInvested = (row: MSNListResponse): number => {
  * `last_price × total_qty` including T+1) for Kite-enriched stock rows;
  * live-feed compute (`lastPrice × settled_qty`) for MF/NPS/legacy rows.
  * Returns 0 when a fallback row's price is unusable (0 / errored feed).
+ *
+ * ak-jv24: a Kite row with no broker price has `current_value: null` but
+ * still a BE `invested` over total_qty (settled + T+1). Value it on the
+ * same quantity, or value and P&L come out low by the T+1 shares.
  */
 export const getRowCurrentValue = (row: MSNListResponse, lastPrice: number): number => {
     if (typeof row?.current_value === "number" && Number.isFinite(row.current_value)) {
@@ -157,8 +161,12 @@ export const getRowCurrentValue = (row: MSNListResponse, lastPrice: number): num
     }
     const price = toFiniteNumber(lastPrice);
     if (price <= 0) return 0;
-    return price * getSettledQuantity(row);
+    const beInvested = typeof row?.invested === "number" && Number.isFinite(row.invested);
+    return price * (beInvested ? getTotalQuantity(row) : getSettledQuantity(row));
 };
+
+/** ak-jv24: Kite gave no usable price for this held position. */
+export const isKiteUnpriced = (row: MSNListResponse): boolean => row?.kite_unpriced === true;
 
 /**
  * Row-level unrealized P&L — BE-emitted `unrealized_pnl` (folded) for
