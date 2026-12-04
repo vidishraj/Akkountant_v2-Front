@@ -12,8 +12,9 @@ import style from "./ObjectDetailsDialog.module.scss";
  * ak-66fe: scheme / security look-up dialog, Nocturne-native. Was an MUI
  * raw key dump (CHANGE / CLOSE / COMPANYNAME / … / PCHANGE, blank INDUSTRY,
  * near-invisible close icon, 6 raw hex). Now: name + symbol header, LTP with
- * signed day change, a labelled price grid (₹), other fields humanised, and
- * empty values omitted instead of shown blank.
+ * signed change (NPS: labelled "vs 6 months ago"), a labelled price grid
+ * (₹), other fields humanised, and empty values omitted instead of shown
+ * blank.
  *
  * Preserved: the MF "Buy" flow (CustomModal → insertEPG("Mutual_Funds") →
  * refresh securities + summary), unchanged.
@@ -90,6 +91,10 @@ const ObjectDetailsDialog: React.FC<ObjectDetailsDialogProps> = ({open, onClose,
     const change = num(d.change);
     const pChange = num(d.pChange);
     const up = (change ?? pChange ?? 0) >= 0;
+    // ak-gsdn: an NPS scheme rate's change is NAV vs six months ago, not a
+    // day change; label the basis so it isn't read as today's move. Keyed on
+    // the NPS card / NPS-only field (getServiceType() defaults to "NPS").
+    const sixMonthBasis = !!state.selectedCard.nps || "sixMonthsAgo" in d;
 
     const prices = PRICE_FIELDS
         .map(([k, label]) => ({k, label, v: num(d[k])}))
@@ -133,6 +138,7 @@ const ObjectDetailsDialog: React.FC<ObjectDetailsDialogProps> = ({open, onClose,
                                 <span className={style.change} style={{color: up ? CLR_GAIN : CLR_LOSS}}>
                                     {change !== null && `${change >= 0 ? "+" : "−"}₹${formatCurrency(Math.abs(change))}`}
                                     {pChange !== null && ` (${pChange >= 0 ? "+" : "−"}${Math.abs(pChange).toFixed(2)}%)`}
+                                    {sixMonthBasis && " vs 6 months ago"}
                                 </span>
                             )}
                         </div>
