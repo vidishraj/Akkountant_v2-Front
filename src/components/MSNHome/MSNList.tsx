@@ -19,8 +19,11 @@ import {
     type CostBasisDivergence,
     type DayChange,
     type PledgeInfo,
+    getRowStale,
+    isRowUnpriced,
 } from "../../utils/holdings.ts";
 import type {RowDayChangeDisplay} from "../../utils/holdings.ts";
+import {staleNote} from "../../utils/portfolioTotals.ts";
 import MSNDetails from "./MSNDetails.tsx";
 import {holdingRowKey, type HoldingsSortKey} from "./holdingsSort.ts";
 import style from "./HoldingsTable.module.scss";
@@ -51,6 +54,7 @@ interface ComputedStock {
     profitPercentage: number;
     currentValue: number;
     priceUnavailable: boolean;
+    staleInfo: {stale: boolean; priceAsOf: string | null};
     pendingQuant: number;
     pendingValue: number;
     totalQuant: number;
@@ -129,7 +133,10 @@ const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey
             // Backend sets `info.error` (e.g. "API_FAILED") when the live price feed errored.
             // In that case lastPrice is unreliable (often 0) and any P&L derived from it would be misleading
             // (e.g. -100% loss against buyValue). Surface this to the renderer instead of computing fake numbers.
-            const priceUnavailable = Boolean(info && info.error);
+            // ak-rrrr (BE ak-0qi7): also unpriced:true or a null price → unknown, never ₹0.
+            const rawPrice = state.selectedCard.nps ? info?.nav : info?.lastPrice;
+            const priceUnavailable = isRowUnpriced(stock, rawPrice);
+            const staleInfo = getRowStale(stock);
 
             // Value + P&L: CONSUME the BE-emitted fold-in fields for Kite-enriched
             // stock rows (blended, includes T+1 valued at Kite's last_price); fall
@@ -170,6 +177,7 @@ const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey
                 profitPercentage,
                 currentValue,
                 priceUnavailable,
+                staleInfo,
                 pendingQuant,
                 pendingValue,
                 totalQuant,
@@ -267,6 +275,7 @@ const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey
                         profitPercentage,
                         currentValue,
                         priceUnavailable,
+                        staleInfo,
                         pendingQuant,
                         totalQuant,
                         dayDisplay,
@@ -330,6 +339,11 @@ const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey
                                     </span>
                                     <span className={style.sub}>
                                         {qtyText} · avg ₹{formatCurrency(buyPrice)}
+                                        {!priceUnavailable && staleInfo.stale && (
+                                            <span className={style.staleChip} title={staleNote(staleInfo.priceAsOf)}>
+                                                {" "}· stale
+                                            </span>
+                                        )}
                                     </span>
                                 </span>
 

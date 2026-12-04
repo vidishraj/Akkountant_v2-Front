@@ -69,11 +69,87 @@ export function statusOnFetchError(prev: SummaryStatus): SummaryStatus {
 }
 
 export interface PortfolioTotals {
+    /** ak-rrrr: a LOWER BOUND when `partial` (unpriced types add ≥ 0). */
     currentValue: number;
     invested: number;
-    profit: number;
-    profitPct: number;
+    /** null when any type is unpriced: P&L over an unknown value is unknown. */
+    profit: number | null;
+    profitPct: number | null;
+    /** ak-rrrr (BE ak-0qi7): some type's current value is unknown. */
+    partial: boolean;
+    /** Holdings with no price across the unpriced types. */
+    unpricedHoldings: number;
+    /** Holdings valued at a last-known price. */
+    staleHoldings: number;
+    /** Oldest stale price time across types, or null. */
+    priceAsOf: string | null;
 }
+
+// ── ak-rrrr: null-aware MSN summary (BE ak-0qi7 contract) ───────────────────
+// currentValue / changeAmount / changePercent are null TOGETHER when any
+// holding in that type is unpriced (or valuation failed); totalValue
+// (invested) is always the full amount. Never coerce null to 0.
+
+export interface MsnSummaryView {
+    invested: number;
+    currentValue: number | null;
+    change: number | null;
+    changePct: number | null;
+    unpricedCount: number;
+    staleCount: number;
+    priceAsOf: string | null;
+}
+
+const numOrNull = (v: unknown): number | null => {
+    if (v === null || v === undefined || v === "") return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+};
+const count = (v: unknown): number => {
+    const n = Number(v);
+    return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+};
+
+export function readMsnSummary(raw: unknown): MsnSummaryView {
+    const s = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    const invested = numOrNull(s.totalValue) ?? 0;
+    const currentValue = numOrNull(s.currentValue);
+    const unknown = currentValue === null && invested !== 0;
+    return {
+        invested,
+        // A type with nothing invested is genuinely 0, not unknown.
+        currentValue: invested === 0 ? (currentValue ?? 0) : currentValue,
+        change: unknown ? null : (numOrNull(s.changeAmount) ?? (invested === 0 ? 0 : null)),
+        changePct: unknown ? null : (numOrNull(s.changePercent) ?? null),
+        unpricedCount: count(s.unpricedCount),
+        staleCount: count(s.staleCount),
+        priceAsOf: typeof s.priceAsOf === "string" && s.priceAsOf ? s.priceAsOf : null,
+    };
+}
+
+/** "price unavailable for 1 holding" / "… for 3 holdings" ("for some holdings" when 0). */
+export function unpricedNote(n: number): string {
+    if (n <= 0) return "price unavailable for some holdings";
+    return `price unavailable for ${n} holding${n === 1 ? "" : "s"}`;
+}
+
+/** "prices as of 3 Dec, 15:30" (IST) or "prices may be stale" without a time. */
+export function staleNote(priceAsOf: string | null): string {
+    if (!priceAsOf) return "prices may be stale";
+    const d = new Date(priceAsOf);
+    if (Number.isNaN(d.getTime())) return `prices as of ${priceAsOf}`;
+    const hasTime = /T\d{2}:\d{2}/.test(priceAsOf);
+    const fmt = new Intl.DateTimeFormat("en-IN", hasTime
+        ? {timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false}
+        : {timeZone: "UTC", day: "numeric", month: "short"});
+    return `prices as of ${fmt.format(d)}`;
+}
+
+const olderOf = (a: string | null, b: string | null): string | null => {
+    if (!a) return b;
+    if (!b) return a;
+    return Date.parse(a) <= Date.parse(b) ? a : b;
+};
 
 /**
  * Sums the six asset summaries. Formula preserved verbatim from the two
@@ -94,17 +170,26 @@ export function computePortfolioTotals(summaries: Record<string, unknown>): Port
     let currentValue = 0;
     let invested = 0;
     let profit = 0;
+    let partial = false;
+    let unpricedHoldings = 0;
+    let staleHoldings = 0;
+    let priceAsOf: string | null = null;
 
     MSN_SUMMARY_KEYS.forEach((k) => {
-        const s = summaries[k] as
-            | {totalValue?: number | string; currentValue?: number | string; changeAmount?: number | string}
-            | undefined;
-        if (!s) return;
-        const totalValue = Number(s.totalValue) || 0;
-        if (totalValue === 0) return;
-        invested += totalValue;
-        currentValue += Number(s.currentValue) || 0;
-        profit += Number(s.changeAmount) || 0;
+        if (!summaries[k]) return;
+        const v = readMsnSummary(summaries[k]);
+        if (v.invested === 0) return;
+        invested += v.invested;
+        staleHoldings += v.staleCount;
+        priceAsOf = olderOf(priceAsOf, v.priceAsOf);
+        // ak-rrrr: an unpriced type adds an UNKNOWN (≥ 0) value. Never 0.
+        if (v.currentValue === null) {
+            partial = true;
+            unpricedHoldings += v.unpricedCount;
+            return;
+        }
+        currentValue += v.currentValue;
+        profit += v.change ?? 0;
     });
 
     EPG_SUMMARY_KEYS.forEach((k) => {
@@ -126,8 +211,11 @@ export function computePortfolioTotals(summaries: Record<string, unknown>): Port
         profit += netProfit;
     });
 
+    if (partial) {
+        return {currentValue, invested, profit: null, profitPct: null, partial, unpricedHoldings, staleHoldings, priceAsOf};
+    }
     const profitPct = invested !== 0 ? (profit / invested) * 100 : 0;
-    return {currentValue, invested, profit, profitPct};
+    return {currentValue, invested, profit, profitPct, partial, unpricedHoldings, staleHoldings, priceAsOf};
 }
 
 /**

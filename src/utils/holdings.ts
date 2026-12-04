@@ -46,6 +46,24 @@ const toFiniteNumber = (value: unknown): number => {
     return Number.isFinite(parsed) ? parsed : 0;
 };
 
+/**
+ * ak-rrrr: a usable number. null / undefined / "" are MISSING, not 0
+ * (Number(null) is 0, which made an unknown price or day change read as
+ * ₹0 / flat). BE ak-0qi7 now sends null for unpriced and stale rows.
+ */
+export const isPresentNumber = (value: unknown): boolean =>
+    value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value));
+
+/** ak-rrrr: the row has no usable price (feed error, BE unpriced, or null price). */
+export const isRowUnpriced = (row: MSNListResponse, price: unknown): boolean =>
+    Boolean(row?.info?.error) || row?.info?.unpriced === true || !isPresentNumber(price);
+
+/** ak-rrrr: valued at a last-known price (BE stale: true + priceAsOf). */
+export const getRowStale = (row: MSNListResponse): {stale: boolean; priceAsOf: string | null} => ({
+    stale: row?.info?.stale === true,
+    priceAsOf: typeof row?.info?.priceAsOf === "string" && row.info.priceAsOf ? row.info.priceAsOf : null,
+});
+
 /** Settled/demat quantity — the quantity our cost basis covers. */
 export const getSettledQuantity = (row: MSNListResponse): number => toFiniteNumber(row?.buyQuant);
 
@@ -235,11 +253,13 @@ export const getDayChange = (row: MSNListResponse, fallbackPercent?: number): Da
     if (row?.info?.error) return null;
 
     // MF / NPS feeds carry no absolute change — report null rather than a fabricated ₹0.
-    const hasMarketChange = row?.info?.change !== undefined && Number.isFinite(Number(row.info.change));
+    // ak-rrrr: null change / pChange (stale or unpriced rows) are UNKNOWN, not 0.
+    const hasMarketChange = isPresentNumber(row?.info?.change);
     const marketChange = hasMarketChange ? toFiniteNumber(row.info.change) : null;
-    const marketPercent = fallbackPercent !== undefined && Number.isFinite(Number(fallbackPercent))
+    const marketPercent = isPresentNumber(fallbackPercent)
         ? toFiniteNumber(fallbackPercent)
-        : toFiniteNumber(row?.info?.pChange);
+        : isPresentNumber(row?.info?.pChange) ? toFiniteNumber(row?.info?.pChange) : null;
+    if (marketPercent === null) return null;
     if (!hasMarketChange && marketPercent === 0) return null;
     return {change: marketChange, changePercent: marketPercent, source: "market"};
 };
@@ -295,7 +315,7 @@ export const getRowDayChangeDisplay = (
     if (!isDayChangeKnown(row)) return unknown;
 
     const feedPercent =
-        fallbackPercent !== undefined && Number.isFinite(Number(fallbackPercent))
+        isPresentNumber(fallbackPercent)
             ? toFiniteNumber(fallbackPercent)
             : toFiniteNumber(row?.info?.pChange);
     const disagreesWith = (direction: 1 | -1 | 0): boolean =>
@@ -334,7 +354,7 @@ export const getRowDayChangeDisplay = (
         };
     }
 
-    if (fallbackPercent !== undefined && Number.isFinite(Number(fallbackPercent)) && !row?.info?.error) {
+    if (isPresentNumber(fallbackPercent) && !row?.info?.error && row?.info?.stale !== true) {
         const p = toFiniteNumber(fallbackPercent);
         return {known: true, amount: null, percent: p, direction: signOf(p), sourcesDisagree: false};
     }

@@ -371,3 +371,9 @@
 .actionBtn {
     font-size: 12.5px;
 }
+
+/* ak-rrrr: valued at a last-known price (BE stale: true + priceAsOf). */
+.staleChip {
+  font-size: 11px;
+  color: oklch(0.82 0.12 75);
+}

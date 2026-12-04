@@ -25,6 +25,7 @@ import {
     SummaryKey,
     SummaryStatusMap,
 } from "../utils/portfolioTotals";
+import {readMsnSummary} from "../utils/portfolioTotals.ts";
 
 // Define interfaces for selected card, summary context, list context, loader, loading state, and MSN state
 
@@ -532,9 +533,13 @@ export const MSNProvider: React.FC<MSNProviderProps> = ({children}) => {
                         }
                         updatedSummary.profit += profit;
                     } else {
-                        updatedSummary.totalInvestment += Number(data.totalValue);
-                        updatedSummary.currentValue += Number(data.currentValue);
-                        updatedSummary.profit += Number(data.changeAmount);
+                        // ak-rrrr: an unpriced type's value is unknown (null),
+                        // never summed as 0. (No external callers today; the
+                        // page totals use utils/portfolioTotals.)
+                        const v = readMsnSummary(data);
+                        updatedSummary.totalInvestment += v.invested;
+                        if (v.currentValue !== null) updatedSummary.currentValue += v.currentValue;
+                        if (v.change !== null) updatedSummary.profit += v.change;
                     }
                 }
             });

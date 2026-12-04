@@ -9,10 +9,13 @@ import {
     getRowDayChangeDisplay,
     getRowInvested,
     getRowUnrealizedPnL,
+    getRowStale,
     getT1Quantity,
+    isRowUnpriced,
     type CostBasisDivergence,
     type PledgeInfo,
 } from "../../utils/holdings.ts";
+import {staleNote} from "../../utils/portfolioTotals.ts";
 import style from "./MSNDetails.module.scss";
 
 const PRICE_UNAVAILABLE_TOOLTIP =
@@ -63,7 +66,11 @@ const MSNDetails: React.FC<MSNDetailsProps> = ({details, displayName, pledge, co
     const {state, fetchTransactions, getServiceType, getContextKey} = useMSNContext();
     const isMfOrNps = state.selectedCard.mf || state.selectedCard.nps;
     const [activeTab, setActiveTab] = useState<number>(0);
-    const priceUnavailable = Boolean(details?.info && details.info.error);
+    // ak-rrrr (BE ak-0qi7): unpriced:true or a null price is unknown too.
+    const priceUnavailable = details?.info
+        ? isRowUnpriced(details, state.selectedCard.nps ? details.info.nav : details.info.lastPrice)
+        : false;
+    const rowStale = details ? getRowStale(details) : {stale: false, priceAsOf: null};
 
     const [financialData, setFinancialData] = useState<Transaction[]>([]);
 
@@ -265,6 +272,11 @@ const MSNDetails: React.FC<MSNDetailsProps> = ({details, displayName, pledge, co
                     ) : (
                         <>
                             <span className={style.heroPrice}>₹{formatCurrency(activePrice)}</span>
+                            {rowStale.stale && (
+                                <span className={style.staleChip} title={staleNote(rowStale.priceAsOf)}>
+                                    {staleNote(rowStale.priceAsOf)}
+                                </span>
+                            )}
                             {heroDayChange ? (
                                 <span
                                     className={style.heroPct}

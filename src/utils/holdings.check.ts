@@ -17,8 +17,11 @@ import {
     getRowUnrealizedPnL,
     getSettledQuantity,
     getT1Quantity,
+    getRowStale,
     getTotalQuantity,
     isDayChangeKnown,
+    isPresentNumber,
+    isRowUnpriced,
 } from "./holdings.ts";
 import {MSNListResponse, MSNRateResponse} from "./interfaces.ts";
 import {normalizePortfolioTrendPoints} from "../services/wealthDigestNormalizers.ts";
@@ -487,6 +490,18 @@ check("o8p5: unknown never flags",
     check(`o8p5 invariant #${i}: direction matches ₹`,
         d.amount === null || d.amount === 0 || Math.sign(d.amount) === d.direction, true);
 });
+
+// ── ak-rrrr: null prices / day change are UNKNOWN, never 0 (BE ak-0qi7) ──
+check("isPresentNumber: null is missing (Number(null) is 0)", [isPresentNumber(null), isPresentNumber(undefined), isPresentNumber(""), isPresentNumber(0), isPresentNumber("12.5")], [false, false, false, true, true]);
+const unpricedRow = row({info: {...baseInfo, lastPrice: null as unknown as number, change: null as unknown as number, pChange: null as unknown as number, unpriced: true, error: "no_price"}});
+check("unpriced row: flag", isRowUnpriced(unpricedRow, unpricedRow.info.lastPrice), true);
+check("null price alone counts as unpriced", isRowUnpriced(row({info: {...baseInfo, lastPrice: null as unknown as number}}), null), true);
+check("priced row is not unpriced", isRowUnpriced(row(), baseInfo.lastPrice), false);
+const staleRow = row({info: {...baseInfo, change: null as unknown as number, pChange: null as unknown as number, stale: true, priceAsOf: "2026-12-03T10:00:00Z", priceSource: "last_close"}});
+check("stale row: flagged with asOf", getRowStale(staleRow), {stale: true, priceAsOf: "2026-12-03T10:00:00Z"});
+check("stale row: null change/pChange → day change UNKNOWN (not flat 0%)", getDayChange(staleRow), null);
+check("stale row: display unknown even with a null fallback %", getRowDayChangeDisplay(staleRow, null as unknown as number).known, false);
+check("stale row: still priced (has a real lastPrice)", isRowUnpriced(staleRow, staleRow.info.lastPrice), false);
 
 if (failures > 0) {
     console.log(`\n${failures} holdings check(s) FAILED`);

@@ -2,7 +2,7 @@ import {useCallback, useEffect, useMemo, useState} from "react";
 import {useNavigate} from "react-router-dom";
 import {useMSNContext} from "../../contexts/MSNContext.tsx";
 import {useInvestmentSummaries} from "../../hooks/useInvestmentSummaries.ts";
-import {hasSummaryData} from "../../utils/portfolioTotals.ts";
+import {hasSummaryData, readMsnSummary, staleNote, unpricedNote} from "../../utils/portfolioTotals.ts";
 import {useKite} from "../../contexts/KiteContext.tsx";
 import {fetchPortfolioTrend, PortfolioTrendPoint} from "../../services/wealthDigestService.ts";
 import {fetchRates, getKiteLoginUrl} from "../../services/investmentService.ts";
@@ -147,21 +147,27 @@ function deriveDayChange(
 function deriveAssetCard(
     key: string,
     summaries: Record<string, unknown>,
-): {currentValue: number; invested: number; change: number; changePct: number; count: number} {
+): {
+    currentValue: number | null; invested: number; change: number | null; changePct: number | null; count: number;
+    unpricedCount: number; staleCount: number; priceAsOf: string | null;
+} {
     const isMsn = (MSN_SUMMARY_KEYS as readonly string[]).includes(key);
     const s = summaries[key] as
         | {totalValue?: number; currentValue?: number; changeAmount?: number | string; count?: number;
             net?: number | string; netProfit?: number | string; unAccountedProfit?: number | string;
             deposits?: unknown[]}
         | undefined;
-    if (!s) return {currentValue: 0, invested: 0, change: 0, changePct: 0, count: 0};
+    const none = {unpricedCount: 0, staleCount: 0, priceAsOf: null};
+    if (!s) return {currentValue: 0, invested: 0, change: 0, changePct: 0, count: 0, ...none};
     if (isMsn) {
-        const totalValue = Number(s.totalValue) || 0;
-        const currentValue = Number(s.currentValue) || 0;
-        const change = Number(s.changeAmount) || 0;
+        // ak-rrrr (BE ak-0qi7): unpriced → value / change / % unknown, never 0.
+        const v = readMsnSummary(s);
         const count = Number(s.count) || 0;
-        const changePct = totalValue !== 0 ? (change / totalValue) * 100 : 0;
-        return {currentValue, invested: totalValue, change, changePct, count};
+        const changePct = v.change === null ? null : v.invested !== 0 ? (v.change / v.invested) * 100 : 0;
+        return {
+            currentValue: v.currentValue, invested: v.invested, change: v.change, changePct, count,
+            unpricedCount: v.unpricedCount, staleCount: v.staleCount, priceAsOf: v.priceAsOf,
+        };
     }
     // EPG
     const net = Number(s.net) || 0;
@@ -176,7 +182,7 @@ function deriveAssetCard(
     }
     const change = netProfit;
     const changePct = invested !== 0 ? (change / invested) * 100 : 0;
-    return {currentValue, invested, change, changePct, count};
+    return {currentValue, invested, change, changePct, count, ...none};
 }
 
 /**
@@ -504,9 +510,12 @@ const InvestmentsLanding = () => {
         let total = 0;
         // ak-s74k: percentages of a partial set would be wrong — wait for all six.
         if (portfolioReadiness !== "ready") return {items, total};
+        // ak-rrrr: an unpriced type makes the split unknown → no slices.
+        if (MSN_SUMMARY_KEYS.some((k) => state.summaries[k] && readMsnSummary(state.summaries[k]).currentValue === null)) {
+            return {items, total};
+        }
         MSN_SUMMARY_KEYS.forEach((k) => {
-            const s = state.summaries[k] as {currentValue?: number} | undefined;
-            const cv = Number(s?.currentValue) || 0;
+            const cv = readMsnSummary(state.summaries[k]).currentValue ?? 0;
             if (cv > 0) {
                 items.push({key: k, label: ASSET_LABEL[k], value: cv, pct: 0, color: ASSET_COLOR[k]});
                 total += cv;
@@ -685,10 +694,24 @@ const InvestmentsLanding = () => {
                         </button>
                     </div>
                     {portfolioTotals && heroAmt ? (
-                        <div className={style.heroAmount} title={`₹${formatCurrency(portfolioTotals.currentValue)}`}>
-                            <span className={style.heroWhole}>₹{heroAmt.whole}</span>
-                            <span className={style.heroDecimal}>{heroAmt.decimal}</span>
-                        </div>
+                        <>
+                            <div
+                                className={style.heroAmount}
+                                title={portfolioTotals.partial
+                                    ? `At least ₹${formatCurrency(portfolioTotals.currentValue)} · ${unpricedNote(portfolioTotals.unpricedHoldings)}`
+                                    : `₹${formatCurrency(portfolioTotals.currentValue)}`}
+                            >
+                                {/* ak-rrrr: unpriced holdings → a lower bound, marked "≥". */}
+                                <span className={style.heroWhole}>{portfolioTotals.partial ? "≥ " : ""}₹{heroAmt.whole}</span>
+                                <span className={style.heroDecimal}>{heroAmt.decimal}</span>
+                            </div>
+                            {portfolioTotals.partial && (
+                                <span className={style.heroNote}>{unpricedNote(portfolioTotals.unpricedHoldings)}</span>
+                            )}
+                            {!portfolioTotals.partial && portfolioTotals.staleHoldings > 0 && (
+                                <span className={style.heroNote}>{staleNote(portfolioTotals.priceAsOf)}</span>
+                            )}
+                        </>
                     ) : (
                         // ak-s74k: never a partial sum or the ₹0 placeholder.
                         <div
@@ -726,7 +749,7 @@ const InvestmentsLanding = () => {
                                 {dayChangeKnown
                                     ? `${dayChange >= 0 ? "+" : "−"}₹${formatCompact(Math.abs(dayChange))}`
                                     : "—"}
-                                {dayChangeKnown && portfolioTotals && portfolioTotals.currentValue > 0 && (
+                                {dayChangeKnown && portfolioTotals && !portfolioTotals.partial && portfolioTotals.currentValue > 0 && (
                                     <span className={style.heroMetricPct}>
                                         {" "}{dayChange >= 0 ? "+" : "−"}{Math.abs((dayChange / portfolioTotals.currentValue) * 100).toFixed(2)}%
                                     </span>
@@ -735,7 +758,7 @@ const InvestmentsLanding = () => {
                         </div>
                         <div className={style.heroMetric}>
                             <span className={style.heroMetricLabel}>Change</span>
-                            {portfolioTotals ? (
+                            {portfolioTotals && portfolioTotals.profit !== null && portfolioTotals.profitPct !== null ? (
                                 <span
                                     className={style.heroMetricValue}
                                     style={{color: portfolioTotals.profit >= 0 ? CLR_GAIN : CLR_LOSS}}
@@ -1336,9 +1359,18 @@ const InvestmentsLanding = () => {
                                 <span className={style.spacer}/>
                                 {renderCardActions(c.key, c.label)}
                             </div>
-                            <span className={style.assetCardValue}>
-                                {c.loaded ? `₹${formatCompact(c.currentValue)}` : "—"}
+                            <span
+                                className={style.assetCardValue}
+                                title={c.loaded && c.currentValue === null ? unpricedNote(c.unpricedCount) : undefined}
+                            >
+                                {c.loaded && c.currentValue !== null ? `₹${formatCompact(c.currentValue)}` : "—"}
                             </span>
+                            {c.loaded && c.currentValue === null && (
+                                <span className={style.assetCardNote}>{unpricedNote(c.unpricedCount)}</span>
+                            )}
+                            {c.loaded && c.currentValue !== null && c.staleCount > 0 && (
+                                <span className={style.assetCardNote}>{staleNote(c.priceAsOf)}</span>
+                            )}
                             {c.loaded && (
                             <div className={style.assetCardGrid}>
                                 <div className={style.assetCardCell}>
@@ -1351,18 +1383,18 @@ const InvestmentsLanding = () => {
                                     <span className={style.assetCardCellLabel}>Change</span>
                                     <span
                                         className={style.assetCardCellValue}
-                                        style={{color: c.change >= 0 ? CLR_GAIN : CLR_LOSS}}
+                                        style={c.change === null ? undefined : {color: c.change >= 0 ? CLR_GAIN : CLR_LOSS}}
                                     >
-                                        {c.change >= 0 ? "+" : "−"}₹{formatCompact(Math.abs(c.change))}
+                                        {c.change === null ? "—" : `${c.change >= 0 ? "+" : "−"}₹${formatCompact(Math.abs(c.change))}`}
                                     </span>
                                 </div>
                                 <div className={style.assetCardCell}>
                                     <span className={style.assetCardCellLabel}>Change %</span>
                                     <span
                                         className={style.assetCardCellValue}
-                                        style={{color: c.changePct >= 0 ? CLR_GAIN : CLR_LOSS}}
+                                        style={c.changePct === null ? undefined : {color: c.changePct >= 0 ? CLR_GAIN : CLR_LOSS}}
                                     >
-                                        {c.changePct >= 0 ? "+" : "−"}{Math.abs(c.changePct).toFixed(2)}%
+                                        {c.changePct === null ? "—" : `${c.changePct >= 0 ? "+" : "−"}${Math.abs(c.changePct).toFixed(2)}%`}
                                     </span>
                                 </div>
                             </div>
@@ -1411,7 +1443,7 @@ const InvestmentsLanding = () => {
                             </div>
                             <div className={style.assetCardEpgBody}>
                                 <span className={style.assetCardValue}>
-                                    {c.loaded ? `₹${formatCompact(c.currentValue)}` : "—"}
+                                    {c.loaded && c.currentValue !== null ? `₹${formatCompact(c.currentValue)}` : "—"}
                                 </span>
                                 {c.loaded && hero.hasData && (
                                 <span
@@ -1427,7 +1459,7 @@ const InvestmentsLanding = () => {
                                 <div
                                     className={style.assetCardEpgBarFill}
                                     style={{
-                                        width: c.currentValue > 0
+                                        width: c.currentValue !== null && c.currentValue > 0
                                             ? `${Math.min(100, (c.invested / c.currentValue) * 100)}%`
                                             : "0%",
                                     }}
@@ -1436,7 +1468,7 @@ const InvestmentsLanding = () => {
                             {c.loaded && (
                             <div className={style.assetCardEpgMeta}>
                                 <span>Invested ₹{formatCompact(c.invested)}</span>
-                                <span>Earned ₹{formatCompact(c.change)}</span>
+                                <span>Earned {c.change === null ? "—" : `₹${formatCompact(c.change)}`}</span>
                             </div>
                             )}
                             {renderCardFooter(c.key, c.route)}

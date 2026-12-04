@@ -121,12 +121,18 @@ export interface FileUploadParams {
 }
 
 export interface MSNSummaryResponse {
-    totalValue: number; // Represents Decimal, mapped to number
-    currentValue: number; // Represents Decimal, mapped to number
-    changePercent: number; // Represents Decimal, mapped to number
-    changeAmount: number | string; // Represents Decimal, mapped to number
+    totalValue: number; // invested; always a number (BE ak-0qi7)
+    // ak-rrrr (BE ak-0qi7): null TOGETHER when any holding is unpriced or
+    // valuation failed. Read via utils/portfolioTotals.readMsnSummary;
+    // never coerce to 0.
+    currentValue: number | null;
+    changePercent: number | null;
+    changeAmount: number | string | null;
     count: number; // Represents Integer, must be greater than 0
     marketStatus: boolean; // Represents Boolean
+    unpricedCount?: number;
+    staleCount?: number;
+    priceAsOf?: string | null;
 }
 
 export interface MSNRateResponse {
@@ -151,6 +157,11 @@ export interface MSNRateResponse {
     error?: string; // Set by backend (e.g. "API_FAILED") when live price fetch failed; lastPrice is unreliable.
 
     [key: string]: any;
+    // ak-rrrr (BE ak-0qi7): price fields may be null for unpriced rows.
+    unpriced?: boolean;
+    stale?: boolean;
+    priceAsOf?: string | null;
+    priceSource?: "cache" | "last_close" | string;
 }
 
 export interface MSNListResponse {

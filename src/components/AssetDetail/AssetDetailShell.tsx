@@ -57,9 +57,12 @@ export interface ViewLink {
 interface AssetDetailShellProps {
     asset: AssetKey;
     kicker: string;
-    /** Exact hero value in ₹; split into integer + small decimals. */
-    heroValue: number;
+    /** Exact hero value in ₹; split into integer + small decimals.
+     *  ak-rrrr: null = unknown (unpriced holdings) → "—", never ₹0. */
+    heroValue: number | null;
     heroTitle?: string;
+    /** ak-rrrr: small line under the hero value (unpriced / stale note). */
+    heroNote?: React.ReactNode;
     metrics: HeroMetric[];
     actions: AssetAction[];
     /** Page-specific block between hero and view nav (EPG metric tiles). */
@@ -98,6 +101,7 @@ const AssetDetailShell: React.FC<AssetDetailShellProps> = ({
     kicker,
     heroValue,
     heroTitle,
+    heroNote,
     metrics,
     actions,
     belowHero,
@@ -112,7 +116,7 @@ const AssetDetailShell: React.FC<AssetDetailShellProps> = ({
     children,
 }) => {
     const navigate = useNavigate();
-    const hero = inrParts(heroValue);
+    const hero = heroValue === null ? null : inrParts(heroValue);
 
     // View nav + content, defined once; wrapped beside the rail when present
     // (ak-v6xr), rendered as-is otherwise.
@@ -178,9 +182,14 @@ const AssetDetailShell: React.FC<AssetDetailShellProps> = ({
                 <div className={style.heroMain}>
                     <span className={style.kicker}>{kicker}</span>
                     <span className={style.heroValue} title={heroTitle}>
-                        {hero.int}
-                        <span className={style.heroDec}>{hero.dec}</span>
+                        {hero ? (
+                            <>
+                                {hero.int}
+                                <span className={style.heroDec}>{hero.dec}</span>
+                            </>
+                        ) : "—"}
                     </span>
+                    {heroNote && <span className={style.heroNote}>{heroNote}</span>}
                 </div>
                 <div className={style.metrics}>
                     {metrics.map((m) => (

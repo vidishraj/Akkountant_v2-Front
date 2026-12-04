@@ -6,6 +6,9 @@
 // invariant. Fixture values are synthetic.
 import {
     computePortfolioTotals,
+    readMsnSummary,
+    staleNote,
+    unpricedNote,
     initialSummaryStatus,
     portfolioTotalsIfReady,
     statusOnFetchError,
@@ -84,8 +87,9 @@ const t = portfolioTotalsIfReady(allLoaded, loadedSummaries);
 check("ready → totals present", t !== null, true);
 check("invested", round2(t!.invested), 2414);
 check("currentValue", round2(t!.currentValue), 2664.5);
-check("profit (lifetime P&L)", round2(t!.profit), 250.5);
-check("profitPct", round2(t!.profitPct), round2((250.5 / 2414) * 100));
+check("profit (lifetime P&L)", round2(t!.profit ?? NaN), 250.5);
+check("profitPct", round2(t!.profitPct ?? NaN), round2((250.5 / 2414) * 100));
+check("fully priced → not partial", [t!.partial, t!.unpricedHoldings], [false, 0]);
 
 // An asset that genuinely has nothing (loaded, zero) contributes nothing.
 const withEmptyNps = {...loadedSummaries, nps: {totalValue: "0.00", currentValue: "0.00", changeAmount: "0.00"}};
@@ -97,6 +101,32 @@ const t3 = computePortfolioTotals({...loadedSummaries, gold: {net: 0, netProfit:
 check("loaded-but-empty EPG asset is skipped", round2(t3.currentValue), 2464.5);
 
 check("zero invested → 0% (no divide-by-zero)", computePortfolioTotals(coldSummaries).profitPct, 0);
+
+// ── ak-rrrr: unpriced holdings are UNKNOWN, never ₹0 (BE ak-0qi7) ──────────
+const unpricedStocks = {totalValue: "1000", currentValue: null, changeAmount: null, changePercent: null, unpricedCount: 2, staleCount: 1, priceAsOf: "2026-12-03T10:00:00Z"};
+const v = readMsnSummary(unpricedStocks);
+check("null currentValue stays null (not 0)", v.currentValue, null);
+check("null change / changePct stay null", [v.change, v.changePct], [null, null]);
+check("invested is still the full amount", v.invested, 1000);
+check("counts + asOf read", [v.unpricedCount, v.staleCount, v.priceAsOf], [2, 1, "2026-12-03T10:00:00Z"]);
+check("empty type (invested 0) is 0, not unknown", readMsnSummary({totalValue: 0, currentValue: null}).currentValue, 0);
+check("string numbers parse", readMsnSummary({totalValue: "100", currentValue: "120.5", changeAmount: "20.5", changePercent: "20.5"}).currentValue, 120.5);
+const tp = computePortfolioTotals({...loadedSummaries, stocks: unpricedStocks});
+check("partial: flagged", tp.partial, true);
+check("partial: profit + % are unknown (never computed over a 0)", [tp.profit, tp.profitPct], [null, null]);
+check("partial: currentValue is the priced lower bound (stocks excluded, not added as 0)", round2(tp.currentValue), round2(2664.5 - 1200.5));
+check("partial: invested still counts the unpriced type", round2(tp.invested), 2414);
+check("partial: unpriced + stale holdings counted", [tp.unpricedHoldings, tp.staleHoldings], [2, 1]);
+const staleOnly = computePortfolioTotals({...loadedSummaries, mf: {totalValue: 500, currentValue: 450, changeAmount: -50, changePercent: -10, unpricedCount: 0, staleCount: 3, priceAsOf: "2026-12-02T09:00:00Z"}});
+check("stale-only type: priced, not partial, stale counted", [staleOnly.partial, staleOnly.staleHoldings, staleOnly.priceAsOf], [false, 3, "2026-12-02T09:00:00Z"]);
+check("oldest asOf wins", computePortfolioTotals({...loadedSummaries,
+    mf: {totalValue: 500, currentValue: 450, staleCount: 1, priceAsOf: "2026-12-02T09:00:00Z"},
+    nps: {totalValue: 100, currentValue: 110, staleCount: 1, priceAsOf: "2026-11-30T09:00:00Z"}}).priceAsOf, "2026-11-30T09:00:00Z");
+check("unpriced note singular/plural", [unpricedNote(1), unpricedNote(3)], ["price unavailable for 1 holding", "price unavailable for 3 holdings"]);
+check("unpriced note without a count", unpricedNote(0), "price unavailable for some holdings");
+check("stale note (IST time)", staleNote("2026-12-03T10:00:00Z"), "prices as of 3 Dec, 15:30");
+check("stale note (date only)", staleNote("2026-12-03"), "prices as of 3 Dec");
+check("stale note without a time", staleNote(null), "prices may be stale");
 
 if (failures > 0) {
     console.log(`\n${failures} check(s) failed`);

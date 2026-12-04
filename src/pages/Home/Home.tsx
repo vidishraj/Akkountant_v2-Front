@@ -6,7 +6,7 @@ import {
 } from "../../services/GoogleApiUtils.tsx";
 import {useMSNContext} from "../../contexts/MSNContext.tsx";
 import {useInvestmentSummaries} from "../../hooks/useInvestmentSummaries.ts";
-import {MSN_SUMMARY_KEYS} from "../../utils/portfolioTotals.ts";
+import {MSN_SUMMARY_KEYS, staleNote, unpricedNote} from "../../utils/portfolioTotals.ts";
 import {buildAttentionItems, digestStaleSinceLabel as formatDigestStaleSince} from "../../utils/attentionItems.ts";
 import {useKite} from "../../contexts/KiteContext.tsx";
 import {useWealthDigest} from "../../contexts/WealthDigestContext.tsx";
@@ -542,7 +542,7 @@ const Home = () => {
             label: "Investments",
             sub: hide || !portfolioTotals
                 ? "6 asset types"
-                : `₹${formatCompact(portfolioTotals.currentValue)} · 6 asset types`,
+                : `${portfolioTotals.partial ? "≥ " : ""}₹${formatCompact(portfolioTotals.currentValue)} · 6 asset types`,
             subColor: "var(--color-neutral-500)",
             href: "/investments",
         },
@@ -683,7 +683,10 @@ const Home = () => {
                             navigate("/investments");
                         }}
                         className={`${style.kpiTile} ${style.kpiHero}`}
-                        title={hide || !portfolioTotals ? "" : `₹${formatCurrency(portfolioTotals.currentValue)}`}
+                        title={hide || !portfolioTotals ? "" : portfolioTotals.partial
+                            // ak-rrrr: unpriced holdings are unknown → the total is a lower bound.
+                            ? `At least ₹${formatCurrency(portfolioTotals.currentValue)} · ${unpricedNote(portfolioTotals.unpricedHoldings)}`
+                            : `₹${formatCurrency(portfolioTotals.currentValue)}`}
                     >
                         <span className={style.kpiKicker}>
                             Portfolio · 6 asset types
@@ -694,7 +697,10 @@ const Home = () => {
                             <div className={style.kpiHeroMoney}>
                                 <span className={style.kpiHeroValue}>
                                     {portfolioTotals ? (
-                                        money(portfolioTotals.currentValue, hide, true)
+                                        <>
+                                            {portfolioTotals.partial && !hide ? "≥ " : ""}
+                                            {money(portfolioTotals.currentValue, hide, true)}
+                                        </>
                                     ) : (
                                         // ak-s74k: never a partial sum or the ₹0
                                         // placeholder — unknown until all six load.
@@ -712,7 +718,7 @@ const Home = () => {
                                     {portfolioTotals ? (
                                         <>
                                             Invested {money(portfolioTotals.invested, hide, true)}
-                                            {portfolioTotals.invested > 0 && (
+                                            {portfolioTotals.invested > 0 && portfolioTotals.profitPct !== null && portfolioTotals.profit !== null && (
                                                 <>
                                                     {" · "}
                                                     <span style={{color: portfolioTotals.profit >= 0 ? CLR_GAIN : CLR_LOSS}}>
@@ -720,6 +726,16 @@ const Home = () => {
                                                         {portfolioTotals.profitPct.toFixed(2)}%
                                                     </span>
                                                 </>
+                                            )}
+                                            {portfolioTotals.partial && (
+                                                <span className={style.kpiUnknown} title="P&L and the exact total are unknown until every holding has a price">
+                                                    {" · "}{unpricedNote(portfolioTotals.unpricedHoldings)}
+                                                </span>
+                                            )}
+                                            {!portfolioTotals.partial && portfolioTotals.staleHoldings > 0 && (
+                                                <span className={style.kpiUnknown}>
+                                                    {" · "}{staleNote(portfolioTotals.priceAsOf)}
+                                                </span>
                                             )}
                                             {portfolioStale && (
                                                 <span

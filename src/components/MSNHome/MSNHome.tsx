@@ -16,6 +16,7 @@ import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext.tsx";
 import AssetDetailShell, {type AssetAction, type HeroMetric} from "../AssetDetail/AssetDetailShell.tsx";
 import {fetchSecurityScheme} from "../../services/investmentService.ts";
 import {getRowDayChangeAmount} from "../../utils/holdings.ts";
+import {readMsnSummary, staleNote, unpricedNote} from "../../utils/portfolioTotals.ts";
 import {formatCompact, formatCurrency} from "../WealthDigest/formatters.ts";
 import type {MSNListResponse, MSNSummaryResponse} from "../../utils/interfaces.ts";
 import {HOLDINGS_SORT_OPTIONS, holdingRowKey, type HoldingsSortKey} from "./holdingsSort.ts";
@@ -109,18 +110,24 @@ function deriveMsnHero(
     summary: MSNSummaryResponse | undefined,
     list: MSNListResponse[] | undefined,
 ): {
-    currentValue: number;
+    currentValue: number | null;
     invested: number;
-    profit: number;
-    profitPct: number;
+    profit: number | null;
+    profitPct: number | null;
     dayChange: number;
     dayChangeKnown: boolean;
     count: number;
+    unpricedCount: number;
+    staleCount: number;
+    priceAsOf: string | null;
 } {
-    const currentValue = Number(summary?.currentValue) || 0;
-    const invested = Number(summary?.totalValue) || 0;
-    const profit = Number(summary?.changeAmount) || 0;
-    const profitPct = invested !== 0 ? (profit / invested) * 100 : 0;
+    // ak-rrrr (BE ak-0qi7): an unpriced holding makes value / change / %
+    // UNKNOWN (null), never ₹0 / −100%.
+    const v = readMsnSummary(summary);
+    const currentValue = v.currentValue;
+    const invested = v.invested;
+    const profit = v.change;
+    const profitPct = v.changePct ?? (profit !== null && invested !== 0 ? (profit / invested) * 100 : profit === null ? null : 0);
     const count = Number(summary?.count) || 0;
 
     let dayChange = 0;
@@ -138,7 +145,10 @@ function deriveMsnHero(
     const dayChangeKnown = anyRows && !anyUnknown;
     if (!dayChangeKnown) dayChange = 0;
 
-    return {currentValue, invested, profit, profitPct, dayChange, dayChangeKnown, count};
+    return {
+        currentValue, invested, profit, profitPct, dayChange, dayChangeKnown, count,
+        unpricedCount: v.unpricedCount, staleCount: v.staleCount, priceAsOf: v.priceAsOf,
+    };
 }
 
 const MSNHome = () => {
@@ -303,12 +313,16 @@ const MSNHome = () => {
     // BE-authoritative and shows "—" when the day basis is unknown.
     const metrics: HeroMetric[] = [
         {label: "Invested", value: `₹${formatCurrency(hero.invested)}`},
-        {label: "Change", value: signedInr(hero.profit), tone: toneOf(hero.profit)},
-        {
-            label: "% Change",
-            value: `${hero.profitPct >= 0 ? "+" : "−"}${Math.abs(hero.profitPct).toFixed(2)}%`,
-            tone: toneOf(hero.profitPct),
-        },
+        hero.profit === null
+            ? {label: "Change", value: "—", tone: "muted", title: unpricedNote(hero.unpricedCount)}
+            : {label: "Change", value: signedInr(hero.profit), tone: toneOf(hero.profit)},
+        hero.profitPct === null
+            ? {label: "% Change", value: "—", tone: "muted", title: unpricedNote(hero.unpricedCount)}
+            : {
+                label: "% Change",
+                value: `${hero.profitPct >= 0 ? "+" : "−"}${Math.abs(hero.profitPct).toFixed(2)}%`,
+                tone: toneOf(hero.profitPct),
+            },
         {
             label: "Today",
             value: hero.dayChangeKnown
@@ -528,7 +542,10 @@ const MSNHome = () => {
                 asset={assetKey}
                 kicker={assetKey === "stocks" ? `Stocks · ${hero.count} holding${hero.count === 1 ? "" : "s"}` : assetTitle}
                 heroValue={hero.currentValue}
-                heroTitle={`₹${formatCurrency(hero.currentValue)}`}
+                heroTitle={hero.currentValue === null ? unpricedNote(hero.unpricedCount) : `₹${formatCurrency(hero.currentValue)}`}
+                heroNote={hero.currentValue === null
+                    ? unpricedNote(hero.unpricedCount)
+                    : hero.staleCount > 0 ? staleNote(hero.priceAsOf) : undefined}
                 metrics={metrics}
                 actions={actions}
                 primaryView={{key: "holdings", label: "Holdings"}}

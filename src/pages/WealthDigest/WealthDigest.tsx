@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMSNContext } from "../../contexts/MSNContext.tsx";
 import { useInvestmentSummaries } from "../../hooks/useInvestmentSummaries.ts";
+import { readMsnSummary, staleNote, unpricedNote } from "../../utils/portfolioTotals.ts";
 import { useWealthDigest } from "../../contexts/WealthDigestContext.tsx";
 import { useAgentChatBridge } from "../../contexts/AgentChatBridgeContext.tsx";
 import { useKite } from "../../contexts/KiteContext.tsx";
@@ -212,8 +213,11 @@ function deriveAllocation(
   totalCurrentValue: number
 ): { key: string; label: string; value: number; pct: number }[] {
   const out: { key: string; label: string; value: number; pct: number }[] = [];
+  // ak-rrrr: an unpriced type makes the split unknown; shares over a lower-
+  // bound total would be wrong, so show the donut's empty state instead.
+  if (MSN_KEYS.some((k) => summaries[k] && readMsnSummary(summaries[k]).currentValue === null)) return [];
   MSN_KEYS.forEach((k) => {
-    const cv = Number(summaries[k]?.currentValue) || 0;
+    const cv = readMsnSummary(summaries[k]).currentValue ?? 0;
     if (cv > 0) {
       out.push({
         key: k,
@@ -307,10 +311,12 @@ const WealthDigest = () => {
         ? {
             totalInvestment: portfolioTotals.invested,
             currentValue: portfolioTotals.currentValue,
+            // ak-rrrr: null when a type is unpriced (never computed over 0).
             profit: portfolioTotals.profit,
             profitPercentage: portfolioTotals.profitPct,
+            partial: portfolioTotals.partial,
           }
-        : { totalInvestment: 0, currentValue: 0, profit: 0, profitPercentage: 0 },
+        : { totalInvestment: 0, currentValue: 0, profit: 0 as number | null, profitPercentage: 0 as number | null, partial: false },
     [portfolioTotals]
   );
   const movers = useMemo(() => deriveMovers(state.lists), [state.lists]);
@@ -523,11 +529,11 @@ const WealthDigest = () => {
         <StatTile
           hero
           label="Total"
-          value={portfolioTotals ? `₹${formatCompact(totals.currentValue)}` : "—"}
+          value={portfolioTotals ? `${totals.partial ? "≥ " : ""}₹${formatCompact(totals.currentValue)}` : "—"}
           valueTone={portfolioTotals ? undefined : "muted"}
           title={
             portfolioTotals
-              ? `₹${formatCurrency(totals.currentValue)} · invested ₹${formatCurrency(totals.totalInvestment)}`
+              ? `${totals.partial ? `At least ₹${formatCurrency(totals.currentValue)} (${unpricedNote(portfolioTotals.unpricedHoldings)})` : `₹${formatCurrency(totals.currentValue)}`} · invested ₹${formatCurrency(totals.totalInvestment)}`
               : portfolioReadiness === "error"
                 ? "Some holdings failed to load — total unknown"
                 : "Loading holdings…"
@@ -538,7 +544,7 @@ const WealthDigest = () => {
             ) : (
               <>
                 Invested ₹{formatCompact(totals.totalInvestment)}
-                {totals.totalInvestment !== 0 && (
+                {totals.totalInvestment !== 0 && totals.profit !== null && totals.profitPercentage !== null && (
                   <>
                     {" · "}
                     <span
@@ -555,6 +561,8 @@ const WealthDigest = () => {
                     </span>
                   </>
                 )}
+                {totals.partial && portfolioTotals && ` · ${unpricedNote(portfolioTotals.unpricedHoldings)}`}
+                {!totals.partial && portfolioTotals && portfolioTotals.staleHoldings > 0 && ` · ${staleNote(portfolioTotals.priceAsOf)}`}
                 {portfolioStale && " · may be stale"}
               </>
             )
@@ -589,7 +597,8 @@ const WealthDigest = () => {
               : "Day change"
           }
           sub={
-            movers.hasData && totals.currentValue > 0
+            // ak-rrrr: a % over a lower-bound total would overstate it.
+            movers.hasData && totals.currentValue > 0 && !totals.partial
               ? `${signed(movers.totalDayChange)}${Math.abs((movers.totalDayChange / totals.currentValue) * 100).toFixed(2)}% · day change`
               : "Day change"
           }
