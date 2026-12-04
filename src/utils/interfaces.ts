@@ -43,6 +43,7 @@ export interface Transaction {
     referenceID: string; // Unique reference ID for the transaction
     source: string; // Source of the transaction data
     tag: string; // Any tag associated with the transaction (optional, can be empty)
+    note?: string | null; // ak-ep4i: personal annotation (never changes amount/date)
     user: string; // User ID associated with the transaction,
     [key: string]: any; // Index signature to allow additional string-based properties
 }

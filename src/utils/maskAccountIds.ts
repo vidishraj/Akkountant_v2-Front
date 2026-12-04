@@ -7,6 +7,8 @@
 // flag in component state only, so it resets on unmount and isn't persisted.
 
 const DOTS = "••••";
+// keepFirst4 only from 14 digits, so at most 8 of 14+ digits are shown.
+export const KEEP_FIRST4_MIN = 14;
 const last4 = (digits: string): string => digits.replace(/\D/g, "").slice(-4);
 
 // Money must never be masked: a digit run directly followed by a decimal or
@@ -29,6 +31,23 @@ export const MASK_INPUT_MAX = 512;
 // "FY2026", "AY2025", "CY2024" are years, not client codes.
 const YEAR_PREFIX = /^(fy|ay|cy)$/i;
 
+export interface MaskOptions {
+    /**
+     * ak-9z54 / ak-ojuw#2 — bank-memo mode. Memos carry amounts as bare digit
+     * runs ("Salary NOV 2026 250000"), so: grouped numbers (rule 6) only count
+     * when DASH-separated (a space-separated "2026 250000" is a year + an
+     * amount), and plain runs (rule 7) need 9+ digits (Indian account and
+     * UPI/IMPS reference numbers are 9–18 digits; memo amounts are shorter).
+     */
+    memo?: boolean;
+    /**
+     * Ledger design format for long runs (14+ digits): keep the first 4 and
+     * last 4 ("8402••••1746"). Shorter runs always become dots + last 4: at
+     * 12 digits, first 4 + last 4 would reveal 8 of 12 (ak-2gw0).
+     */
+    keepFirst4?: boolean;
+}
+
 /**
  * Masks, in order:
  * 1. UPI IDs ("name.x@okicici") → first 2 chars + dots + "@handle". Email
@@ -48,8 +67,14 @@ const YEAR_PREFIX = /^(fy|ay|cy)$/i;
  * amounts, quantities ("1234567 units"), scrip codes ("BSE 500325"), ISINs
  * and tickers are left alone. Input over MASK_INPUT_MAX chars is truncated.
  */
-export function maskAccountIds(text: string | null | undefined): string {
+export function maskAccountIds(text: string | null | undefined, opts: MaskOptions = {}): string {
     if (!text) return text ?? "";
+    const groupSep = opts.memo ? "-" : "[ -]";
+    const plainMin = opts.memo ? 9 : 6;
+    const tail = (m: string): string => {
+        const d = m.replace(/\D/g, "");
+        return opts.keepFirst4 && d.length >= KEEP_FIRST4_MIN ? `${d.slice(0, 4)}${DOTS}${d.slice(-4)}` : `${DOTS}${last4(d)}`;
+    };
     const input = text.length > MASK_INPUT_MAX ? `${text.slice(0, MASK_INPUT_MAX)}…` : text;
     return input
         // 1. UPI
@@ -67,17 +92,17 @@ export function maskAccountIds(text: string | null | undefined): string {
         .replace(/\b[Xx*]{2,}(\d{4})\b/g, `${DOTS}$1`)
         // 6. grouped (spaced / dashed) numbers
         .replace(
-            new RegExp(`${NOT_MONEY_BEFORE}${NOT_SCRIP_BEFORE}\\b\\d{2,6}(?:[ -]\\d{2,6}){1,4}\\b${NOT_MONEY_AFTER}${NOT_QTY_AFTER}`, "gi"),
-            (m) => (m.replace(/\D/g, "").length >= 9 ? `${DOTS}${last4(m)}` : m),
+            new RegExp(`${NOT_MONEY_BEFORE}${NOT_SCRIP_BEFORE}\\b\\d{2,6}(?:${groupSep}\\d{2,6}){1,4}\\b${NOT_MONEY_AFTER}${NOT_QTY_AFTER}`, "gi"),
+            (m) => (m.replace(/\D/g, "").length >= 9 ? tail(m) : m),
         )
         // 7. plain long runs
         .replace(
-            new RegExp(`${NOT_MONEY_BEFORE}${NOT_SCRIP_BEFORE}\\b\\d{6,}\\b${NOT_MONEY_AFTER}${NOT_QTY_AFTER}`, "gi"),
-            (m) => `${DOTS}${last4(m)}`,
+            new RegExp(`${NOT_MONEY_BEFORE}${NOT_SCRIP_BEFORE}\\b\\d{${plainMin},}\\b${NOT_MONEY_AFTER}${NOT_QTY_AFTER}`, "gi"),
+            (m) => tail(m),
         );
 }
 
 /** True when masking would change the text, i.e. it carries an identifier. */
-export function containsAccountId(text: string | null | undefined): boolean {
-    return !!text && maskAccountIds(text) !== text;
+export function containsAccountId(text: string | null | undefined, opts: MaskOptions = {}): boolean {
+    return !!text && maskAccountIds(text, opts) !== text;
 }

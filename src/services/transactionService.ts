@@ -183,3 +183,51 @@ export async function deleteFile(fileId: string): Promise<any> {
         params: {fileId: fileId},
     }).then((res) => res));
 }
+/**
+ * ak-0dgh (contract ak-ep4i): transaction annotations. Category and note
+ * never change the imported amount/date — they are annotations only.
+ * Errors come back as {error, code}.
+ */
+export interface CategoryRuleInput {
+    pattern: string;
+    apply_to_existing: boolean;
+}
+
+export interface CategoryResult {
+    reference_id: string;
+    category: string | null;
+    rule: null | {id: number | string; pattern: string; category: string; applied_to_existing: number};
+}
+
+export async function setTransactionCategory(
+    referenceId: string,
+    category: string | null,
+    rule?: CategoryRuleInput,
+): Promise<CategoryResult> {
+    const body: {category: string | null; rule?: CategoryRuleInput} = {category};
+    if (rule) body.rule = rule;
+    return queueRequest(() =>
+        axios
+            .put(`/transactions/${encodeURIComponent(referenceId)}/category`, body, {cache: false})
+            .then((res) => res.data)
+    );
+}
+
+export async function setTransactionNote(
+    referenceId: string,
+    note: string | null,
+): Promise<{reference_id: string; note: string | null}> {
+    return queueRequest(() =>
+        axios
+            .put(`/transactions/${encodeURIComponent(referenceId)}/note`, {note}, {cache: false})
+            .then((res) => res.data)
+    );
+}
+
+export async function fetchTransactionCategories(): Promise<string[]> {
+    return queueRequest(() =>
+        axios
+            .get('/transactions/categories', {cache: false})
+            .then((res) => (Array.isArray(res.data?.categories) ? res.data.categories : []))
+    );
+}

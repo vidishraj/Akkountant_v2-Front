@@ -108,6 +108,28 @@ decoys.forEach((d, i) => {
 });
 check("CSP blocks remote images (img-src has no http/https)", /img-src[^;]*https?:/.test(EMAIL_BODY_CSP), false);
 
+// ak-9z54 / ak-ojuw#2: bank-memo mode never masks amounts (synthetic data).
+const M = {memo: true};
+check("memo: amount after a year stays", maskAccountIds("Salary NOV 2026 250000", M), "Salary NOV 2026 250000");
+check("memo: 7-digit amount stays", maskAccountIds("NEFT CR SAMPLE CO 1250000", M), "NEFT CR SAMPLE CO 1250000");
+check("memo: 8-digit date stays", maskAccountIds("Interest till 20261001", M), "Interest till 20261001");
+check("memo: 14-digit account masked", maskAccountIds("Sweep Trf From: 84021234561746", M), "Sweep Trf From: ••••1746");
+check("memo: 12-digit UPI ref masked", maskAccountIds("UPI/123456789012/SAMPLE", M), "UPI/••••9012/SAMPLE");
+check("memo: dashed account masked", maskAccountIds("To 5010-0123-4567 ok", M), "To ••••4567 ok");
+check("memo: dashed date stays", maskAccountIds("Interest paid till 30-09-2026", M), "Interest paid till 30-09-2026");
+check("memo: spaced groups stay (year + amount)", maskAccountIds("Bill 2026 99999 paid", M), "Bill 2026 99999 paid");
+check("memo: decimal amount stays", maskAccountIds("Charge 123456789.50 applied", M), "Charge 123456789.50 applied");
+check("memo keepFirst4: 14 digits → first4+last4",
+    maskAccountIds("Sweep Trf From: 84021234561746", {memo: true, keepFirst4: true}), "Sweep Trf From: 8402••••1746");
+check("memo keepFirst4: 10 digits → last4 only",
+    maskAccountIds("A/c 6272000556", {memo: true, keepFirst4: true}), "A/c ••••0556");
+check("memo keepFirst4: 12 digits → last4 only (8 of 12 would leak)",
+    maskAccountIds("Ref 501001234567", {memo: true, keepFirst4: true}), "Ref ••••4567");
+check("memo keepFirst4: 13 digits → last4 only",
+    maskAccountIds("Ref 5010012345678", {memo: true, keepFirst4: true}), "Ref ••••5678");
+check("default mode unchanged: spaced phone masked", maskAccountIds("Call 98765 43210"), "Call ••••3210");
+check("containsAccountId memo: amount-only memo", containsAccountId("Salary NOV 2026 250000", M), false);
+
 if (failures > 0) {
     console.log(`\n${failures} mask check(s) FAILED`);
     process.exit(1);

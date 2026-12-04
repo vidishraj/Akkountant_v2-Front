@@ -19,11 +19,12 @@ import FileFilterCompact from "../../components/FileFilterComponent/FileFilterCo
 import SortedBy from "../../components/SortComponent.tsx";
 import FileSummary from "../../components/FileSummaryComponent/FileSummary.tsx";
 import AgentChat from "../../components/AgentChat/AgentChat.tsx";
+import TransactionDetailDrawer from "../../components/TransactionDetailDrawer/TransactionDetailDrawer.tsx";
+import {maskAccountIds} from "../../utils/maskAccountIds.ts";
 import useModalA11y from "../../hooks/useModalA11y.ts";
 import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext.tsx";
 import {useMessage} from "../../contexts/MessageContext.tsx";
 import {formatCompact, formatCurrency} from "../../components/WealthDigest/formatters.ts";
-import {formatDateString} from "../../utils/util.tsx";
 import {formatLedgerDay} from "../../utils/wireDate.ts";
 import type {FileDetails, Transaction} from "../../utils/interfaces.ts";
 import style from "./Transaction.module.scss";
@@ -92,6 +93,9 @@ import React, {useRef} from "react";
 
 // ak-5aw4: bank labels + the statements allow-list come from
 // utils/bankLabels (shared map incl. the ak-iu8i banks); no local copies.
+
+// ak-9z54: ledger memo masking — memo mode + design "8402••••1746" format.
+const MEMO_MASK = {memo: true, keepFirst4: true} as const;
 
 const CLR_GAIN = "oklch(0.80 0.13 155)";
 const CLR_LOSS = "oklch(0.74 0.15 25)";
@@ -560,6 +564,12 @@ const Transactions = () => {
     // scenarios. Click the Amount column header → blur all amount cells;
     // click again → reveal.
     const [amountsHidden, setAmountsHidden] = useState<boolean>(false);
+    // ak-9z54: account / reference numbers in memos are masked by default
+    // (design "Show account numbers"). Component state only — never persisted,
+    // resets on unmount. Memo mode never masks amounts (ak-ojuw#2).
+    const [revealIds, setRevealIds] = useState<boolean>(false);
+    const memoText = (details: string | null | undefined): string =>
+        revealIds ? (details ?? "") : maskAccountIds(details, MEMO_MASK);
 
     // Client-side mobile detection via resize — drops MUI's useMediaQuery.
     const [isMobile, setIsMobile] = useState<boolean>(
@@ -699,24 +709,8 @@ const Transactions = () => {
     const debit = state.transactions.debits;
     const net = state.transactions.net;
 
-    // Detail drawer a11y via FE-7's shared useModalA11y hook (focus-on-open,
-    // focus-restore, tab-trap). Esc-to-close stays inline per the hook's
-    // explicit design decision.
-    const detailRef = useRef<HTMLDivElement | null>(null);
-    useModalA11y({
-        open: detailTx !== null,
-        panelRef: detailRef as React.RefObject<HTMLElement>,
-    });
-
-    const closeDetail = () => setDetailTx(null);
-    useEffect(() => {
-        if (!detailTx) return;
-        const onKey = (e: KeyboardEvent) => {
-            if (e.key === "Escape") closeDetail();
-        };
-        document.addEventListener("keydown", onKey);
-        return () => document.removeEventListener("keydown", onKey);
-    }, [detailTx]);
+    // ak-0dgh: the drawer owns its a11y (focus trap, Esc, backdrop).
+    const closeDetail = useCallback(() => setDetailTx(null), []);
 
     // ak-cqfn: mobile-sidebar a11y. Same shared hook (focus-on-open to the
     // close button, focus-restore, tab-trap). The pre-ak-cqfn surface had
@@ -853,6 +847,15 @@ const Transactions = () => {
                     the ledger head (design's head-right ghost action). */}
                 <button
                     type="button"
+                    onClick={() => setRevealIds((v) => !v)}
+                    className={`btn btn-ghost ${style.ledgerHeadBtn}`}
+                    aria-pressed={revealIds}
+                >
+                    <i className={`ph ${revealIds ? "ph-eye-slash" : "ph-eye"}`} aria-hidden="true"/>
+                    {revealIds ? "Mask account numbers" : "Show account numbers"}
+                </button>
+                <button
+                    type="button"
                     onClick={() => setAmountsHidden((v) => !v)}
                     className={`btn btn-ghost ${style.ledgerHeadBtn}`}
                     aria-pressed={amountsHidden}
@@ -905,7 +908,7 @@ const Transactions = () => {
                                     </span>
                                     <span role="cell" className={style.txnColDesc}>
                                         <span className={style.txnDescText}>
-                                            {txn.details || "—"}
+                                            {memoText(txn.details) || "—"}
                                         </span>
                                         <span className={style.txnDescBank}>{bankName(txn.bank)}</span>
                                     </span>
@@ -1135,149 +1138,15 @@ const Transactions = () => {
             )}
             </div>
 
-            {/* Transaction detail drawer (FE-8 brief 05 ask). PII posture:
-                amount + bank + date + details + reference ID. Raw email
-                body / receipt contents are NOT surfaced here — any future
-                "View email" affordance would be reveal-on-explicit-action.
-                a11y via FE-7's useModalA11y shared hook. */}
-            {detailTx && (
-                <>
-                    <div
-                        className={style.detailBackdrop}
-                        onClick={closeDetail}
-                        role="presentation"
-                    />
-                    <aside
-                        className={style.detailDrawer}
-                        ref={detailRef}
-                        role="dialog"
-                        aria-modal="true"
-                        aria-label="Transaction detail"
-                        tabIndex={-1}
-                    >
-                        <div className={style.detailHeader}>
-                            <span className={style.detailKicker}>
-                                {formatDateString(detailTx.date)}
-                            </span>
-                            <button
-                                type="button"
-                                onClick={closeDetail}
-                                className={`btn btn-icon ${style.detailCloseBtn}`}
-                                aria-label="Close detail"
-                            >
-                                <i className="ph ph-x"/>
-                            </button>
-                        </div>
-                        <div className={style.detailAmountRow}>
-                            <span
-                                className={style.detailAmount}
-                                style={{color: parseFloat(detailTx.amount) >= 0 ? CLR_GAIN : CLR_LOSS}}
-                            >
-                                {parseFloat(detailTx.amount) >= 0 ? "+" : "−"}₹
-                                {formatCurrency(Math.abs(parseFloat(detailTx.amount)))}
-                            </span>
-                        </div>
-                        <dl className={style.detailMeta}>
-                            <div className={style.detailMetaRow}>
-                                <dt>Description</dt>
-                                <dd>{detailTx.details || "—"}</dd>
-                            </div>
-                            <div className={style.detailMetaRow}>
-                                <dt>Bank</dt>
-                                <dd>{bankName(detailTx.bank)}</dd>
-                            </div>
-                            <div className={style.detailMetaRow}>
-                                <dt>Category / tag</dt>
-                                <dd>
-                                    {detailTx.tag ? (
-                                        <span className={style.txnCategoryChip}>{detailTx.tag}</span>
-                                    ) : (
-                                        <span className={style.txnCategoryPlaceholder}>
-                                            Not categorized yet
-                                        </span>
-                                    )}
-                                </dd>
-                            </div>
-                            <div className={style.detailMetaRow}>
-                                <dt>Source</dt>
-                                <dd>{detailTx.source || "—"}</dd>
-                            </div>
-                            <div className={style.detailMetaRow}>
-                                <dt>Reference ID</dt>
-                                <dd className={style.detailRefId}>{detailTx.referenceID}</dd>
-                            </div>
-                        </dl>
-
-                        {/* ak-inli: Links section + Find-similar CTA. All
-                            three actions dispatch through the AgentChatBridge
-                            with pre-filled payloads — the agent's existing
-                            tool-use surface handles the actual behavior, so
-                            no new BE contract is introduced. Drawer closes
-                            after dispatch so the opened agent drawer isn't
-                            layered under the detail drawer. */}
-                        <div className={style.detailLinks}>
-                            <div className={style.detailLinksLabel}>Links</div>
-                            <div className={style.detailLinksRow}>
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        setAgentCommand({
-                                            type: "send_message",
-                                            payload: `Attach a file from my Files vault to transaction ${detailTx.referenceID} (${detailTx.details ?? "no description"}, ₹${formatCurrency(Math.abs(parseFloat(detailTx.amount)))}).`,
-                                            timestamp: Date.now(),
-                                        });
-                                        closeDetail();
-                                    }}
-                                    className={`btn btn-secondary ${style.detailLinkBtn}`}
-                                >
-                                    <i className="ph ph-paperclip" aria-hidden="true"/>
-                                    <span>Attach from Files</span>
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        setAgentCommand({
-                                            type: "send_message",
-                                            payload: `Link transaction ${detailTx.referenceID} (${detailTx.details ?? "no description"}, ₹${formatCurrency(Math.abs(parseFloat(detailTx.amount)))}) to an investment holding.`,
-                                            timestamp: Date.now(),
-                                        });
-                                        closeDetail();
-                                    }}
-                                    className={`btn btn-secondary ${style.detailLinkBtn}`}
-                                >
-                                    <i className="ph ph-chart-line-up" aria-hidden="true"/>
-                                    <span>Link investment</span>
-                                </button>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setAgentCommand({
-                                        type: "send_message",
-                                        payload: `Find similar transactions to ${detailTx.referenceID}: "${detailTx.details ?? ""}" on ${formatDateString(detailTx.date)} for ₹${formatCurrency(Math.abs(parseFloat(detailTx.amount)))}.`,
-                                        timestamp: Date.now(),
-                                    });
-                                    closeDetail();
-                                }}
-                                className={`btn btn-primary ${style.detailFindSimilarBtn}`}
-                            >
-                                <i className="ph ph-sparkle" aria-hidden="true"/>
-                                <span>Find similar with assistant</span>
-                            </button>
-                        </div>
-
-                        <div className={style.detailFooter}>
-                            {/* §10 receipts / auto-export: this surface intentionally
-                                has NO auto-copy / auto-export affordance. Users can
-                                select text with their mouse — explicit action only. */}
-                            <span className={style.detailFooterNote}>
-                                <i className="ph ph-shield-check" aria-hidden/>
-                                Raw email / receipt contents are not displayed here.
-                            </span>
-                        </div>
-                    </aside>
-                </>
-            )}
+            {/* ak-0dgh: detail drawer extracted to TransactionDetailDrawer
+                (design header/memo/meta/category/note; ak-ep4i contract). */}
+            <TransactionDetailDrawer
+                txn={detailTx}
+                onClose={closeDetail}
+                onAgent={dispatchAgent}
+                revealIds={revealIds}
+                onChanged={refreshTransactions}
+            />
 
             <AgentChat agentType="transaction" onMutation={handleAgentMutation}/>
         </div>

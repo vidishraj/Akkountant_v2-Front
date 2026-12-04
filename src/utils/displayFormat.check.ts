@@ -59,6 +59,7 @@ check("bad date → ''", activityDate("nope"), "");
 check("memo kept, whitespace collapsed", activityMemo("  ATM Cash   Withdrawal\n7-11 "), "ATM Cash Withdrawal 7-11");
 check("memo account masked", activityMemo("Sweep Trf From: 84021234561746"), "Sweep Trf From: ••••1746");
 check("memo empty → 'Transaction'", activityMemo(""), "Transaction");
+check("memo amount not masked (ak-ojuw#2)", activityMemo("Salary NOV 2026 250000"), "Salary NOV 2026 250000");
 
 // ak-nann: digest lede markdown.
 check("lede bold stripped", stripInlineMarkdown("Your portfolio is **up 6.97%** this week."), "Your portfolio is up 6.97% this week.");

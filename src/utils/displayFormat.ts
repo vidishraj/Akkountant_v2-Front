@@ -90,7 +90,8 @@ export function invoiceAmount(amount: number | string | null | undefined, curren
  */
 export function activityMemo(details: string | null | undefined): string {
     const collapsed = (details || "").replace(/\s+/g, " ").trim();
-    return collapsed ? maskAccountIds(collapsed) : "Transaction";
+    // ak-ojuw#2: memo mode — never masks amounts embedded in the memo.
+    return collapsed ? maskAccountIds(collapsed, {memo: true}) : "Transaction";
 }
 
 /**
