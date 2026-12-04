@@ -278,9 +278,17 @@ export async function startJob(
     return response;
 }
 
+/**
+ * ak-recs: /fetchTimeStamps returns a FLAT map of investment data-file
+ * freshness, `{NPSRate, GoldRate, MFRate, …: HTTP-date | null}` — not a
+ * `{jobs: …}` wrapper (the dialog read `data.jobs` and always showed empty).
+ * BE shape unchanged (cronAgent / agent tools / WealthDigest read it).
+ */
+export type DataFileTimestamps = Record<string, string | null>;
+
 export async function getFileTimeStamps(
     clearCache = false
-): Promise<JobsResponse> {
+): Promise<DataFileTimestamps> {
     const options = withRequestId(
         'getFileTimeStamps',
         clearCache

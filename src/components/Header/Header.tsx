@@ -12,6 +12,7 @@ import ChangepasswordDialog from "../ChangePasswordDialog/ChangepasswordDialog";
 import JobsDialog from "../JobsDialogComponent/JobsDialogComponent";
 import PortfolioVisitorsModal from "../PortfolioVisitorsModal/PortfolioVisitorsModal";
 import FileTimestampsDialog from "../FileTimestampsDialog/FileTimestampsDialog";
+import SignOutDialog from "../AccountDialog/SignOutDialog";
 import KiteConnectDialog from "./KiteConnectDialog";
 import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext";
 import {useAttentionItems} from "../../hooks/useAttentionItems";
@@ -200,13 +201,18 @@ const Header = () => {
         return "U";
     }, [accountName, currentUser]);
 
+    // ak-recs: Sign out now confirms first (AccountMenu.dc.html dSignout);
+    // the confirmed action is the same Firebase signOut → "/" as before.
+    const [signOutOpen, setSignOutOpen] = useState(false);
     const signOut = () => {
-        setAvatarOpen(false);
         // ak-ev73: deliberate sign-out commits at once (no grace hold).
         markExplicitSignOut();
         getAuth()
             .signOut()
-            .then(() => navigate("/"))
+            .then(() => {
+                setSignOutOpen(false);
+                navigate("/");
+            })
             .catch(() =>
                 setPayload({type: "error", message: "Error logging out."}),
             );
@@ -460,7 +466,7 @@ const Header = () => {
                         role="menuitem"
                     >
                         <i className="ph ph-clock"/>
-                        <span>File timestamps</span>
+                        <span>Data file timestamps</span>
                     </button>
                     <button
                         type="button"
@@ -471,10 +477,9 @@ const Header = () => {
                         className={styles.popoverAvatarSignOut}
                         role="menuitem"
                     >
-                        <i className="ph ph-globe"/>
+                        <i className="ph ph-globe-hemisphere-west"/>
                         <span>Portfolio visitors</span>
                     </button>
-                    <div className={styles.popoverAvatarDivider} aria-hidden/>
                     {/* ak-3w6f: 'Change password' preserved from the retired
                         Settings drawer so the auth-rule capability survives.
                         Close-popover-then-open-dialog matches the sign-out
@@ -489,12 +494,15 @@ const Header = () => {
                         className={styles.popoverAvatarSignOut}
                         role="menuitem"
                     >
-                        <i className="ph ph-lock-key"/>
+                        <i className="ph ph-key"/>
                         <span>Change password</span>
                     </button>
                     <button
                         type="button"
-                        onClick={signOut}
+                        onClick={() => {
+                            setAvatarOpen(false);
+                            setSignOutOpen(true);
+                        }}
                         className={styles.popoverAvatarSignOut}
                         role="menuitem"
                     >
@@ -504,8 +512,8 @@ const Header = () => {
                 </div>
             )}
 
-            {/* ak-3w6f: MUI-backed password dialog mounted at the end of the
-                header tree so its portal + backdrop live outside headerRef.
+            {/* ak-recs: Nocturne password dialog (was MUI), mounted at the end of
+                the header tree so its backdrop lives outside headerRef.
                 Click-outside listener for the avatar popover won't fire while
                 the dialog is open because avatarOpen was already flipped false
                 when the menu item was clicked (so the listener detaches). */}
@@ -538,6 +546,11 @@ const Header = () => {
                 open={kiteDialogOpen}
                 onClose={() => setKiteDialogOpen(false)}
                 onConnect={beginReconnect}
+            />
+            <SignOutDialog
+                open={signOutOpen}
+                onClose={() => setSignOutOpen(false)}
+                onConfirm={signOut}
             />
         </header>
     );

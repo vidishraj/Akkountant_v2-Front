@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useRef, useState} from "react";
-import {getFileTimeStamps} from "../../services/investmentService";
+import {getFileTimeStamps, type DataFileTimestamps} from "../../services/investmentService";
 import {useMessage} from "../../contexts/MessageContext";
 import useModalA11y from "../../hooks/useModalA11y";
 import styles from "./FileTimestampsDialog.module.scss";
@@ -27,20 +27,37 @@ interface FileTimestampsDialogProps {
     onClose: () => void;
 }
 
-// JobsResponse.jobs is the {bank/key -> timestamp} map used by the BE
-// `/fetchTimeStamps` endpoint. We render the Object.entries directly;
-// alphabetical order for stability.
-function sortEntries(jobs: Record<string, string>): [string, string][] {
-    return Object.entries(jobs || {}).sort(([a], [b]) =>
-        a.localeCompare(b),
-    );
+// ak-recs: /fetchTimeStamps is a FLAT {key -> HTTP-date | null} map of
+// investment data-file freshness (rates / scheme details), not statement
+// ingestion. Readable labels for the known keys; others are de-camelCased.
+const LABELS: Record<string, string> = {
+    NPSRate: "NPS rates",
+    GoldRate: "Gold rates",
+    MFRate: "Mutual fund rates",
+    EPFRate: "EPF rates",
+    PPFRate: "PPF rates",
+    MFDetails: "Mutual fund details",
+    NPSDetails: "NPS details",
+    StockDetails: "Stock details",
+    StocksOldCode: "Stock code history",
+};
+const labelFor = (key: string): string =>
+    LABELS[key] ?? key.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ");
+
+// Null values are hidden (no file yet); alphabetical by label for stability.
+function sortEntries(map: DataFileTimestamps): [string, string][] {
+    return Object.entries(map || {})
+        .filter((e): e is [string, string] => typeof e[1] === "string" && e[1].trim() !== "")
+        .sort(([a], [b]) => labelFor(a).localeCompare(labelFor(b)));
 }
 
 function formatTimestampDisplay(raw: string): string {
     if (!raw) return "—";
     const d = new Date(raw);
     if (!Number.isFinite(d.getTime())) return raw; // show raw if unparseable
+    // HTTP-dates are GMT; show them in IST like the rest of the app.
     return d.toLocaleString("en-IN", {
+        timeZone: "Asia/Kolkata",
         year: "numeric",
         month: "short",
         day: "2-digit",
@@ -52,7 +69,7 @@ function formatTimestampDisplay(raw: string): string {
 const FileTimestampsDialog = ({open, onClose}: FileTimestampsDialogProps) => {
     const {setPayload} = useMessage();
     const [loading, setLoading] = useState(false);
-    const [timestamps, setTimestamps] = useState<Record<string, string>>({});
+    const [timestamps, setTimestamps] = useState<DataFileTimestamps>({});
 
     const panelRef = useRef<HTMLDivElement>(null);
     useModalA11y({
@@ -64,11 +81,11 @@ const FileTimestampsDialog = ({open, onClose}: FileTimestampsDialogProps) => {
         try {
             setLoading(true);
             const data = await getFileTimeStamps(clearCache);
-            setTimestamps(data.jobs || {});
+            setTimestamps(data && typeof data === "object" ? data : {});
         } catch {
             setPayload({
                 type: "error",
-                message: "Failed to load file timestamps",
+                message: "Failed to load data file timestamps",
             });
         } finally {
             setLoading(false);
@@ -111,14 +128,14 @@ const FileTimestampsDialog = ({open, onClose}: FileTimestampsDialogProps) => {
                 className={styles.panel}
                 role="dialog"
                 aria-modal="true"
-                aria-label="File timestamps"
+                aria-label="Data file timestamps"
                 tabIndex={-1}
                 onMouseDown={(e) => e.stopPropagation()}
             >
                 <div className={styles.header}>
                     <span className={styles.title}>
                         <i className="ph ph-clock" aria-hidden/>
-                        <span>File timestamps</span>
+                        <span>Data file timestamps</span>
                     </span>
                     <button
                         type="button"
@@ -141,26 +158,29 @@ const FileTimestampsDialog = ({open, onClose}: FileTimestampsDialogProps) => {
                 </div>
 
                 <div className={styles.body}>
+                    <span className={styles.subtitle}>
+                        When each investment data file (rates, scheme details) was last refreshed.
+                    </span>
                     {loading && entries.length === 0 ? (
                         <div className={styles.emptyState}>
                             Loading timestamps…
                         </div>
                     ) : entries.length === 0 ? (
                         <div className={styles.emptyState}>
-                            No ingestion timestamps on record yet.
+                            No data files on record yet.
                         </div>
                     ) : (
                         <div className={styles.table}>
                             <div className={styles.tableHead}>
                                 <span>Source</span>
                                 <span className={styles.alignRight}>
-                                    Last ingested
+                                    Last updated
                                 </span>
                             </div>
                             {entries.map(([source, ts]) => (
                                 <div key={source} className={styles.tableRow}>
                                     <span className={styles.source}>
-                                        {source}
+                                        {labelFor(source)}
                                     </span>
                                     <span className={`${styles.alignRight} ${styles.timestamp}`}>
                                         {formatTimestampDisplay(ts)}

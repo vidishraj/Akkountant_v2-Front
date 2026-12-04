@@ -1,0 +1,62 @@
+/* ak-recs: account dialog shell — Nocturne tokens (AccountMenu.dc.html). */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: color-mix(in srgb, var(--color-bg) 70%, transparent);
+  backdrop-filter: blur(2px);
+}
+
+.panel {
+  max-height: calc(100vh - 40px);
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-lg);
+  color: var(--color-text);
+  overflow: hidden;
+  outline: none;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 14px 12px 18px;
+  background: linear-gradient(
+    to right,
+    transparent,
+    var(--color-divider) 48px,
+    var(--color-divider) calc(100% - 48px),
+    transparent
+  ) no-repeat bottom / 100% 1px;
+}
+
+.icon {
+  font-size: 17px;
+  color: var(--color-accent);
+}
+
+.title {
+  flex: 1;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.headBtn {
+  width: 30px !important;
+  height: 30px !important;
+  color: var(--color-neutral-400);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 18px 18px;
+  overflow-y: auto;
+}
