@@ -12,6 +12,7 @@ import {useMessage} from "../../contexts/MessageContext";
 import useModalA11y from "../../hooks/useModalA11y";
 import ownStyles from "./InvoiceManager.module.scss";
 import RecordPaymentDialog, {PaymentTarget} from "../RecordPayment/RecordPaymentDialog";
+import {prefillAmount} from "../../utils/recordPayment";
 
 /**
  * ak-9aqn (ak-zyli N1 follow-up) InvoiceManager Nocturne rewrite + §4 PII.
@@ -310,14 +311,23 @@ const InvoiceManager = ({
 
     const handleStatusChange = async (invoice: InvoiceData, newStatus: string) => {
         if (newStatus === "paid") {
-            if (!invoice.payment || !invoice.payment.paymentMethod || invoice.payment.amountReceived <= 0) {
-                // Open quick payment dialog instead of blocking. Pre-fill
-                // the amount in the invoice's own currency — the label on
-                // the input matches (FE-2), and BE handles FX conversion
-                // to INR + populates the audit fields on the returned row.
-                setPaymentTarget({invoiceNumber: invoice.invoiceNumber, currency: invoice.currency, amount: invoice.total || 0});
-                return;
-            }
+            // ak-jd7i (review MAJOR): "paid" is never forced client-side (a
+            // partially paid invoice would be marked paid). Always record the
+            // payment; the server recomputes the status. Pre-fill only the
+            // outstanding amount (never the full total on a part-paid invoice).
+            if (invoice.status === "paid") return;
+            setPaymentTarget({
+                invoiceNumber: invoice.invoiceNumber,
+                currency: invoice.currency,
+                amount: prefillAmount({
+                    currency: invoice.currency,
+                    total: invoice.total,
+                    balanceDueINR: invoice.balanceDueINR,
+                    totalPaidINR: invoice.totalPaidINR,
+                    legacyAmountReceived: invoice.payment?.amountReceived,
+                }),
+            });
+            return;
         }
         try {
             const updatedInvoice = {...invoice, status: newStatus as InvoiceData["status"]};
@@ -433,7 +443,13 @@ const InvoiceManager = ({
         for (const invoiceNumber of selectedInvoices) {
             const invoice = invoices.find(inv => inv.invoiceNumber === invoiceNumber);
             if (!invoice) continue;
-            if (newStatus === 'paid' && (!invoice.payment?.paymentMethod || (invoice.payment?.amountReceived || 0) <= 0)) {
+            // ak-jd7i: bulk "Paid" never forces a part-paid invoice to paid.
+            if (newStatus === 'paid' && (
+                !invoice.payment?.paymentMethod
+                || (invoice.payment?.amountReceived || 0) <= 0
+                || invoice.status === 'partially_paid'
+                || (typeof invoice.balanceDueINR === 'number' && invoice.balanceDueINR > 0)
+            )) {
                 skippedCount++;
                 continue;
             }
@@ -445,7 +461,7 @@ const InvoiceManager = ({
         setBulkLoading(false);
         setSelectedInvoices(new Set());
         let message = `Updated ${successCount} invoice(s) to ${newStatus}`;
-        if (skippedCount > 0) message += `, skipped ${skippedCount} (missing payment info)`;
+        if (skippedCount > 0) message += `, skipped ${skippedCount} (no or partial payment: use Record payment)`;
         if (failCount > 0) message += `, ${failCount} failed`;
         setPayload({type: failCount > 0 ? "error" : "success", message});
         await loadInvoices();

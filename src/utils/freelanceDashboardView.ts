@@ -226,3 +226,18 @@ export function invoiceStatusPill(status: string | null | undefined): {tone: Inv
         default: return {tone: "draft", label: (status || "draft").replace(/_/g, " ").toUpperCase()};
     }
 }
+
+// ── Data coverage (ak-jd7i, review MAJOR) ──────────────────────────────────
+// The BE dashboard sends paid earnings for the last DASHBOARD_MONTHS months
+// only (dashboardService months_back=12). A range that starts earlier would
+// be silently understated, so the UI must say so.
+export const DASHBOARD_MONTHS = 12;
+
+/** True when [startYmd…] reaches before the months the BE sends. */
+export function rangeExceedsData(startYmd: string, now: Date, months: number = DASHBOARD_MONTHS): boolean {
+    const m = /^(\d{4})-(\d{2})/.exec(startYmd || "");
+    if (!m) return false;
+    const startIdx = Number(m[1]) * 12 + (Number(m[2]) - 1);
+    const earliest = now.getFullYear() * 12 + now.getMonth() - (months - 1);
+    return startIdx < earliest;
+}

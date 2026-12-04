@@ -504,18 +504,18 @@ const InvoiceFormTab = ({
     // ak-0und F21 (rule approved by the lead): copy from the selected
     // customer's latest invoice. See utils/invoiceFill.fillFromLastInvoice.
     const fillFromLastMonth = async () => {
-        if (!formData.customerId) return;
+        if (isEditMode || !formData.customerId) return;
         try {
             setFilling(true);
             const resp = await fetchAllInvoices(1, 5, undefined, 'issue_date', 'desc', undefined, formData.customerId);
-            const last = latestInvoice(resp.invoices || [], isEditMode ? formData.invoiceNumber : undefined);
+            const last = latestInvoice(resp.invoices || []);
             if (!last) {
                 setPayload({type: 'info', message: 'No earlier invoice for this customer to copy from'});
                 return;
             }
             updateFormData(fillFromLastInvoice(formData, last, {
                 today: new Date().toLocaleDateString('en-CA'),
-                newNumber: isEditMode ? formData.invoiceNumber : generateInvoiceNumber(),
+                newNumber: generateInvoiceNumber(),
             }));
             setPayload({type: 'success', message: `Filled from ${last.invoiceNumber}. Review the amounts before saving.`});
         } catch {
@@ -597,8 +597,12 @@ const InvoiceFormTab = ({
             type="button"
             className={`btn btn-ghost ${formStyles.btn125}`}
             onClick={() => void fillFromLastMonth()}
-            disabled={!formData.customerId || filling || loading}
-            title={formData.customerId ? "Copy line items, currency, tax, notes and terms from this customer's latest invoice" : 'Select a customer first'}
+            // ak-jd7i (review MAJOR): never in EDIT mode: it would reset an
+            // existing (possibly paid) invoice's status, dates and payment.
+            disabled={isEditMode || !formData.customerId || filling || loading}
+            title={isEditMode
+                ? 'Not available while editing an existing invoice'
+                : formData.customerId ? "Copy line items, currency, tax, notes and terms from this customer's latest invoice" : 'Select a customer first'}
         >
             <i className={`ph ${filling ? 'ph-circle-notch' : 'ph-sparkle'}`} aria-hidden/>
             Fill from last month

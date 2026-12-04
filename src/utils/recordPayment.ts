@@ -72,7 +72,11 @@ export function paymentOutcome(status: number | undefined, body: unknown, invoic
     const err = typeof b.error === "string" ? b.error : "";
     switch (code) {
         case "NONCE_REUSED":
-            return {tone: "info", message: "The form changed since the last try. Check it and record again.", done: false, newNonce: true};
+            // ak-jd7i (review MAJOR): this request id already recorded a
+            // payment (e.g. the first POST timed out, then the form was
+            // edited). NEVER re-POST with a new nonce, which would record
+            // it twice: close and refresh so the real state shows.
+            return {tone: "info", message: `A payment from this attempt was already recorded for ${invoiceNo}. Showing the latest state.`, done: true, newNonce: false};
         case "FX_UNAVAILABLE":
             return {tone: "error", message: "Exchange-rate service is down. Enter the INR received, or try again shortly.", done: false, newNonce: false};
         case "NOT_FOUND":
@@ -82,4 +86,32 @@ export function paymentOutcome(status: number | undefined, body: unknown, invoic
     }
     if (status === 404) return {tone: "error", message: "Recording payments isn't available on the server yet.", done: false, newNonce: false};
     return {tone: "error", message: "Couldn't record the payment. Please try again.", done: false, newNonce: false};
+}
+
+// ── Pre-fill (ak-jd7i, review MAJOR) ───────────────────────────────────────
+// Accepting a pre-filled FULL total on a partially paid invoice overpays.
+// Pre-fill only what is provably outstanding; otherwise leave it empty.
+
+export interface PrefillSource {
+    currency?: string | null;
+    total?: number | null;
+    /** INR still owed (BE balanceDueINR). */
+    balanceDueINR?: number | null;
+    /** INR already received (BE totalPaidINR). */
+    totalPaidINR?: number | null;
+    /** Legacy single payment amount, if any. */
+    legacyAmountReceived?: number | null;
+}
+
+export function prefillAmount(src: PrefillSource): number | undefined {
+    const cur = (src.currency || "INR").toUpperCase();
+    const pos = (v: number | null | undefined): v is number => typeof v === "number" && Number.isFinite(v) && v > 0;
+    // INR invoice with a BE balance: that IS the outstanding amount.
+    if (cur === "INR" && typeof src.balanceDueINR === "number" && Number.isFinite(src.balanceDueINR)) {
+        return src.balanceDueINR > 0 ? Math.round(src.balanceDueINR * 100) / 100 : undefined;
+    }
+    // Nothing received yet → the full total is outstanding.
+    if (!pos(src.totalPaidINR) && !pos(src.legacyAmountReceived) && pos(src.total)) return src.total;
+    // Partly paid in a foreign currency: the native remainder isn't known here.
+    return undefined;
 }

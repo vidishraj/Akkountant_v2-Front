@@ -32,6 +32,7 @@ import CloseIcon from "@mui/icons-material/Close";
 import InvoicePDFPreview from "../InvoiceCreator/InvoicePDFPreview";
 import ErrorBoundary from "../ErrorBoundary";
 import RecordPaymentDialog, {PaymentTarget} from "../RecordPayment/RecordPaymentDialog";
+import {prefillAmount} from "../../utils/recordPayment";
 import {currencyService} from "../../services/currencyService";
 import {monthlyAverage, unpaidTotalInINR} from "../../utils/freelanceMetrics";
 import {
@@ -45,6 +46,8 @@ import {
     type RangePreset,
     rangeForPreset,
     rangeLabel,
+    rangeExceedsData,
+    DASHBOARD_MONTHS,
     statusPill,
 } from "../../utils/freelanceDashboardView";
 import styles from "../../pages/Freelance/Freelance.module.scss";
@@ -566,6 +569,9 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
     const paidInRange = allTime ? dashboardData.totalEarnings : filteredTotalEarnings;
     const monthlyAvg = monthlyAverage(filteredMonthlyData);
     const shownRangeLabel = allTime ? "All time" : rangeLabel(startDate, endDate);
+    // ak-jd7i (review MAJOR): the BE sends only the last 12 months of paid
+    // earnings, so an older range (e.g. Prev FY) would be silently short.
+    const partialRange = !allTime && rangeExceedsData(startDate, new Date());
     const bars = monthBars(filteredMonthlyData, allTime ? undefined : startDate, allTime ? undefined : endDate);
     const linePaths = chartMode === "line" ? buildEarningsTrendPaths(filteredMonthlyData, 600, 200) : null;
     const clients = clientShares(dashboardData.earningsByClient);
@@ -634,6 +640,11 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
                     </div>
                 )}
                 <span className={ownStyles.rangeText}>{shownRangeLabel}</span>
+                {partialRange && (
+                    <span className={ownStyles.rangeHint} role="note">
+                        <i className="ph ph-warning" aria-hidden="true"/> Only the last {DASHBOARD_MONTHS} months of earnings are available, so figures for this range are incomplete.
+                    </span>
+                )}
             </div>
 
             {/* Overdue follow-up + Unpaid Value (status distribution inside). */}
@@ -673,7 +684,12 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
                             <button
                                 type="button"
                                 className={`btn btn-secondary ${ownStyles.btn13}`}
-                                onClick={() => setPaymentTarget({invoiceNumber: overdue.invoiceNumber, currency: overdueCur, amount: overdue.amount})}
+                                onClick={() => setPaymentTarget({
+                                    invoiceNumber: overdue.invoiceNumber,
+                                    currency: overdueCur,
+                                    // ak-jd7i: outstanding only; empty if part-paid.
+                                    amount: prefillAmount({currency: overdueCur, total: overdue.amount, totalPaidINR: overdue.paidAmount}),
+                                })}
                             >
                                 <i className="ph ph-check-circle" aria-hidden="true"/>
                                 Record payment…
@@ -723,7 +739,12 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
             <section className={ownStyles.kpiRow}>
                 <div className={`${ownStyles.kpi} ${ownStyles.kpiHero}`}>
                     <span className={ownStyles.cardLabel}>Paid earnings · {PRESET_SUFFIX[allTime ? "allTime" : preset]}</span>
-                    <span className={ownStyles.heroValue}>{formatBaseCurrency(paidInRange)}</span>
+                    <span
+                        className={ownStyles.heroValue}
+                        title={partialRange ? `At least this much: only the last ${DASHBOARD_MONTHS} months are available` : undefined}
+                    >
+                        {partialRange ? "≥ " : ""}{formatBaseCurrency(paidInRange)}
+                    </span>
                     <span className={ownStyles.kpiSub}>
                         {/* ak-f9kg: shared selector (same as Home); "—" when no months. */}
                         Monthly avg {monthlyAvg === null ? "—" : formatBaseCurrency(monthlyAvg)}
@@ -872,7 +893,10 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
                                             <td>{invoice.clientName}</td>
                                             <td className={ownStyles.right}>
                                                 {invoice.status === "paid"
-                                                    ? formatBaseCurrency(invoice.paidAmount || invoice.amount)
+                                                    // ak-jd7i: status-only paid (paidAmount null) keeps its own currency, never "₹" on a USD amount.
+                                                    ? (typeof invoice.paidAmount === "number" && invoice.paidAmount > 0
+                                                        ? formatBaseCurrency(invoice.paidAmount)
+                                                        : formatCurrency(invoice.amount, invoice.currency || "INR"))
                                                     : formatCurrency(invoice.amount, invoice.currency || "INR")}
                                             </td>
                                             <td className={ownStyles.center}>

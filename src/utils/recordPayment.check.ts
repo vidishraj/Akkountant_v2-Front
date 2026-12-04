@@ -1,7 +1,7 @@
 // Checks for utils/recordPayment.ts (ak-0und F35 / BE ak-dxh0). Run:
 //   npx esbuild src/utils/recordPayment.check.ts --bundle --platform=node --format=esm \
 //     --outfile=node_modules/.cache/recordPayment.check.mjs && node node_modules/.cache/recordPayment.check.mjs
-import {buildPaymentRequest, paymentOutcome} from "./recordPayment.ts";
+import {buildPaymentRequest, paymentOutcome, prefillAmount} from "./recordPayment.ts";
 
 let failures = 0;
 const check = (label: string, actual: unknown, expected: unknown): void => {
@@ -35,12 +35,22 @@ check("201 → success, status from the response", [ok.tone, ok.message, ok.done
 check("200 duplicate → success, not double-counted wording", paymentOutcome(200, {duplicate: true, invoice: {status: "paid"}}, "X").message, "Already recorded for X · now paid.");
 check("200 duplicate with payment:null (removed later) is still success", [paymentOutcome(200, {duplicate: true, payment: null, invoice: {status: "sent"}}, "X").tone, paymentOutcome(200, {duplicate: true, payment: null, invoice: {status: "sent"}}, "X").done], ["success", true]);
 check("fxApproximate → hint to enter INR", paymentOutcome(201, {payment: {fxApproximate: true}, invoice: {}}, "X").message.includes("enter the INR received"), true);
-check("409 NONCE_REUSED → new nonce, stay open", [paymentOutcome(409, {error_code: "NONCE_REUSED"}, "X").newNonce, paymentOutcome(409, {error_code: "NONCE_REUSED"}, "X").done], [true, false]);
+check("409 NONCE_REUSED → already recorded: close + refresh, NEVER a new nonce (no double-record)",
+    [paymentOutcome(409, {error_code: "NONCE_REUSED"}, "X").newNonce, paymentOutcome(409, {error_code: "NONCE_REUSED"}, "X").done], [false, true]);
 check("503 FX_UNAVAILABLE → ask for INR, stay open", paymentOutcome(503, {error_code: "FX_UNAVAILABLE"}, "X").done, false);
 check("400 VALIDATION → server message", paymentOutcome(400, {error_code: "VALIDATION", error: "amount must be > 0"}, "X").message, "amount must be > 0");
 check("404 NOT_FOUND → close", paymentOutcome(404, {error_code: "NOT_FOUND"}, "X").done, true);
 check("404 without code (endpoint not deployed) → stay open, explain", paymentOutcome(404, "<html>", "X"), {tone: "error", message: "Recording payments isn't available on the server yet.", done: false, newNonce: false});
 check("500 → generic error", paymentOutcome(500, null, "X").tone, "error");
+
+// ── pre-fill outstanding, never the full total on a partly paid invoice ──
+check("unpaid USD invoice → full total", prefillAmount({currency: "USD", total: 757.5, totalPaidINR: 0}), 757.5);
+check("partly paid USD invoice → empty (native remainder unknown)", prefillAmount({currency: "USD", total: 757.5, totalPaidINR: 30000}), undefined);
+check("legacy payment recorded → empty", prefillAmount({currency: "USD", total: 100, legacyAmountReceived: 40}), undefined);
+check("INR invoice uses BE balance due", prefillAmount({currency: "INR", total: 100000, totalPaidINR: 40000, balanceDueINR: 60000}), 60000);
+check("INR fully paid → empty", prefillAmount({currency: "INR", total: 100, balanceDueINR: 0}), undefined);
+check("INR without BE balance, nothing paid → total", prefillAmount({currency: "INR", total: 5000}), 5000);
+check("no total → empty", prefillAmount({currency: "USD"}), undefined);
 
 if (failures > 0) {
     console.log(`\n${failures} recordPayment check(s) FAILED`);

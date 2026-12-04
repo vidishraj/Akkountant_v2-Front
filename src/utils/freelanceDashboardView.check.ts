@@ -14,6 +14,7 @@ import {
     monthBars,
     monthYearLabel,
     pctLabel,
+    rangeExceedsData,
     rangeForPreset,
     rangeLabel,
     shareOfPaid,
@@ -101,6 +102,13 @@ check("invoice pill: partially_paid → PARTIAL", invoiceStatusPill("partially_p
 check("invoice pill: sent", invoiceStatusPill("sent").label, "SENT");
 check("invoice pill: missing → DRAFT", invoiceStatusPill(undefined), {tone: "draft", label: "DRAFT"});
 check("invoice pill: unknown keeps its name, draft tone", invoiceStatusPill("void"), {tone: "draft", label: "VOID"});
+
+// ── 12-month coverage warning ──
+check("This FY (Apr 2026, now Dec 2026) is covered", rangeExceedsData("2026-04-01", new Date(2026, 11, 4)), false);
+check("Prev FY (Apr 2025, now Dec 2026) exceeds 12 months", rangeExceedsData("2025-04-01", new Date(2026, 11, 4)), true);
+check("exactly 12 months back (Jan 2026) is covered", rangeExceedsData("2026-01-01", new Date(2026, 11, 4)), false);
+check("13 months back (Dec 2025) exceeds", rangeExceedsData("2025-12-01", new Date(2026, 11, 4)), true);
+check("empty start (All time) → false", rangeExceedsData("", new Date(2026, 11, 4)), false);
 
 if (failures > 0) {
     console.log(`\n${failures} freelanceDashboardView check(s) FAILED`);
