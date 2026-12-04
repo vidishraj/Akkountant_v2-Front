@@ -570,7 +570,7 @@ const WealthDigest = () => {
           onClick={() => navigate("/investments")}
           ariaLabel={
             portfolioTotals
-              ? `Total portfolio value ${formatCurrency(totals.currentValue)} rupees, drill into investments`
+              ? `Total portfolio value ${totals.partial ? "at least " : ""}${formatCurrency(totals.currentValue)} rupees${totals.partial && portfolioTotals ? `, ${unpricedNote(portfolioTotals.unpricedHoldings)}` : ""}, drill into investments`
               : "Total portfolio value not yet known, drill into investments"
           }
         />
@@ -759,6 +759,9 @@ const WealthDigest = () => {
           <InsightsColumn
             allocationSlices={allocationSlices}
             totalCurrentValue={totals.currentValue}
+            allocationNote={portfolioTotals?.partial
+              ? `Allocation unknown: ${unpricedNote(portfolioTotals.unpricedHoldings)}.`
+              : undefined}
           />
         </aside>
       </div>

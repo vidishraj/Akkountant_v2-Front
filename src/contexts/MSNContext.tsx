@@ -1,10 +1,8 @@
 import React, {createContext, ReactNode, useContext, useReducer} from 'react';
 import {
     EPGResponse,
-    GlobalSummaryInterface,
     MSNListResponse,
     MSNSummaryResponse,
-    SecuritiesRead
 } from "../utils/interfaces";
 import {
     deleteAll,
@@ -25,7 +23,6 @@ import {
     SummaryKey,
     SummaryStatusMap,
 } from "../utils/portfolioTotals";
-import {readMsnSummary} from "../utils/portfolioTotals.ts";
 
 // Define interfaces for selected card, summary context, list context, loader, loading state, and MSN state
 
@@ -236,7 +233,6 @@ interface MSNContextType {
     getServiceType: () => string;
     getContextKey: () => any;
     fetchTransactions: (serviceType: string, clearCache: boolean) => void;
-    calculateSummary: (summary: GlobalSummaryInterface, read: SecuritiesRead) => any;
     globalInvestmentRefresh: () => void;
     fetchAndSetFOSummary: (clearCache?: boolean) => void;
     fetchAndSetRealizedPnL: (clearCache?: boolean) => void;
@@ -454,9 +450,6 @@ export const MSNProvider: React.FC<MSNProviderProps> = ({children}) => {
             });
     };
 
-    const msnContextKeys = ["mf", "stocks", "nps"];
-    const epgContextKeys = ["ppf", "epf", "gold"];
-
     const fetchAndSetFOSummary = (clearCache = false): void => {
         fetchFOSummary(clearCache)
             .then((response) => {
@@ -495,69 +488,6 @@ export const MSNProvider: React.FC<MSNProviderProps> = ({children}) => {
             });
     };
 
-    const calculateSummary = (_summary: GlobalSummaryInterface, _read: SecuritiesRead) => {
-        // Recompute totals from scratch each call so that a refresh (which
-        // replaces state.summaries[key] with fresh data) actually re-lands in
-        // the displayed totals. The previous implementation seeded from the
-        // caller's `summary` and gated accumulation on `!read[key]`, which
-        // meant the second-and-later calls skipped every already-seen key —
-        // the refresh button dispatched fresh data but the sums never
-        // re-added it, so displayed values never changed. (ak-kpd)
-        const updatedSummary: GlobalSummaryInterface = {
-            totalInvestment: 0,
-            currentValue: 0,
-            profit: 0,
-            profitPercentage: 0,
-        };
-        const updatedRead: SecuritiesRead = {
-            ppf: false, epf: false, nps: false,
-            stocks: false, gold: false, mf: false, fo: false,
-        };
-        const processContext = (keys: string[], isEPG: boolean) => {
-            keys.forEach((key) => {
-                const data = state.summaries[key];
-                if (isEPG ? data.net !== 0 : data.totalValue !== 0) {
-                    updatedRead[key] = true;
-
-                    if (isEPG) {
-                        const net = Number(data.net);
-                        const profit = Number(data.netProfit);
-                        const unaccounted = Number(data.unAccountedProfit || 0);
-                        if (key === "ppf") {
-                            // PPF: net includes compounded interest but not pending interest
-                            updatedSummary.totalInvestment += net - (profit - unaccounted);
-                            updatedSummary.currentValue += net + unaccounted;
-                        } else {
-                            updatedSummary.totalInvestment += net - profit;
-                            updatedSummary.currentValue += net;
-                        }
-                        updatedSummary.profit += profit;
-                    } else {
-                        // ak-rrrr: an unpriced type's value is unknown (null),
-                        // never summed as 0. (No external callers today; the
-                        // page totals use utils/portfolioTotals.)
-                        const v = readMsnSummary(data);
-                        updatedSummary.totalInvestment += v.invested;
-                        if (v.currentValue !== null) updatedSummary.currentValue += v.currentValue;
-                        if (v.change !== null) updatedSummary.profit += v.change;
-                    }
-                }
-            });
-        };
-
-        processContext(msnContextKeys, false);
-        processContext(epgContextKeys, true);
-
-        // F&O trades are settled (not active holdings) — exclude from asset total
-
-        updatedSummary.profitPercentage =
-            updatedSummary.totalInvestment !== 0
-                ? (updatedSummary.profit / updatedSummary.totalInvestment) * 100
-                : 0;
-
-        return [updatedRead, updatedSummary];
-    };
-
     const globalInvestmentRefresh = () => {
         fetchAndSetSummary("Stocks", true);
         fetchAndSetSummary("NPS", true);
@@ -579,7 +509,6 @@ export const MSNProvider: React.FC<MSNProviderProps> = ({children}) => {
         getServiceType,
         getContextKey,
         fetchTransactions,
-        calculateSummary,
         globalInvestmentRefresh,
         fetchAndSetFOSummary,
         fetchAndSetRealizedPnL,

@@ -54,9 +54,16 @@ const toFiniteNumber = (value: unknown): number => {
 export const isPresentNumber = (value: unknown): boolean =>
     value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value));
 
-/** ak-rrrr: the row has no usable price (feed error, BE unpriced, or null price). */
+/**
+ * ak-rrrr: the row has no usable price (BE unpriced, a feed error, or a null
+ * price). A STALE row (BE stale: true) is priced at its last-known price even
+ * though the BE stale card always carries `error` too (holding_valuation
+ * stale_rate_card), so `error` alone must not mark it unpriced.
+ */
 export const isRowUnpriced = (row: MSNListResponse, price: unknown): boolean =>
-    Boolean(row?.info?.error) || row?.info?.unpriced === true || !isPresentNumber(price);
+    row?.info?.unpriced === true
+    || (row?.info?.stale !== true && Boolean(row?.info?.error))
+    || !isPresentNumber(price);
 
 /** ak-rrrr: valued at a last-known price (BE stale: true + priceAsOf). */
 export const getRowStale = (row: MSNListResponse): {stale: boolean; priceAsOf: string | null} => ({

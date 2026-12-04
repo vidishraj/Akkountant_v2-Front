@@ -869,6 +869,12 @@ const InvestmentsLanding = () => {
 
             {/* ── Allocation bar + legend ── */}
             <section className={style.allocation}>
+                {/* ak-rrrr (review): say WHY there is no split, not an empty bar. */}
+                {portfolioTotals?.partial && allocation.items.length === 0 && (
+                    <span className={style.heroNote}>
+                        Allocation unknown: {unpricedNote(portfolioTotals.unpricedHoldings)}.
+                    </span>
+                )}
                 <div className={style.allocationBar}>
                     {allocation.items.map((a) => (
                         <div

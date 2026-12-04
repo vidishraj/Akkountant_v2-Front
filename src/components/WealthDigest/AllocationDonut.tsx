@@ -13,6 +13,8 @@ interface AllocationSlice {
 interface AllocationDonutProps {
     slices: AllocationSlice[];
     totalCurrentValue: number;
+    /** ak-rrrr: why there is no split (e.g. unpriced holdings); replaces the generic hint. */
+    emptyNote?: string;
 }
 
 /**
@@ -33,7 +35,7 @@ const FALLBACK = "var(--color-neutral-500)";
 const R = 15.915; // circumference ≈ 100 → dash units are percentages
 const GAP = 0.6;
 
-const AllocationDonut: React.FC<AllocationDonutProps> = ({slices, totalCurrentValue}) => {
+const AllocationDonut: React.FC<AllocationDonutProps> = ({slices, totalCurrentValue, emptyNote}) => {
     const navigate = useNavigate();
     const sorted = [...slices].sort((a, b) => b.value - a.value);
     const total = sorted.reduce((s, x) => s + x.value, 0);
@@ -56,7 +58,7 @@ const AllocationDonut: React.FC<AllocationDonutProps> = ({slices, totalCurrentVa
             </div>
             {!hasData ? (
                 <div className={style.widgetPlaceholder}>
-                    Load some holdings on the Investments page to see allocation.
+                    {emptyNote ?? "Load some holdings on the Investments page to see allocation."}
                 </div>
             ) : (
                 <>

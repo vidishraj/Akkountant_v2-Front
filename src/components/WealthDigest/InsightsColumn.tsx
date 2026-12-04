@@ -13,6 +13,8 @@ interface AllocationSlice {
 interface InsightsColumnProps {
     allocationSlices: AllocationSlice[];
     totalCurrentValue: number;
+    /** ak-rrrr: shown instead of the donut when the split is unknown. */
+    allocationNote?: string;
 }
 
 /**
@@ -22,6 +24,7 @@ interface InsightsColumnProps {
 const InsightsColumn: React.FC<InsightsColumnProps> = ({
     allocationSlices,
     totalCurrentValue,
+    allocationNote,
 }) => {
     return (
         <div className={style.insightsColumn}>
@@ -29,6 +32,7 @@ const InsightsColumn: React.FC<InsightsColumnProps> = ({
             <AllocationDonut
                 slices={allocationSlices}
                 totalCurrentValue={totalCurrentValue}
+                emptyNote={allocationNote}
             />
         </div>
     );

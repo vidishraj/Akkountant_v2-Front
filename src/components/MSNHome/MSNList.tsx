@@ -201,6 +201,13 @@ const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey
                 const bNone = !b.dayDisplay.known || b.dayDisplay.percent === null;
                 if (aNone !== bNone) return aNone ? 1 : -1;
             }
+            // ak-rrrr (review): unpriced rows have no value / P&L, so they
+            // sort LAST in both directions on those keys (their 0 placeholder
+            // would otherwise float to the top of a descending sort).
+            if ((sortKey === "value" || sortKey === "pnl" || sortKey === "pnlPct")
+                && a.priceUnavailable !== b.priceUnavailable) {
+                return a.priceUnavailable ? 1 : -1;
+            }
             let cmp = 0;
             switch (sortKey) {
                 case "name":

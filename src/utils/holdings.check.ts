@@ -497,11 +497,15 @@ const unpricedRow = row({info: {...baseInfo, lastPrice: null as unknown as numbe
 check("unpriced row: flag", isRowUnpriced(unpricedRow, unpricedRow.info.lastPrice), true);
 check("null price alone counts as unpriced", isRowUnpriced(row({info: {...baseInfo, lastPrice: null as unknown as number}}), null), true);
 check("priced row is not unpriced", isRowUnpriced(row(), baseInfo.lastPrice), false);
-const staleRow = row({info: {...baseInfo, change: null as unknown as number, pChange: null as unknown as number, stale: true, priceAsOf: "2026-12-03T10:00:00Z", priceSource: "last_close"}});
+// The BE stale card ALWAYS carries `error` alongside stale: true (review MAJOR).
+const staleRow = row({info: {...baseInfo, change: null as unknown as number, pChange: null as unknown as number, stale: true, error: "API_FAILED", priceAsOf: "2026-12-03T10:00:00Z", priceSource: "last_close"}});
 check("stale row: flagged with asOf", getRowStale(staleRow), {stale: true, priceAsOf: "2026-12-03T10:00:00Z"});
 check("stale row: null change/pChange → day change UNKNOWN (not flat 0%)", getDayChange(staleRow), null);
 check("stale row: display unknown even with a null fallback %", getRowDayChangeDisplay(staleRow, null as unknown as number).known, false);
 check("stale row: still priced (has a real lastPrice)", isRowUnpriced(staleRow, staleRow.info.lastPrice), false);
+check("stale row: value + P&L still computed from the last-known price", getRowCurrentValue(staleRow, staleRow.info.lastPrice) > 0, true);
+check("non-stale error row is still unpriced", isRowUnpriced(row({info: {...baseInfo, error: "API_FAILED"}}), baseInfo.lastPrice), true);
+check("stale but unpriced:true stays unpriced", isRowUnpriced(row({info: {...baseInfo, stale: true, unpriced: true, error: "API_FAILED"}}), baseInfo.lastPrice), true);
 
 if (failures > 0) {
     console.log(`\n${failures} holdings check(s) FAILED`);
