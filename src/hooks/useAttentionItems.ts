@@ -3,6 +3,7 @@ import {useKite} from "../contexts/KiteContext";
 import {useWealthDigest} from "../contexts/WealthDigestContext";
 import {fetchFreelanceDashboard} from "../services/freelanceService";
 import {refreshReconIssuesCount, useReconIssuesCount} from "../services/reconCountStore";
+import {refreshStatementAttention, useStatementAttention} from "../services/statementAttentionStore";
 import type {FreelanceEarning} from "../utils/interfaces";
 import {AttentionItem, buildAttentionItems, digestStaleSinceLabel} from "../utils/attentionItems";
 
@@ -18,6 +19,8 @@ export function useAttentionItems(enabled: boolean): {items: AttentionItem[]; re
     const [overdue, setOverdue] = useState<FreelanceEarning[]>([]);
     // ak-h5jk: same store Home writes to, so the badge never lags the strip.
     const reconCount = useReconIssuesCount();
+    // ak-az5r: same store as Home and Transactions › Statements.
+    const statementAttention = useStatementAttention();
 
     const refresh = useCallback(() => {
         if (!enabled) return;
@@ -25,6 +28,7 @@ export function useAttentionItems(enabled: boolean): {items: AttentionItem[]; re
             .then((d) => setOverdue((d?.recentInvoices || []).filter((i) => i.status === "overdue")))
             .catch(() => setOverdue([]));
         void refreshReconIssuesCount();
+        void refreshStatementAttention();
     }, [enabled]);
 
     useEffect(() => {
@@ -39,10 +43,11 @@ export function useAttentionItems(enabled: boolean): {items: AttentionItem[]; re
                 kiteAuthenticated: kiteState.isAuthenticated,
                 overdueInvoices: overdue,
                 reconIssuesCount: reconCount,
+                statementAttention,
                 detail: false,
             })
             : []),
-        [enabled, digest, kiteState.isAuthenticated, overdue, reconCount],
+        [enabled, digest, kiteState.isAuthenticated, overdue, reconCount, statementAttention],
     );
 
     return {items, refresh};

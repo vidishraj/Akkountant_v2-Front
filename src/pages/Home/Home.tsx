@@ -15,6 +15,7 @@ import {fetchFreelanceDashboard} from "../../services/freelanceService.ts";
 import {fetchTransactions} from "../../services/transactionService.ts";
 import {fetchPortfolioTrend} from "../../services/wealthDigestService.ts";
 import {refreshReconIssuesCount, setReconIssuesCount, useReconIssuesCount} from "../../services/reconCountStore.ts";
+import {refreshStatementAttention, useStatementAttention} from "../../services/statementAttentionStore.ts";
 import {fetchOptedBanks} from "../../services/transactionService.ts";
 import {listVaultFiles} from "../../services/fileStorageService.ts";
 import {activityDate, activityMemo, bankDisplayName, invoiceAmount, stripInlineMarkdown} from "../../utils/displayFormat.ts";
@@ -235,6 +236,11 @@ const Home = () => {
     // ak-h5jk: shared with the header bell (services/reconCountStore) so the
     // badge and this strip always show the same count.
     const reconIssuesCount = useReconIssuesCount();
+    // ak-az5r: statements the mail run stopped retrying (shared store).
+    const statementAttention = useStatementAttention();
+    useEffect(() => {
+        void refreshStatementAttention();
+    }, []);
     // Jump-to counts (design: "11,582 rows · 7 accounts", "24 documents · 5 folders").
     const [txTotal, setTxTotal] = useState<number | null>(null);
     const [accountCount, setAccountCount] = useState<number | null>(null);
@@ -381,8 +387,9 @@ const Home = () => {
                 amountLabel: hide ? MASK : invoiceAmount(inv.amount, inv.currency),
             })),
             reconIssuesCount,
+            statementAttention,
         }),
-        [digestStale, digestStaleSinceLabel, kiteState.isAuthenticated, overdueInvoices, reconIssuesCount, hide],
+        [digestStale, digestStaleSinceLabel, kiteState.isAuthenticated, overdueInvoices, reconIssuesCount, hide, statementAttention],
     );
 
     const attentionCount = alerts.filter((a) => !a.sample).length;

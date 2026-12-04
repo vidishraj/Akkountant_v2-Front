@@ -9,7 +9,19 @@ import {
     fetchFileDetails,
     fetchOptedBanks,
     fetchTransactions,
+    retryStatementEmail,
 } from "../../services/transactionService.ts";
+import {useSearchParams} from "react-router-dom";
+import {refreshStatementAttention, useStatementAttention} from "../../services/statementAttentionStore.ts";
+import {StatementAttentionPanel, StatementRetryActions} from "../../components/StatementAttention/StatementAttention.tsx";
+import {
+    gmailIdFromFileId,
+    isTextRetryable,
+    retryableGmailIds,
+    retryOutcome,
+    statementReasonCode,
+    statementReasonLine,
+} from "../../utils/statementAttention.ts";
 import {makeDriveInitialRequest, makeInitialRequest} from "../../services/GoogleApiUtils.tsx";
 import {useFilterContext} from "../../contexts/FilterContext.tsx";
 import CalendarComponent from "../../components/CalendarComponent/Calendar.tsx";
@@ -572,6 +584,19 @@ const Transactions = () => {
     const openPasswords = useCallback((bank?: string) => setPasswordsFor({open: true, bank}), []);
     const [pwRev, setPwRev] = useState(0);
     const {setPayload} = useMessage();
+
+    // ak-az5r: statements the mail run stopped retrying (shared with Home +
+    // the header bell). Retry → POST /retryStatementEmail.
+    const statementAttention = useStatementAttention();
+    const retryable = useMemo(() => retryableGmailIds(statementAttention), [statementAttention]);
+    const agedOutIds = useMemo(
+        () => new Set((statementAttention?.agedOut ?? []).map((e) => e.gmail_id)),
+        [statementAttention],
+    );
+    const [retrying, setRetrying] = useState<ReadonlySet<string>>(new Set());
+    useEffect(() => {
+        void refreshStatementAttention();
+    }, []);
     // ak-inli: AgentChatBridge handle — used by the three drawer actions
     // (Attach from Files / Link investment / Find similar with assistant)
     // to open the agent drawer with a pre-filled payload instead of
@@ -698,6 +723,45 @@ const Transactions = () => {
         refreshTransactions();
         refreshFileDetails();
     }, [refreshTransactions, refreshFileDetails]);
+
+    // ak-az5r: manual retry of a needs_attention / aged-out statement email.
+    const retryStatement = useCallback((gmailId: string) => {
+        setRetrying((prev) => new Set(prev).add(gmailId));
+        retryStatementEmail(gmailId)
+            .then(({status, data}) => {
+                const out = retryOutcome(status, data);
+                setPayload({type: out.tone, message: out.message});
+                if (out.refresh) {
+                    void refreshStatementAttention();
+                    refreshFileDetails();
+                }
+            })
+            .catch(() => {
+                setPayload({type: "error", message: "Couldn't queue the retry. Please try again."});
+            })
+            .finally(() => {
+                setRetrying((prev) => {
+                    const next = new Set(prev);
+                    next.delete(gmailId);
+                    return next;
+                });
+            });
+    }, [setPayload, refreshFileDetails]);
+
+    // ak-az5r: Home / bell deep links. ?statements=attention opens Statements
+    // mode; ?statements=passwords also opens the passwords dialog. The param
+    // is consumed so a refresh or Back doesn't reopen the dialog.
+    const [searchParams, setSearchParams] = useSearchParams();
+    const statementsLink = searchParams.get("statements");
+    useEffect(() => {
+        if (statementsLink !== "attention" && statementsLink !== "passwords") return;
+        setTransactionMode(false);
+        if (statementsLink === "passwords") openPasswords();
+        const next = new URLSearchParams(searchParams);
+        next.delete("statements");
+        setSearchParams(next, {replace: true});
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [statementsLink]);
 
     useEffect(() => {
         refreshTransactions();
@@ -1005,6 +1069,12 @@ const Transactions = () => {
                 apply={refreshFileDetails}
             />
             <FileSummary files={filteredFiles}/>
+            <StatementAttentionPanel
+                attention={statementAttention}
+                busyIds={retrying}
+                onRetry={retryStatement}
+                onRequestPassword={() => openPasswords()}
+            />
             {filteredFiles.length === 0 ? (
                 <div className={style.emptyPanel}>
                     <span className={style.emptyPrimary}>No files found</span>
@@ -1014,57 +1084,78 @@ const Transactions = () => {
                 </div>
             ) : (
                 <div className={style.fileGrid}>
-                    {filteredFiles.map((file: FileDetails) => (
-                        <FileDetailsCard
-                            key={file.fileID}
-                            fileID={file.fileID}
-                            bank={file.bank}
-                            fileName={file.fileName}
-                            uploadDate={file.uploadDate}
-                            statementCount={file.statementCount}
-                            category={file.category}
-                            status={file.status}
-                            summary_text={file.summary_text}
-                            has_pdf={file.has_pdf}
-                            email_date={file.email_date}
-                            subject={file.subject}
-                            sender={file.sender}
-                            extraction_summary={file.extraction_summary}
-                            period_start={file.period_start}
-                            period_end={file.period_end}
-                            onDownload={() => {
-                                downloadFile(file.fileID)
-                                    .then((res: {data: BlobPart}) => {
-                                        const url = window.URL.createObjectURL(new Blob([res.data]));
-                                        const link = document.createElement("a");
-                                        link.href = url;
-                                        link.setAttribute("download", file.fileName);
-                                        document.body.appendChild(link);
-                                        link.click();
-                                        setPayload({message: "Download started successfully", type: "success"});
-                                        document.body.removeChild(link);
-                                    })
-                                    .catch(() => {
-                                        setPayload({type: "error", message: "Error downloading file"});
-                                    });
-                            }}
-                            onDelete={() => {
-                                deleteFile(file.fileID)
-                                    .then((r) => {
-                                        if (r.status === 200) {
-                                            setPayload({message: "File deleted successfully.", type: "success"});
-                                            refreshFileDetails();
-                                            // Non-local deletes also remove the file's
-                                            // transactions — keep ledger totals in sync.
-                                            refreshTransactions();
-                                        }
-                                    })
-                                    .catch(() => {
-                                        setPayload({type: "error", message: "Error deleting file"});
-                                    });
-                            }}
-                        />
-                    ))}
+                    {filteredFiles.map((file: FileDetails) => {
+                        const gmailId = gmailIdFromFileId(file.fileID);
+                        const canRetry = !!gmailId
+                            && (file.status === "needs_attention" || retryable.has(gmailId) || isTextRetryable(file));
+                        const reasonCode = statementReasonCode(file);
+                        return (
+                            <FileDetailsCard
+                                key={file.fileID}
+                                reason={statementReasonLine(file, {agedOut: !!gmailId && agedOutIds.has(gmailId)}) ?? undefined}
+                                actions={canRetry && gmailId ? (
+                                    <StatementRetryActions
+                                        gmailId={gmailId}
+                                        reasonCode={reasonCode}
+                                        busy={retrying.has(gmailId)}
+                                        onRetry={retryStatement}
+                                        // BE falls back to the category when the
+                                        // summary has no bank: pre-tick known banks only.
+                                        onRequestPassword={() => openPasswords(
+                                            file.bank && optedBanks.includes(file.bank) ? file.bank : undefined,
+                                        )}
+                                    />
+                                ) : undefined}
+                                fileID={file.fileID}
+                                bank={file.bank}
+                                fileName={file.fileName}
+                                uploadDate={file.uploadDate}
+                                statementCount={file.statementCount}
+                                category={file.category}
+                                status={file.status}
+                                summary_text={file.summary_text}
+                                has_pdf={file.has_pdf}
+                                email_date={file.email_date}
+                                subject={file.subject}
+                                sender={file.sender}
+                                extraction_summary={file.extraction_summary}
+                                period_start={file.period_start}
+                                period_end={file.period_end}
+                                onDownload={() => {
+                                    downloadFile(file.fileID)
+                                        .then((res: {data: BlobPart}) => {
+                                            const url = window.URL.createObjectURL(new Blob([res.data]));
+                                            const link = document.createElement("a");
+                                            link.href = url;
+                                            link.setAttribute("download", file.fileName);
+                                            document.body.appendChild(link);
+                                            link.click();
+                                            setPayload({message: "Download started successfully", type: "success"});
+                                            document.body.removeChild(link);
+                                        })
+                                        .catch(() => {
+                                            setPayload({type: "error", message: "Error downloading file"});
+                                        });
+                                }}
+                                onDelete={() => {
+                                    deleteFile(file.fileID)
+                                        .then((r) => {
+                                            if (r.status === 200) {
+                                                setPayload({message: "File deleted successfully.", type: "success"});
+                                                refreshFileDetails();
+                                                void refreshStatementAttention();
+                                                // Non-local deletes also remove the file's
+                                                // transactions — keep ledger totals in sync.
+                                                refreshTransactions();
+                                            }
+                                        })
+                                        .catch(() => {
+                                            setPayload({type: "error", message: "Error deleting file"});
+                                        });
+                                }}
+                            />
+                        );
+                    })}
                 </div>
             )}
             <NocturnePager
@@ -1178,7 +1269,13 @@ const Transactions = () => {
                 initialBank={passwordsFor.bank}
                 banks={optedBanks}
                 onClose={() => setPasswordsFor({open: false})}
-                onSaved={() => setPwRev((r) => r + 1)}
+                onSaved={() => {
+                    setPwRev((r) => r + 1);
+                    // ak-az5r: a password save requeues unlock_failed statements
+                    // on the BE (requeued > 0), so re-read both lists.
+                    void refreshStatementAttention();
+                    refreshFileDetails();
+                }}
             />
 
             <AgentChat agentType="transaction" onMutation={handleAgentMutation}/>

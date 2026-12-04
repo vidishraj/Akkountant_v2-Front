@@ -42,6 +42,8 @@ const statusConfig: Record<string, {label: string; tone: "ok" | "warn" | "bad"}>
     processed: {label: "Processed", tone: "ok"},
     skipped: {label: "Skipped", tone: "warn"},
     failed: {label: "Failed", tone: "bad"},
+    // ak-az5r: the mail run stopped retrying after 3 identical failures.
+    needs_attention: {label: "Needs attention", tone: "warn"},
 };
 
 const DAY_FMT = new Intl.DateTimeFormat("en-GB", {day: "numeric", month: "short", year: "numeric"});
@@ -92,7 +94,11 @@ const FileDetailsCard: React.FC<FileDetailsPage> = (props) => {
     // file's imported transactions (see ConfirmDeleteDialog).
     const removesTransactions = !(fileID ?? "").startsWith("local_");
     const toneClass = statusInfo ? styles[`tone_${statusInfo.tone}`] : "";
-    const edgeClass = status === "failed" ? styles.cardFailed : status === "skipped" ? styles.cardSkipped : "";
+    const edgeClass = status === "failed"
+        ? styles.cardFailed
+        : status === "needs_attention"
+            ? styles.cardAttention
+            : status === "skipped" ? styles.cardSkipped : "";
 
     return (
         <div className={`${styles.card} ${edgeClass}`} style={style}>
@@ -119,10 +125,15 @@ const FileDetailsCard: React.FC<FileDetailsPage> = (props) => {
                 )}
                 {period && <span>{period}</span>}
             </div>
-            {summary_text && statementCount === 0 && (
+            {/* ak-az5r: a human reason supersedes the BE's raw "code: text" summary. */}
+            {!reason && summary_text && statementCount === 0 && (
                 <span className={styles.summaryText}>{summary_text}</span>
             )}
-            {reason && <span className={styles.reason}>{reason}</span>}
+            {reason && (
+                <span className={`${styles.reason} ${status === "needs_attention" ? styles.reasonWarn : ""}`}>
+                    {reason}
+                </span>
+            )}
 
             <div className={styles.cardFooter}>
                 <span className={styles.date}>{fmtStamp(email_date || uploadDate)}</span>

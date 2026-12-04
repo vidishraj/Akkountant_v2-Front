@@ -87,6 +87,9 @@ export interface FileDetails {
     email_date?: string; // Original email date
     period_start?: string; // Statement period start date
     period_end?: string; // Statement period end date
+    // ak-vheo (BE 50d9768): how the email was ingested. null = legacy row
+    // with no type recorded. Use this, not has_pdf, to tell text from PDF.
+    processing_type?: "pdf" | "text" | null;
 }
 
 export interface FileDetailsResponse {

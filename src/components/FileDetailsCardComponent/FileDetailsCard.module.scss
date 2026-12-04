@@ -23,6 +23,12 @@ $bad: oklch(0.74 0.15 25);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, #{$warn} 25%, transparent);
 }
 
+// ak-az5r: needs_attention — warn tint, a touch stronger than skipped.
+.cardAttention {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, #{$warn} 40%, transparent);
+  background: color-mix(in srgb, #{$warn} 4%, var(--color-surface));
+}
+
 .cardHeader {
   display: flex;
   align-items: flex-start;
@@ -110,6 +116,10 @@ $bad: oklch(0.74 0.15 25);
   font-size: 12px;
   line-height: 1.5;
   color: var(--color-neutral-500);
+}
+
+.reasonWarn {
+  color: color-mix(in srgb, #{$warn} 70%, var(--color-neutral-300));
 }
 
 .cardFooter {

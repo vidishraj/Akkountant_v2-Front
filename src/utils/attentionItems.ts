@@ -3,11 +3,13 @@
 // One builder so the two surfaces can never disagree about what's pending.
 // Pure; callers supply the already-fetched inputs.
 
+import {agedOutLine, attentionReasonSummary} from "./statementAttention.ts";
+
 export const CLR_LOSS = "oklch(0.74 0.15 25)";
 export const CLR_WARN = "oklch(0.82 0.12 75)";
 
 export interface AttentionItem {
-    key: "digest-fail" | "kite-session" | "invoice-overdue" | "recon-open";
+    key: "digest-fail" | "kite-session" | "invoice-overdue" | "recon-open" | "statement-attention";
     icon: string;   // phosphor class after `ph `
     color: string;
     edge: string;
@@ -38,7 +40,16 @@ export interface AttentionInputs {
      * the detail lives on Home / Freelance.
      */
     detail?: boolean;
+    /**
+     * ak-az5r: GET /statementAttention summary; null/undefined = unknown
+     * (not fetched, endpoint missing, or failed) → no item.
+     */
+    statementAttention?: {count: number; byReason: Record<string, number>; agedOutCount: number} | null;
 }
+
+/** Deep links into Transactions › Statements (read by the Transactions page). */
+export const STATEMENTS_ATTENTION_HREF = "/transactions?statements=attention";
+export const STATEMENTS_PASSWORDS_HREF = "/transactions?statements=passwords";
 
 export function buildAttentionItems(input: AttentionInputs): AttentionItem[] {
     const out: AttentionItem[] = [];
@@ -101,6 +112,29 @@ export function buildAttentionItems(input: AttentionInputs): AttentionItem[] {
             // Home opens the reconciliation drawer in place; elsewhere
             // (header inbox) this routes to Home, which hosts that drawer.
             href: "/home",
+        });
+    }
+    // ak-az5r: statements the mail run stopped retrying (needs_attention),
+    // plus failed ones too old for the automatic retry (agedOut).
+    const sa = input.statementAttention;
+    if (sa && (sa.count > 0 || sa.agedOutCount > 0)) {
+        const onlyPasswords = sa.count > 0
+            && (sa.byReason.unlock_failed ?? 0) === sa.count
+            && sa.agedOutCount === 0;
+        const parts: string[] = [];
+        if (sa.count > 0) parts.push(attentionReasonSummary(sa.byReason) || "Retry or review them");
+        if (sa.agedOutCount > 0) parts.push(agedOutLine(sa.agedOutCount));
+        out.push({
+            key: "statement-attention",
+            icon: onlyPasswords ? "ph-lock-key" : "ph-file-x",
+            color: CLR_WARN,
+            edge: `color-mix(in srgb, ${CLR_WARN} 30%, transparent)`,
+            title: sa.count > 0
+                ? (sa.count === 1 ? "1 statement needs attention" : `${sa.count} statements need attention`)
+                : (sa.agedOutCount === 1 ? "1 failed statement" : `${sa.agedOutCount} failed statements`),
+            sub: parts.join(" "),
+            cta: onlyPasswords ? "Add password" : "Review",
+            href: onlyPasswords ? STATEMENTS_PASSWORDS_HREF : STATEMENTS_ATTENTION_HREF,
         });
     }
     return out;

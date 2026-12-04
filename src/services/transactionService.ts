@@ -266,3 +266,32 @@ export async function setStatementPassword(
             .then((res) => res.data)
     );
 }
+
+/**
+ * ak-az5r (contract ak-7ahz / ak-8gfj): statements the mail run stopped
+ * retrying. Metadata only (ids, subject, sender, reason codes); never
+ * statement content. Not cached, so a retry or password save shows at once.
+ */
+export async function fetchStatementAttention(): Promise<unknown> {
+    return queueRequest(() =>
+        axios.get('/statementAttention', {cache: false}).then((res) => res.data)
+    );
+}
+
+/**
+ * ak-az5r: put one needs_attention / aged-out statement email back in the
+ * automatic queue. Resolves with the HTTP status + body for every answer
+ * (including 4xx) so the caller can map 409 ALREADY_QUEUED /
+ * NOT_NEEDS_ATTENTION and 404 to a message; rejects only without a response.
+ */
+export async function retryStatementEmail(gmailId: string): Promise<{status: number; data: unknown}> {
+    return queueRequest(() =>
+        axios
+            .post('/retryStatementEmail', {gmail_id: gmailId}, {cache: false})
+            .then((res) => ({status: res.status, data: res.data}))
+            .catch((err) => {
+                if (err?.response) return {status: err.response.status, data: err.response.data};
+                throw err;
+            })
+    );
+}
