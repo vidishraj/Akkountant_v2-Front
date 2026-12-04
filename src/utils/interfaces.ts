@@ -94,6 +94,10 @@ export interface FileDetailsResponse {
     page: number;
     page_size: number;
     results: FileDetails[];
+    // ak-wc1t: a bank-filtered list scans at most scan_cap (newest first);
+    // truncated=true means total_count/results cover only those rows.
+    truncated?: boolean;
+    scan_cap?: number | null;
 }
 
 // FileUpload.types.ts

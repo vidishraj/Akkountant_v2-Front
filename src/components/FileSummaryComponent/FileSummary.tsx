@@ -1,28 +1,25 @@
 import React from "react";
-import {bankName} from "../../utils/bankLabels.ts";
-import {Box, Typography} from "@mui/material";
+import {bankMonogram, bankName} from "../../utils/bankLabels.ts";
 import {useFileFilterContext} from "../../contexts/FileFilterContext.tsx";
 import {useFilterContext} from "../../contexts/FilterContext.tsx";
 import styles from "./FileSummary.module.scss";
-import ClearFilterButton from "../ClearFilterComponent.tsx";
 import {FileDetails} from "../../utils/interfaces.ts";
-import BankIcon from "../BankIcon.tsx";
-import DescriptionIcon from "@mui/icons-material/Description";
-import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
 
+/**
+ * ak-wfur: Statements summary strip per Transactions.dc.html › Statements —
+ * Statements count · Transactions count | per-bank chips (mono + count +
+ * name). Clear moved to the filter row (design). Counts are unchanged:
+ * statements = BE file total, transactions = the ledger's current total.
+ */
 interface FileSummaryProps {
     files?: FileDetails[];
 }
 
 const FileSummary: React.FC<FileSummaryProps> = ({files}) => {
-    const {state, dispatch} = useFileFilterContext();
+    const {state} = useFileFilterContext();
     const {state: filterState} = useFilterContext();
     const data = files ?? state.fileDetails;
 
-    const totalStatements = state.fileCount;
-    const totalTransactions = filterState.transactionCount;
-
-    // Count by bank (keep original key for icon lookup)
     const bankCounts = data.reduce((acc: Record<string, number>, file) => {
         const bank = file.bank || "Unknown";
         acc[bank] = (acc[bank] || 0) + 1;
@@ -30,54 +27,32 @@ const FileSummary: React.FC<FileSummaryProps> = ({files}) => {
     }, {});
 
     return (
-        <Box className={styles.summaryContainer}>
-            <Box className={styles.totalsGroup}>
-                <Box className={styles.totalCard}>
-                    <DescriptionIcon className={styles.totalIcon} />
-                    <Box>
-                        <Typography className={styles.totalValue}>
-                            {totalStatements}
-                        </Typography>
-                        <Typography className={styles.totalLabel}>
-                            Statements
-                        </Typography>
-                    </Box>
-                </Box>
-                <Box className={styles.totalCard}>
-                    <ReceiptLongIcon className={styles.totalIcon} />
-                    <Box>
-                        <Typography className={styles.totalValue}>
-                            {totalTransactions.toLocaleString('en-IN')}
-                        </Typography>
-                        <Typography className={styles.totalLabel}>
-                            Transactions
-                        </Typography>
-                    </Box>
-                </Box>
-            </Box>
-
-            <Box className={styles.divider} />
-
-            <Box className={styles.banksGroup}>
+        <div className={styles.strip}>
+            <div className={styles.total}>
+                <i className="ph ph-file-text" aria-hidden="true"/>
+                <span className={styles.totalText}>
+                    <span className={styles.totalValue}>{state.fileCount.toLocaleString("en-IN")}</span>
+                    <span className={styles.totalLabel}>Statements</span>
+                </span>
+            </div>
+            <div className={styles.total} title="Rows in the ledger's current view">
+                <i className="ph ph-receipt" aria-hidden="true"/>
+                <span className={styles.totalText}>
+                    <span className={styles.totalValue}>{filterState.transactionCount.toLocaleString("en-IN")}</span>
+                    <span className={styles.totalLabel}>Transactions</span>
+                </span>
+            </div>
+            <span className={styles.divider} aria-hidden="true"/>
+            <div className={styles.chips}>
                 {Object.entries(bankCounts).map(([bank, count]) => (
-                    <Box key={bank} className={styles.bankChip}>
-                        <BankIcon bankKey={bank} width={20} height={20} />
-                        <Typography className={styles.bankCount}>
-                            {count}
-                        </Typography>
-                        <Typography className={styles.bankName}>
-                            {bankName(bank)}
-                        </Typography>
-                    </Box>
+                    <span key={bank} className={styles.chip}>
+                        <span className={styles.chipMono} aria-hidden="true">{bankMonogram(bank)}</span>
+                        <strong className={styles.chipCount}>{count}</strong>
+                        <span className={styles.chipName}>{bankName(bank)}</span>
+                    </span>
                 ))}
-            </Box>
-
-            <Box className={styles.actionButtons}>
-                <ClearFilterButton
-                    apply={() => dispatch({type: "RESET_FILTERS"})}
-                />
-            </Box>
-        </Box>
+            </div>
+        </div>
     );
 };
 

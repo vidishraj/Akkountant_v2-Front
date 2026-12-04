@@ -1,123 +1,78 @@
-.summaryContainer {
+/* ak-wfur: Statements summary strip — Nocturne tokens. */
+.strip {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  background-color: #121c24;
-  border-radius: 8px;
-  padding: 0.5rem 0.75rem;
-  overflow-x: auto;
-
-  &::-webkit-scrollbar {
-    height: 4px;
-  }
-
-  &::-webkit-scrollbar-track {
-    background: transparent;
-  }
-
-  &::-webkit-scrollbar-thumb {
-    background: #2a3a50;
-    border-radius: 4px;
-  }
-
-  &::-webkit-scrollbar-thumb:hover {
-    background: #3a4f6a;
-  }
-
-  scrollbar-width: thin;
-  scrollbar-color: #2a3a50 transparent;
-
-  @media screen and (max-width: 1000px) {
-    gap: 0.5rem;
-  }
-
-  @media screen and (max-width: 768px) {
-    flex-wrap: wrap;
-    padding: 0.5rem;
-  }
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
 }
 
-.totalsGroup {
-  display: flex;
-  gap: 1rem;
-  flex-shrink: 0;
-}
-
-.totalCard {
+.total {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 10px;
+
+  i {
+    font-size: 20px;
+    color: var(--color-accent);
+  }
 }
 
-.totalIcon {
-  color: #7b68ee;
-  font-size: 20px !important;
+.totalText {
+  display: flex;
+  flex-direction: column;
 }
 
 .totalValue {
-  font-size: 16px !important;
-  font-weight: 700 !important;
-  color: #fafafa;
-  line-height: 1.2 !important;
+  font-size: 18px;
+  font-weight: 500;
 }
 
 .totalLabel {
-  font-size: 11px !important;
-  color: #8b8b8b;
-  font-weight: 500 !important;
-  line-height: 1 !important;
+  font-size: 11.5px;
+  color: var(--color-neutral-500);
 }
 
 .divider {
   width: 1px;
-  height: 28px;
-  background-color: #2a3a50;
-  flex-shrink: 0;
+  align-self: stretch;
+  background: var(--color-neutral-800);
 }
 
-.banksGroup {
+.chips {
   display: flex;
-  gap: 0.5rem;
-  flex-wrap: nowrap;
+  gap: 6px;
+  flex-wrap: wrap;
   flex: 1;
-  min-width: 0;
-
-  @media screen and (max-width: 768px) {
-    flex-wrap: wrap;
-  }
 }
 
-.bankChip {
+.chip {
   display: flex;
   align-items: center;
-  gap: 0.35rem;
-  background-color: #1a2730;
-  border: 1px solid #2a3a50;
-  border-radius: 20px;
-  padding: 4px 10px;
-  flex-shrink: 0;
-  transition: background-color 0.15s ease;
-
-  &:hover {
-    background-color: #243340;
-  }
+  gap: 6px;
+  padding: 3px 8px 3px 4px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: var(--color-bg);
 }
 
-.bankCount {
-  font-size: 13px !important;
-  font-weight: 700 !important;
-  color: #7b68ee;
+.chipMono {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  display: grid;
+  place-items: center;
+  font-size: 8.5px;
+  background: var(--color-neutral-900);
+  color: var(--color-neutral-300);
 }
 
-.bankName {
-  font-size: 11px !important;
-  color: #8b8b8b;
-  font-weight: 500 !important;
-  white-space: nowrap;
+.chipCount {
+  font-weight: 500;
 }
 
-.actionButtons {
-  flex-shrink: 0;
-  margin-left: auto;
-  padding-left: 0.5rem;
+.chipName {
+  color: var(--color-neutral-400);
 }

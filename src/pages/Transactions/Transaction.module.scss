@@ -466,10 +466,18 @@
 
 /* ──────────────────────────── files grid ──────────────────────────── */
 
+/* ak-wfur: Statements mode column + design 3-col grid (min 280px). */
+.statements {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+}
+
 .fileGrid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
-    gap: 12px;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+    gap: 10px;
 }
 
 /* ──────────────────────────── pagination ──────────────────────────── */
@@ -535,35 +543,53 @@
     font-variant-numeric: tabular-nums;
 }
 
+.pagerNote {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    margin: 8px 0 0;
+    font-size: 12px;
+    color: var(--color-neutral-500);
+    font-variant-numeric: tabular-nums;
+}
+
 /* ────────────── ak-4qgd mode toggle (main-header segment) ────────── */
 
+.modeRow {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.modeSub {
+    font-size: 12px;
+    color: var(--color-neutral-500);
+}
+
+/* ak-wfur: design tablist — 3px pad, neutral-800 ring, 6px tabs. */
 .modeToggle {
-    display: inline-flex;
+    display: flex;
     gap: 2px;
-    padding: 4px;
+    padding: 3px;
     border-radius: var(--radius-md);
-    background: color-mix(in srgb, var(--color-text) 3%, transparent);
-    align-self: flex-start;
+    box-shadow: inset 0 0 0 1px var(--color-neutral-800);
 }
 
 .modeToggleBtn {
     all: unset;
     cursor: pointer;
-    display: inline-flex;
+    display: flex;
     align-items: center;
-    gap: 7px;
+    gap: 6px;
     padding: 6px 12px;
-    border-radius: var(--radius-sm);
+    border-radius: 6px;
     font-size: 13px;
-    color: var(--color-neutral-300);
-    transition: background 120ms ease, color 120ms ease;
-
-    i {
-        font-size: 15px;
-    }
+    color: var(--color-neutral-400);
 
     &:hover {
-        background: color-mix(in srgb, var(--color-text) 5%, transparent);
+        color: var(--color-text);
     }
 
     &:focus-visible {
@@ -575,7 +601,6 @@
 .modeToggleBtnActive {
     background: var(--color-surface);
     color: var(--color-text);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 35%, transparent);
 }
 
 /* ────────────── ak-4qgd sidebar cards ────────────── */
@@ -724,50 +749,107 @@
 
 /* --- Ingestion sources --- */
 
-.ingestList {
+/* ak-wfur: Ingestion sources card (design: outline card, no surface). */
+.ingestCard {
     display: flex;
     flex-direction: column;
-    gap: 7px;
+    gap: 8px;
+    padding: 14px 16px;
+    border-radius: var(--radius-md);
+    box-shadow: inset 0 0 0 1px var(--color-neutral-900);
+}
+
+.ingestTitle {
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-neutral-500);
 }
 
 .ingestRow {
     display: flex;
     align-items: center;
-    gap: 8px;
-    font-size: 12.5px;
-    flex-wrap: wrap;
+    gap: 10px;
+    font-size: 13px;
 }
 
-.ingestLabel {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    color: var(--color-text);
-    flex: 1 1 auto;
-    min-width: 0;
+.ingestIcon {
+    font-size: 16px;
+    color: var(--color-neutral-300);
+}
 
-    i {
-        font-size: 14px;
-        color: var(--color-neutral-400);
+.ingestName {
+    flex: 1;
+}
+
+.ingestStatus {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+}
+
+.ingestDot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+}
+
+.ingestOk {
+    color: oklch(0.80 0.13 155);
+}
+
+.ingestOff {
+    color: oklch(0.74 0.15 25);
+}
+
+.ingestPending {
+    color: var(--color-neutral-500);
+}
+
+.ingestConnectBtn {
+    font-size: 11.5px;
+    padding: 2px 8px;
+}
+
+.ingestPwBtn {
+    all: unset;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 4px;
+    padding: 8px 10px;
+    border-radius: var(--radius-md);
+    font-size: 12.5px;
+    box-shadow: inset 0 0 0 1px var(--color-neutral-800);
+
+    > i:first-child {
+        color: var(--color-accent);
+    }
+
+
+    &:hover {
+        box-shadow: inset 0 0 0 1px var(--color-neutral-600);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--color-accent);
+        outline-offset: 2px;
     }
 }
 
-.ingestChip {
-    display: inline-block;
-    font-size: 10.5px;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    padding: 2px 7px;
-    border-radius: 999px;
-    font-weight: 500;
-    background: transparent;
-    flex: none;
+.ingestPwLabel {
+    flex: 1;
 }
 
-.ingestReconnectBtn {
-    font-size: 11.5px !important;
-    padding: 2px 8px !important;
-    flex: none;
+.ingestPwCount {
+    color: var(--color-neutral-500);
+}
+
+.ingestPwWarn {
+    color: oklch(0.82 0.12 75);
 }
 
 /* ────────────── ak-f5vf assistant omni bar (was ak-v1f5 strip) ────────────── */

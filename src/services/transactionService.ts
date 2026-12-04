@@ -231,3 +231,38 @@ export async function fetchTransactionCategories(): Promise<string[]> {
             .then((res) => (Array.isArray(res.data?.categories) ? res.data.categories : []))
     );
 }
+
+/**
+ * ak-wfur (contract ak-3rwh): per-bank statement-PDF password status.
+ * Never returns a password, mask or length. Not cached: the status must
+ * reflect a save immediately.
+ */
+export interface StatementPasswordStatus {
+    bank: string;
+    opted: boolean;
+    hasPassword: boolean;
+    unlockFailedCount: number;
+    needsPassword: boolean;
+}
+
+export async function fetchStatementPasswordStatus(): Promise<StatementPasswordStatus[]> {
+    return queueRequest(() =>
+        axios.get('/statementPasswords', {cache: false}).then((res) => res.data?.banks ?? [])
+    );
+}
+
+/**
+ * ak-wfur (contract ak-3rwh): set/replace one bank's statement-PDF
+ * password. The value is sent exactly as typed (no trim) and is never
+ * logged or persisted client-side. Does not change optedBanks.
+ */
+export async function setStatementPassword(
+    bank: string,
+    password: string,
+): Promise<{bank: string; hasPassword: boolean; requeued: number}> {
+    return queueRequest(() =>
+        axios
+            .put(`/statementPasswords/${encodeURIComponent(bank)}`, {password}, {cache: false})
+            .then((res) => res.data)
+    );
+}

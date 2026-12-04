@@ -3,6 +3,7 @@ import {useCallback, useEffect, useMemo, useState} from "react";
 import TransactionFilters from "../../components/TransactionFilterComponent/TransactionFilters.tsx";
 import {
     checkGoogleStatus,
+    fetchStatementPasswordStatus,
     deleteFile,
     downloadFile,
     fetchFileDetails,
@@ -17,6 +18,7 @@ import {useFileFilterContext} from "../../contexts/FileFilterContext.tsx";
 import FileDetailsCard from "../../components/FileDetailsCardComponent/FileDetailsCard.tsx";
 import FileFilterCompact from "../../components/FileFilterComponent/FileFilterCompact.tsx";
 import SortedBy from "../../components/SortComponent.tsx";
+import {StatementPasswordsDialog} from "../../components/StatementsDialogs/StatementsDialogs.tsx";
 import FileSummary from "../../components/FileSummaryComponent/FileSummary.tsx";
 import AgentChat from "../../components/AgentChat/AgentChat.tsx";
 import TransactionDetailDrawer from "../../components/TransactionDetailDrawer/TransactionDetailDrawer.tsx";
@@ -132,7 +134,9 @@ const NocturnePager: React.FC<NocturnePagerProps> = ({
                     onChange={(e) => onRowsPerPageChange(Number(e.target.value) || 100)}
                     className={style.pagerSelect}
                 >
-                    {[25, 50, 100, 200, 500].map((n) => (
+                    {/* The BE clamps the list limit to 200 (ak-d06w); a 500
+                        option would label "1 – 500" over 200 rows. */}
+                    {[25, 50, 100, 200].map((n) => (
                         <option key={n} value={n}>{n}</option>
                     ))}
                 </select>
@@ -250,18 +254,37 @@ const RecurringCard: React.FC = () => (
 );
 
 /**
- * ak-4qgd: Ingestion-sources connected-status card. Reads live state
- * via `/getGoogleStatus?serviceType={gmail|gdrive}` — the same endpoint
- * the pre-ak-4qgd GoogleComponent used (so this is a UI rebrand, not a
- * BE contract change). Disconnected rows expose a "Reconnect" button
- * that invokes the existing `makeInitialRequest` (gmail) /
- * `makeDriveInitialRequest` (gdrive) OAuth entrypoints, preserving the
- * reconnect affordance the removed GoogleComponent used to provide.
+ * ak-4qgd → ak-wfur: Ingestion-sources card per the 2026-11-24 design.
+ * Live state via `/getGoogleStatus?serviceType={gmail|gdrive}` (same
+ * endpoint as before); "Connect" invokes the existing OAuth entrypoints
+ * (`makeInitialRequest` / `makeDriveInitialRequest`). The "Statement PDF
+ * passwords" row opens the passwords dialog (saving stubbed, ak-3rwh).
  */
 type IngestionStatus = "success" | "error" | "loading";
 
-const IngestionStatusCard: React.FC = () => {
+const IngestionStatusCard: React.FC<{onOpenPasswords: () => void; pwRev: number}> = ({onOpenPasswords, pwRev}) => {
     const [gmailStatus, setGmailStatus] = useState<IngestionStatus>("loading");
+    // ak-3rwh status (never a secret). null = endpoint unavailable → no label.
+    const [pwSummary, setPwSummary] = useState<string | null>(null);
+    const [pwWarn, setPwWarn] = useState(false);
+
+    useEffect(() => {
+        let live = true;
+        fetchStatementPasswordStatus()
+            .then((rows) => {
+                if (!live || !Array.isArray(rows)) return;
+                const waiting = rows.filter((r) => r.needsPassword).length;
+                const set = rows.filter((r) => r.hasPassword).length;
+                setPwWarn(waiting > 0);
+                setPwSummary(waiting > 0 ? `${waiting} waiting` : set > 0 ? `${set} set` : "Not set");
+            })
+            .catch(() => {
+                if (live) setPwSummary(null);
+            });
+        return () => {
+            live = false;
+        };
+    }, [pwRev]);
     const [gdriveStatus, setGdriveStatus] = useState<IngestionStatus>("loading");
 
     const check = useCallback(async (which: "gmail" | "gdrive") => {
@@ -282,41 +305,27 @@ const IngestionStatusCard: React.FC = () => {
     const row = (
         which: "gmail" | "gdrive",
         label: string,
+        icon: string,
         status: IngestionStatus,
     ) => {
         const connected = status === "success";
         const loading = status === "loading";
-        const chipColor = loading
-            ? "var(--color-neutral-500)"
-            : connected
-                ? "oklch(0.80 0.13 155)"
-                : "oklch(0.74 0.15 25)";
-        const chipText = loading ? "Checking…" : connected ? "Connected" : "Expired";
+        const toneClass = loading ? style.ingestPending : connected ? style.ingestOk : style.ingestOff;
         return (
             <div className={style.ingestRow} key={which}>
-                <div className={style.ingestLabel}>
-                    <i
-                        className={`ph ${which === "gmail" ? "ph-envelope-simple" : "ph-file-text"}`}
-                        aria-hidden="true"
-                    />
-                    <span>{label}</span>
-                </div>
-                <span
-                    className={style.ingestChip}
-                    style={{
-                        color: chipColor,
-                        boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${chipColor} 35%, transparent)`,
-                    }}
-                >
-                    {chipText}
+                <i className={`ph ${icon} ${style.ingestIcon}`} aria-hidden="true"/>
+                <span className={style.ingestName}>{label}</span>
+                <span className={`${style.ingestStatus} ${toneClass}`}>
+                    <span className={style.ingestDot} aria-hidden="true"/>
+                    {loading ? "Checking…" : connected ? "Connected" : "Not connected"}
                 </span>
                 {!loading && !connected && (
                     <button
                         type="button"
                         onClick={() => (which === "gmail" ? makeInitialRequest() : makeDriveInitialRequest())}
-                        className={`btn btn-ghost ${style.ingestReconnectBtn}`}
+                        className={`btn btn-secondary ${style.ingestConnectBtn}`}
                     >
-                        Reconnect
+                        Connect
                     </button>
                 )}
             </div>
@@ -324,17 +333,17 @@ const IngestionStatusCard: React.FC = () => {
     };
 
     return (
-        <div className={style.sideCard}>
-            <div className={style.sideCardHeader}>
-                <h5 className={style.sideCardTitle}>Ingestion sources</h5>
-            </div>
-            <div className={style.ingestList}>
-                {row("gmail", "Gmail inbox", gmailStatus)}
-                {row("gdrive", "Statement parser", gdriveStatus)}
-            </div>
-            <span className={style.sideCardHint}>
-                Gmail delivers receipts · statement parser ingests PDFs
-            </span>
+        <div className={style.ingestCard}>
+            <span className={style.ingestTitle}>Ingestion sources</span>
+            {row("gmail", "Gmail", "ph-envelope-simple", gmailStatus)}
+            {row("gdrive", "Google Drive", "ph-google-drive-logo", gdriveStatus)}
+            <button type="button" className={style.ingestPwBtn} onClick={onOpenPasswords}>
+                <i className="ph ph-key" aria-hidden="true"/>
+                <span className={style.ingestPwLabel}>Statement PDF passwords</span>
+                {pwSummary && (
+                    <span className={pwWarn ? style.ingestPwWarn : style.ingestPwCount}>{pwSummary}</span>
+                )}
+            </button>
         </div>
     );
 };
@@ -519,29 +528,35 @@ const AddMenu: React.FC<{onPick: (payload: string) => void}> = ({onPick}) => {
 interface ModeToggleProps {
     transactionMode: boolean;
     onSet: (next: boolean) => void;
+    sub: string;
 }
-const ModeToggle: React.FC<ModeToggleProps> = ({transactionMode, onSet}) => (
-    <div className={style.modeToggle} role="tablist" aria-label="View mode">
-        <button
-            type="button"
-            role="tab"
-            aria-selected={transactionMode}
-            onClick={() => onSet(true)}
-            className={`${style.modeToggleBtn} ${transactionMode ? style.modeToggleBtnActive : ""}`}
-        >
-            <i className="ph ph-receipt" aria-hidden="true"/>
-            <span>Transactions</span>
-        </button>
-        <button
-            type="button"
-            role="tab"
-            aria-selected={!transactionMode}
-            onClick={() => onSet(false)}
-            className={`${style.modeToggleBtn} ${!transactionMode ? style.modeToggleBtnActive : ""}`}
-        >
-            <i className="ph ph-files" aria-hidden="true"/>
-            <span>Files</span>
-        </button>
+// ak-wfur: Transactions / Statements segmented toggle + mode subtitle
+// (design: "Ledger or statements" tablist, Files renamed to Statements).
+const ModeToggle: React.FC<ModeToggleProps> = ({transactionMode, onSet, sub}) => (
+    <div className={style.modeRow}>
+        <div className={style.modeToggle} role="tablist" aria-label="Ledger or statements">
+            <button
+                type="button"
+                role="tab"
+                aria-selected={transactionMode}
+                onClick={() => onSet(true)}
+                className={`${style.modeToggleBtn} ${transactionMode ? style.modeToggleBtnActive : ""}`}
+            >
+                <i className="ph ph-receipt" aria-hidden="true"/>
+                <span>Transactions</span>
+            </button>
+            <button
+                type="button"
+                role="tab"
+                aria-selected={!transactionMode}
+                onClick={() => onSet(false)}
+                className={`${style.modeToggleBtn} ${!transactionMode ? style.modeToggleBtnActive : ""}`}
+            >
+                <i className="ph ph-file-arrow-down" aria-hidden="true"/>
+                <span>Statements</span>
+            </button>
+        </div>
+        <span className={style.modeSub}>{sub}</span>
     </div>
 );
 
@@ -551,6 +566,11 @@ const Transactions = () => {
     const {transactionModeSelection, setTransactionMode, optedBanks, setOptedBanks, user} = useUser();
     const [sidebarOpen, setSidebarOpen] = useState<boolean>(false);
     const [detailTx, setDetailTx] = useState<Transaction | null>(null);
+    // ak-wfur: Statement PDF passwords dialog. `openPasswords(bank)` is the
+    // single entry point (rail card today; ak-az5r's unlock_failed later).
+    const [passwordsFor, setPasswordsFor] = useState<{open: boolean; bank?: string}>({open: false});
+    const openPasswords = useCallback((bank?: string) => setPasswordsFor({open: true, bank}), []);
+    const [pwRev, setPwRev] = useState(0);
     const {setPayload} = useMessage();
     // ak-inli: AgentChatBridge handle — used by the three drawer actions
     // (Attach from Files / Link investment / Find similar with assistant)
@@ -570,6 +590,9 @@ const Transactions = () => {
     const [revealIds, setRevealIds] = useState<boolean>(false);
     const memoText = (details: string | null | undefined): string =>
         revealIds ? (details ?? "") : maskAccountIds(details, MEMO_MASK);
+    // ak-gypr: set when the BE capped a bank-filtered statements scan, so
+    // the "of N" count is not presented as complete. null = not capped.
+    const [fileScanCap, setFileScanCap] = useState<number | null>(null);
 
     // Client-side mobile detection via resize — drops MUI's useMediaQuery.
     const [isMobile, setIsMobile] = useState<boolean>(
@@ -659,8 +682,10 @@ const Transactions = () => {
             .then((result) => {
                 fileDispatch({type: "SET_FILE_DETAILS", payload: result.results});
                 fileDispatch({type: "SET_FILE_COUNT", payload: result.total_count});
+                setFileScanCap(result.truncated ? (result.scan_cap ?? 0) : null);
             })
             .catch(() => {
+                setFileScanCap(null);
                 setPayload({
                     type: "error",
                     message: "Failed to fetch file details. Please try again!",
@@ -970,97 +995,94 @@ const Transactions = () => {
         [fileState.fileDetails, optedBanks],
     );
 
+    // ak-wfur: Statements mode per Transactions.dc.html › Statements —
+    // filter row · summary strip · 3-col card grid · Rows/pagination footer.
     const renderFileMode = () => (
-        <>
-            <div className={style.transactionFilters}>
-                <FileFilterCompact
-                    isMobile={isMobile}
-                    setDrawerState={() => setSidebarOpen(true)}
-                    apply={refreshFileDetails}
-                />
-                <FileSummary files={filteredFiles}/>
-            </div>
-            <div className={style.fileGrid}>
-                {filteredFiles.length === 0 ? (
-                    <div className={style.emptyPanel}>
-                        <span className={style.emptyPrimary}>No files found</span>
-                        <span className={style.emptySub}>Trigger a statement scan from the sidebar.</span>
-                    </div>
-                ) : filteredFiles.map((file: FileDetails) => (
-                    <FileDetailsCard
-                        key={file.fileID}
-                        bank={file.bank}
-                        fileName={file.fileName}
-                        uploadDate={file.uploadDate}
-                        statementCount={file.statementCount}
-                        category={file.category}
-                        status={file.status}
-                        summary_text={file.summary_text}
-                        has_pdf={file.has_pdf}
-                        email_date={file.email_date}
-                        subject={file.subject}
-                        sender={file.sender}
-                        extraction_summary={file.extraction_summary}
-                        period_start={file.period_start}
-                        period_end={file.period_end}
-                        onDownload={() => {
-                            downloadFile(file.fileID)
-                                .then((res: any) => {
-                                    const url = window.URL.createObjectURL(new Blob([res.data]));
-                                    const link = document.createElement("a");
-                                    link.href = url;
-                                    link.setAttribute("download", file.fileName);
-                                    document.body.appendChild(link);
-                                    link.click();
-                                    setPayload({message: "Download started successfully", type: "success"});
-                                    document.body.removeChild(link);
-                                })
-                                .catch(() => {
-                                    setPayload({type: "error", message: "Error downloading file"});
-                                });
-                        }}
-                        onDelete={() => {
-                            deleteFile(file.fileID)
-                                .then((r) => {
-                                    if (r.status === 200) {
-                                        setPayload({message: "File deleted successfully.", type: "success"});
-                                        refreshFileDetails();
-                                    }
-                                })
-                                .catch(() => {
-                                    setPayload({type: "error", message: "Error deleting file"});
-                                });
-                        }}
-                    />
-                ))}
-            </div>
-            <div className={style.paginationContainer}>
-                <SortedBy
-                    columns={["uploadDate", "fileName", "bank"]}
-                    column={fileState.sortBy.sortBy}
-                    order={fileState.sortBy.sortDirection}
-                    orderSetter={(order) =>
-                        fileDispatch({
-                            type: "SET_SORT_BY",
-                            payload: {...fileState.sortBy, sortDirection: order},
-                        })
-                    }
-                    columnSetter={(column) =>
-                        fileDispatch({
-                            type: "SET_SORT_BY",
-                            payload: {...fileState.sortBy, sortBy: column},
-                        })
-                    }
-                />
-                <NocturnePager
-                    page={fileState.filePage}
-                    count={fileState.fileCount}
-                    rowsPerPage={fileState.limit}
-                    onPageChange={(p) => fileDispatch({type: "SET_FILE_PAGE", payload: p})}
-                    onRowsPerPageChange={(r) => fileDispatch({type: "SET_LIMIT", payload: r})}
-                />
-            </div>
-        </>
+        <section className={style.statements} data-screen-label="Statements">
+            <FileFilterCompact
+                isMobile={isMobile}
+                setDrawerState={() => setSidebarOpen(true)}
+                apply={refreshFileDetails}
+            />
+            <FileSummary files={filteredFiles}/>
+            {filteredFiles.length === 0 ? (
+                <div className={style.emptyPanel}>
+                    <span className={style.emptyPrimary}>No files found</span>
+                    <span className={style.emptySub}>
+                        Trigger a statement scan from + Add, or widen your filters.
+                    </span>
+                </div>
+            ) : (
+                <div className={style.fileGrid}>
+                    {filteredFiles.map((file: FileDetails) => (
+                        <FileDetailsCard
+                            key={file.fileID}
+                            fileID={file.fileID}
+                            bank={file.bank}
+                            fileName={file.fileName}
+                            uploadDate={file.uploadDate}
+                            statementCount={file.statementCount}
+                            category={file.category}
+                            status={file.status}
+                            summary_text={file.summary_text}
+                            has_pdf={file.has_pdf}
+                            email_date={file.email_date}
+                            subject={file.subject}
+                            sender={file.sender}
+                            extraction_summary={file.extraction_summary}
+                            period_start={file.period_start}
+                            period_end={file.period_end}
+                            onDownload={() => {
+                                downloadFile(file.fileID)
+                                    .then((res: {data: BlobPart}) => {
+                                        const url = window.URL.createObjectURL(new Blob([res.data]));
+                                        const link = document.createElement("a");
+                                        link.href = url;
+                                        link.setAttribute("download", file.fileName);
+                                        document.body.appendChild(link);
+                                        link.click();
+                                        setPayload({message: "Download started successfully", type: "success"});
+                                        document.body.removeChild(link);
+                                    })
+                                    .catch(() => {
+                                        setPayload({type: "error", message: "Error downloading file"});
+                                    });
+                            }}
+                            onDelete={() => {
+                                deleteFile(file.fileID)
+                                    .then((r) => {
+                                        if (r.status === 200) {
+                                            setPayload({message: "File deleted successfully.", type: "success"});
+                                            refreshFileDetails();
+                                            // Non-local deletes also remove the file's
+                                            // transactions — keep ledger totals in sync.
+                                            refreshTransactions();
+                                        }
+                                    })
+                                    .catch(() => {
+                                        setPayload({type: "error", message: "Error deleting file"});
+                                    });
+                            }}
+                        />
+                    ))}
+                </div>
+            )}
+            <NocturnePager
+                page={fileState.filePage}
+                count={fileState.fileCount}
+                rowsPerPage={fileState.limit}
+                onPageChange={(p) => fileDispatch({type: "SET_FILE_PAGE", payload: p})}
+                onRowsPerPageChange={(r) => fileDispatch({type: "SET_LIMIT", payload: r})}
+            />
+            {fileScanCap !== null && (
+                <p className={style.pagerNote} role="status">
+                    <i className="ph ph-info" aria-hidden="true"/>
+                    {fileScanCap > 0
+                        ? `Showing the most recent ${fileScanCap.toLocaleString("en-IN")}; narrow the date range`
+                        : "Showing only the most recent statements; narrow the date range"}
+                </p>
+            )}
+        </section>
     );
 
     // ak-4qgd: Sidebar block — Calendar + 3 new cards (Spend-by-category,
@@ -1074,7 +1096,7 @@ const Transactions = () => {
             <CalendarComponent/>
             <SpendByCategoryCard/>
             <RecurringCard/>
-            <IngestionStatusCard/>
+            <IngestionStatusCard onOpenPasswords={() => openPasswords()} pwRev={pwRev}/>
         </div>
     );
 
@@ -1088,6 +1110,9 @@ const Transactions = () => {
                 <ModeToggle
                     transactionMode={transactionModeSelection}
                     onSet={setTransactionMode}
+                    sub={transactionModeSelection
+                        ? `${state.transactionCount.toLocaleString("en-IN")} rows across ${optedBanks.length} ${optedBanks.length === 1 ? "account" : "accounts"}`
+                        : "Statement files ingested from Gmail and uploads"}
                 />
                 {transactionModeSelection && renderTransactionTop()}
             </div>
@@ -1146,6 +1171,14 @@ const Transactions = () => {
                 onAgent={dispatchAgent}
                 revealIds={revealIds}
                 onChanged={refreshTransactions}
+            />
+
+            <StatementPasswordsDialog
+                open={passwordsFor.open}
+                initialBank={passwordsFor.bank}
+                banks={optedBanks}
+                onClose={() => setPasswordsFor({open: false})}
+                onSaved={() => setPwRev((r) => r + 1)}
             />
 
             <AgentChat agentType="transaction" onMutation={handleAgentMutation}/>
