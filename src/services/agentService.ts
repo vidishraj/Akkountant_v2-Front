@@ -28,11 +28,9 @@ export interface SSEEvent {
   mutations?: string[];
   // ak-z8uc / ak-dixt (BE 2026-11-23): server-signed HMAC confirm token
   // minted per tool-use that lands in a `confirm` SSE event. FE echoes
-  // this back on the retry turn as `confirmed_calls: [confirm_id, …]`
-  // (instead of the legacy `confirmed_tools: [name, …]` names-list the
-  // BE still dual-accepts with an [AK-DIXT-LEGACY] WARN tag). Absent on
-  // pre-ak-dixt BE payloads; the FE then falls back to the legacy
-  // name-list path as a one-release safety net.
+  // this back on the retry turn as `confirmed_calls: [confirm_id, …]`.
+  // Since ak-te3o it is the ONLY way to authorise a destructive tool; a
+  // confirm without it can't be applied (ak-lpdw: no Confirm button).
   confirm_id?: string;
   // Set only on the LEADING "conversation_id" event the backend emits before
   // any work; FE captures this to pin the id for subsequent turns in the same chat.
@@ -405,14 +403,12 @@ function isConfirmPreview(p: unknown): p is ConfirmPreview {
 export async function streamAgentChat(
   agentType: AgentType,
   messages: AgentMessage[],
-  confirmedTools: string[],
   callbacks: StreamCallbacks,
   attachments?: string[],
   conversationId?: number,
-  // ak-z8uc / ak-dixt (BE): server-signed confirm tokens echoed back
-  // from prior confirm SSE events. Preferred path post-ak-dixt. When
-  // absent/empty the BE falls through to the legacy `confirmed_tools`
-  // name-list (same wire envelope — dual-accept during migration).
+  // ak-z8uc / ak-dixt / ak-te3o: server-signed confirm tokens echoed back
+  // from prior confirm SSE events — the only confirmation path (the
+  // legacy `confirmed_tools` name list is no longer sent; ak-lpdw).
   confirmedCalls?: string[],
   // ak-10f2 / ak-2ye9: confirm_ids the user cancelled THIS turn. The BE
   // revokes them before anything runs and emits outcome "cancelled".
@@ -432,12 +428,6 @@ export async function streamAgentChat(
       body: JSON.stringify({
         agent_type: agentType,
         messages,
-        // ak-z8uc: `confirmed_tools` is kept for the one-release
-        // safety net described in the bead — the FE only populates
-        // it when a confirm SSE event arrived without a `confirm_id`
-        // (pre-ak-dixt BE or a transient drop). `confirmed_calls` is
-        // the preferred path.
-        confirmed_tools: confirmedTools,
         ...(confirmedCalls && confirmedCalls.length > 0
           ? { confirmed_calls: confirmedCalls }
           : {}),

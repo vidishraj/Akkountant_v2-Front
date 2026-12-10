@@ -132,10 +132,9 @@ interface ConfirmState {
   destructiveness?: "destructive" | "mutation" | "read";
   // ak-z8uc / ak-dixt (BE): server-signed HMAC confirm token minted
   // per tool-use that the FE echoes back on the retry turn as
-  // `confirmed_calls: [confirmId, …]`. Undefined on pre-ak-dixt
-  // payloads — the arming step then pushes the tool NAME into the
-  // legacy `confirmedTools` safety-net list instead (one-release
-  // fallback per bead).
+  // `confirmed_calls: [confirmId, …]`. Since ak-te3o the BE only
+  // authorises destructive tools via this token; a card without one
+  // can't be applied (ak-lpdw renders it without a Confirm button).
   confirmId?: string;
   // ak-10f2 / ak-2ye9: structured preview (absent on older BEs → legacy
   // single-string card) and the gate reason.
@@ -350,12 +349,9 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
   const [streamedText, setStreamedText] = useState("");
   const [activeTool, setActiveTool] = useState<string | null>(null);
   const [confirmDialog, setConfirmDialog] = useState<ConfirmState | null>(null);
-  // ak-z8uc / ak-dixt: `confirmedTools` stays as the legacy
-  // name-list safety-net (used when a confirm SSE arrives without a
-  // `confirm_id` — pre-ak-dixt BE or a transient drop). The new
-  // preferred path lives in `confirmedCalls`, which carries the
-  // server-signed HMAC tokens the BE mints per tool-use.
-  const [confirmedTools, setConfirmedTools] = useState<string[]>([]);
+  // ak-z8uc / ak-dixt / ak-te3o: server-signed HMAC confirm tokens the BE
+  // mints per tool-use — the only confirmation path (the legacy
+  // confirmed_tools name list was retired by ak-te3o; ak-lpdw).
   const [confirmedCalls, setConfirmedCalls] = useState<string[]>([]);
   // ak-10f2: decided proposals + their outcome lines.
   const [proposals, setProposals] = useState<ProposalRecord[]>([]);
@@ -462,12 +458,8 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
     setActiveConversationId(null);
     setMessages([]);
     setLoadedFromHistory(false);
-    setConfirmedTools([]);
-    // ak-z8uc m1: mirror confirmedTools reset for parity. Benign at
-    // runtime (BE enforces one-time-use + 300s TTL + args/user
-    // binding so stale tokens just fail verify) but keeps the two
-    // slices in lockstep + stops consumed tokens from accumulating
-    // across agent-type / conversation switches.
+    // Stops consumed tokens from accumulating across agent-type /
+    // conversation switches (BE enforces one-time-use + TTL anyway).
     setConfirmedCalls([]);
     setProposals([]);
     setIngestNotices([]);
@@ -481,7 +473,6 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
     setActiveConversationId(null);
     setMessages([]);
     setLoadedFromHistory(false);
-    setConfirmedTools([]);
     setConfirmedCalls([]);  // ak-z8uc m1
     setProposals([]);
     setIngestNotices([]);
@@ -499,7 +490,6 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
       setActiveConversationId(id);
       setMessages([]);
       setLoadedFromHistory(false);
-      setConfirmedTools([]);
       setConfirmedCalls([]);  // ak-z8uc m1
       setProposals([]);
       setIngestNotices([]);
@@ -537,7 +527,6 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
         setActiveConversationId(null);
         setMessages([]);
         setLoadedFromHistory(false);
-        setConfirmedTools([]);
         setConfirmedCalls([]);  // ak-z8uc m1
         setProposals([]);
         setIngestNotices([]);
@@ -736,7 +725,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
       // first-confirm click (BE then re-prompts; token lands on the
       // second click). The override argument closes the timing gap
       // deterministically. Reviewer-suggested shape.
-      overrides?: { confirmCall?: string; confirmTool?: string; cancelCall?: string },
+      overrides?: { confirmCall?: string; cancelCall?: string },
     ) => {
       const messageText = text || inputText.trim();
       // Block sends while uploads are still in flight; lets a user with only
@@ -836,15 +825,11 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
       ).filter((c) => !cancelledIdsRef.current.has(c));
       // Sent exactly once — on the "No, cancel" turn that cancelled it.
       const cancelCalls = overrides?.cancelCall ? [overrides.cancelCall] : undefined;
-      const effectiveTools = overrides?.confirmTool
-        ? [...confirmedTools, overrides.confirmTool]
-        : confirmedTools;
 
       try {
         await streamAgentChat(
           agentType,
           apiMessages,
-          effectiveTools,
           {
           onConversationId: (id) => {
             // Pin the id for this turn + any follow-ups in this session. If
@@ -1015,9 +1000,8 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
           },
           attachmentIds.length > 0 ? attachmentIds : undefined,
           activeConversationId ?? undefined,
-          // ak-z8uc: preferred server-signed-token path. BE dual-
-          // accepts `confirmed_tools` (legacy name-list) and
-          // `confirmed_calls` (tokens). `effectiveCalls` merges any
+          // ak-z8uc / ak-te3o: server-signed tokens are the only
+          // confirmation path. `effectiveCalls` merges any
           // `overrides.confirmCall` from the arming step with the
           // persisted-tokens list so the first retry doesn't rely on
           // the setState landing before this closure reads it.
@@ -1045,7 +1029,6 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
       messages,
       activeConversationId,
       agentType,
-      confirmedTools,
       confirmedCalls,
       buildMessagesForAPI,
       onMutation,
@@ -1086,24 +1069,12 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
         // ak-z8uc / ak-dixt: prefer the server-signed token path; the
         // just-confirmed value rides as an explicit override so the
         // retry's POST body carries it regardless of setState timing.
+        // ak-lpdw: token-only since ak-te3o. A card without a token has
+        // no Confirm button (see the render), so this is just a guard.
         if (token && !cancelledIdsRef.current.has(token)) {
           setConfirmedCalls((prev) => [...prev, token]);
           sendMessage(`Yes, proceed with ${confirmDialog.tool}`, {
             confirmCall: token,
-          });
-        } else {
-          // Safety-net: one-release fallback per bead scope. BE
-          // dual-accepts `confirmed_tools` with [AK-DIXT-LEGACY]
-          // WARN logs; we log on FE too so the gap is visible on
-          // both sides until the dual-accept path is retired.
-          // eslint-disable-next-line no-console
-          console.warn(
-            "[ak-z8uc] Confirm SSE event missing confirm_id; falling back to legacy confirmed_tools name-list for",
-            confirmDialog.tool,
-          );
-          setConfirmedTools((prev) => [...prev, confirmDialog.tool]);
-          sendMessage(`Yes, proceed with ${confirmDialog.tool}`, {
-            confirmTool: confirmDialog.tool,
           });
         }
       } else if (token && !cancelledIdsRef.current.has(token)) {
@@ -1588,20 +1559,32 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
                       {confirmDialog.message}
                     </div>
                   )}
+                  {!confirmDialog.confirmId && (
+                    /* ak-lpdw: since ak-te3o only a server-signed token can
+                       authorise this, so without one there is nothing to
+                       confirm (the BE now sends confirm_unavailable instead;
+                       this is the defensive path). */
+                    <div className={styles.confirmChanged} role="status">
+                      <i className="ph ph-prohibit" aria-hidden />
+                      <span>This action can't be confirmed right now. Nothing was changed.</span>
+                    </div>
+                  )}
                   <div className={styles.confirmActions}>
-                    <button
-                      type="button"
-                      className={`${styles.confirmBtn} ${yesClass}`}
-                      onClick={() => handleConfirm(true)}
-                    >
-                      {yesLabel}
-                    </button>
+                    {confirmDialog.confirmId && (
+                      <button
+                        type="button"
+                        className={`${styles.confirmBtn} ${yesClass}`}
+                        onClick={() => handleConfirm(true)}
+                      >
+                        {yesLabel}
+                      </button>
+                    )}
                     <button
                       type="button"
                       className={`${styles.confirmBtn} ${styles.confirmNo}`}
-                      onClick={() => handleConfirm(false)}
+                      onClick={() => (confirmDialog.confirmId ? handleConfirm(false) : setConfirmDialog(null))}
                     >
-                      Cancel
+                      {confirmDialog.confirmId ? "Cancel" : "Dismiss"}
                     </button>
                   </div>
                 </div>
