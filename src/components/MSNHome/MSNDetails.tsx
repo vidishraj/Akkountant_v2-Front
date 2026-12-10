@@ -28,6 +28,10 @@ interface MSNDetailsProps {
     pledge?: PledgeInfo | null;
     costBasisDivergence?: CostBasisDivergence | null;
     onAsk?: () => void;
+    /** ak-b9xp: row "Delete…" (preview → type-DELETE dialog in MSNHome). */
+    onDelete?: () => void;
+    /** True while the delete preview is loading for this row. */
+    deleteBusy?: boolean;
 }
 
 /**
@@ -62,7 +66,7 @@ export interface Transaction {
  * `getRowCurrentValue` / `getRowInvested` / `getRowUnrealizedPnL` /
  * `getT1Quantity`, preserving Overseer's reconcile invariant.
  */
-const MSNDetails: React.FC<MSNDetailsProps> = ({details, displayName, pledge, costBasisDivergence, onAsk}) => {
+const MSNDetails: React.FC<MSNDetailsProps> = ({details, displayName, pledge, costBasisDivergence, onAsk, onDelete, deleteBusy}) => {
     const {state, fetchTransactions, getServiceType, getContextKey} = useMSNContext();
     const isMfOrNps = state.selectedCard.mf || state.selectedCard.nps;
     const [activeTab, setActiveTab] = useState<number>(0);
@@ -402,13 +406,26 @@ const MSNDetails: React.FC<MSNDetailsProps> = ({details, displayName, pledge, co
                 </div>
             )}
 
-            {onAsk && (
+            {(onAsk || onDelete) && (
                 <div className={style.actions}>
-                    {/* Row "Delete…" waits on ak-ts5r (Overseer decision + BE). */}
-                    <button type="button" className={`btn btn-primary ${style.actionBtn}`} onClick={onAsk}>
-                        <i className="ph ph-sparkle" aria-hidden/>
-                        {askLabel}
-                    </button>
+                    {onAsk && (
+                        <button type="button" className={`btn btn-primary ${style.actionBtn}`} onClick={onAsk}>
+                            <i className="ph ph-sparkle" aria-hidden/>
+                            {askLabel}
+                        </button>
+                    )}
+                    {onDelete && (
+                        <button
+                            type="button"
+                            className={`btn btn-secondary ${style.actionBtn} ${style.deleteBtn}`}
+                            onClick={onDelete}
+                            disabled={deleteBusy}
+                            aria-busy={deleteBusy || undefined}
+                        >
+                            <i className="ph ph-trash" aria-hidden/>
+                            {deleteBusy ? "Checking…" : "Delete…"}
+                        </button>
+                    )}
                 </div>
             )}
         </div>

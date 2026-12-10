@@ -41,6 +41,10 @@ interface MSNListProps {
     onToggle: (rowKey: string) => void;
     /** "Ask about <name>" in the expansion → Investment Assistant. */
     onAsk: (name: string) => void;
+    /** ak-b9xp: row "Delete…" → MSNHome previews and confirms. */
+    onDelete?: (row: MSNListResponse, name: string) => void;
+    /** Row key whose delete preview is in flight. */
+    deletingKey?: string | null;
 }
 
 interface ComputedStock {
@@ -102,7 +106,7 @@ interface ComputedStock {
  * Only the rendering surface swaps from MUI (Card/Chip/Box/Typography)
  * to plain divs with Nocturne tokens. Zero semantic drift.
  */
-const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey, onToggle, onAsk}) => {
+const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey, onToggle, onAsk, onDelete, deletingKey}) => {
     const {state} = useMSNContext();
 
     const computedList = useMemo(() => {
@@ -404,6 +408,8 @@ const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey
                                     pledge={item.pledge}
                                     costBasisDivergence={item.costBasisDivergence}
                                     onAsk={() => onAsk(buyCode)}
+                                    onDelete={onDelete ? () => onDelete(stock, buyCode) : undefined}
+                                    deleteBusy={deletingKey === rowKey}
                                 />
                             )}
                         </div>

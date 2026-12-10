@@ -1,0 +1,64 @@
+// Checks for utils/holdingDelete.ts (ak-b9xp). No test runner:
+//   npx esbuild src/utils/holdingDelete.check.ts --bundle --platform=node --format=esm \
+//     --outfile=node_modules/.cache/holdingDelete.check.mjs && node node_modules/.cache/holdingDelete.check.mjs
+import {
+    costLabel,
+    deleteRowBody,
+    deleteRowTitle,
+    errorCodeOf,
+    holdingDeleteErrorMessage,
+    txnCountLabel,
+} from "./holdingDelete.ts";
+
+let failures = 0;
+const check = (label: string, actual: unknown, expected: unknown): void => {
+    if (JSON.stringify(actual) === JSON.stringify(expected)) {
+        console.log(`ok   ${label}`);
+        return;
+    }
+    failures += 1;
+    console.log(`FAIL ${label}: got ${JSON.stringify(actual)}, want ${JSON.stringify(expected)}`);
+};
+
+check("txn count: plural", txnCountLabel(3), "3 transactions");
+check("txn count: singular", txnCountLabel(1), "1 transaction");
+check("txn count: zero", txnCountLabel(0), "0 transactions");
+check("txn count: unknown → null (never a guessed 0)", [txnCountLabel(null), txnCountLabel(undefined), txnCountLabel(-1), txnCountLabel(1.5), txnCountLabel("3")], [null, null, null, null, null]);
+
+check("cost: BE 2dp string verbatim", costLabel("1015.00"), "₹1,015.00");
+check("cost: Indian grouping", costLabel("1234567.89"), "₹12,34,567.89");
+check("cost: small", costLabel("0.50"), "₹0.50");
+check("cost: no fraction", costLabel("100"), "₹100");
+check("cost: negative", costLabel("-2500.10"), "−₹2,500.10");
+check("cost: digits not re-rounded", costLabel("99999999.99"), "₹9,99,99,999.99");
+check("cost: invalid → null", [costLabel(null), costLabel(""), costLabel("abc"), costLabel(1015), costLabel("1e5")], [null, null, null, null, null]);
+
+check("title uses server name", deleteRowTitle({name: "RELIANCE"}, "row"), "Delete RELIANCE?");
+check("title falls back to row name", deleteRowTitle({name: "  "}, "HDFC Flexi Cap"), "Delete HDFC Flexi Cap?");
+
+check("body names count + cost",
+    deleteRowBody({txn_count: 7, value_at_cost: "1015.00"}),
+    "This removes the holding and its 7 transactions (₹1,015.00 at cost) from Akkountant. Your broker account is not touched. It can't be undone.");
+check("body: one transaction",
+    deleteRowBody({txn_count: 1, value_at_cost: "50.00"}).includes("its 1 transaction (₹50.00"), true);
+check("body: unknown count/cost stays honest",
+    deleteRowBody({txn_count: undefined as unknown as number, value_at_cost: undefined as unknown as string}),
+    "This removes the holding and its transactions from Akkountant. Your broker account is not touched. It can't be undone.");
+
+check("errorCodeOf reads response.data.error_code", errorCodeOf({response: {data: {error: "x", error_code: "token_invalid"}}}), "token_invalid");
+check("errorCodeOf: none → null", [errorCodeOf(new Error("net")), errorCodeOf(undefined), errorCodeOf({response: {data: {error_code: 5}}})], [null, null, null]);
+
+for (const code of ["kite_managed", "type_not_supported", "not_found", "token_invalid", "confirm_unavailable", "delete_failed", "bad_request"]) {
+    const m = holdingDeleteErrorMessage(code, "confirm");
+    check(`error ${code}: specific message`, m !== holdingDeleteErrorMessage(null, "confirm") && m.length > 0, true);
+}
+check("kite_managed explains the re-sync", holdingDeleteErrorMessage("kite_managed", "preview").includes("next sync"), true);
+check("token_invalid says nothing was deleted", holdingDeleteErrorMessage("token_invalid", "confirm").includes("Nothing was deleted"), true);
+check("unknown confirm failure does NOT claim nothing was deleted", holdingDeleteErrorMessage(null, "confirm").includes("Nothing was deleted"), false);
+check("unknown preview failure: nothing was deleted", holdingDeleteErrorMessage(null, "preview").includes("Nothing was deleted"), true);
+
+if (failures > 0) {
+    console.log(`\n${failures} holdingDelete check(s) FAILED`);
+    process.exit(1);
+}
+console.log("\nAll holdingDelete checks passed");

@@ -34,6 +34,8 @@ import {
 } from '../utils/interfaces.ts';
 import {queueRequest} from './AxiosQueueManager.tsx';
 import {CacheAxiosResponse} from 'axios-cache-interceptor';
+import type {AxiosResponse} from 'axios';
+import type {HoldingDeletePreview, HoldingDeleteResult} from '../utils/holdingDelete.ts';
 
 /**
  * Helper to clear cache by adding the `cache-control: no-cache` header.
@@ -169,6 +171,35 @@ export async function deleteAll(
     );
 
     return queueRequest(() => axios.delete('deleteAllInvestments', options));
+}
+
+/**
+ * ak-b9xp (BE ak-nunj): preview deleting ONE holding. Deletes nothing;
+ * returns the name, transaction count, cost basis and a single-use
+ * confirm token (5 min). POST so nothing caches it.
+ */
+export async function previewHoldingDelete(
+    serviceType: string,
+    buyId: string | number,
+): Promise<AxiosResponse<HoldingDeletePreview>> {
+    return queueRequest(() =>
+        axios.post('investments/holdings/delete/preview', {serviceType, buyId: String(buyId)})
+    );
+}
+
+/** ak-b9xp: HARD-delete the previewed holding with its confirm token. */
+export async function confirmHoldingDelete(
+    serviceType: string,
+    buyId: string | number,
+    confirmToken: string,
+): Promise<AxiosResponse<HoldingDeleteResult>> {
+    return queueRequest(() =>
+        axios.post('investments/holdings/delete/confirm', {
+            serviceType,
+            buyId: String(buyId),
+            confirm_token: confirmToken,
+        })
+    );
 }
 
 /**

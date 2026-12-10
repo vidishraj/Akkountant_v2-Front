@@ -372,6 +372,11 @@
     font-size: 12.5px;
 }
 
+/* ak-b9xp: design row "Delete…" is a muted secondary button. */
+.deleteBtn {
+    color: var(--color-neutral-400);
+}
+
 /* ak-rrrr: valued at a last-known price (BE stale: true + priceAsOf). */
 .staleChip {
   font-size: 11px;

@@ -10,11 +10,20 @@ import FileUploadDialog, {type UploadAsset} from "../FileUploadComponent/FileUpl
 import InvestmentEmails from "../InvestmentEmails/InvestmentEmails.tsx";
 import DestructiveConfirmDialog from "../DestructiveConfirmDialog/DestructiveConfirmDialog.tsx";
 import {deleteAllSpecFor} from "../../utils/assetDelete.ts";
+import {
+    deleteRowBody,
+    deleteRowTitle,
+    errorCodeOf,
+    holdingDeleteErrorMessage,
+    txnCountLabel,
+    type HoldingDeletePreview,
+} from "../../utils/holdingDelete.ts";
+import {useMessage} from "../../contexts/MessageContext.tsx";
 import {useMSNContext} from "../../contexts/MSNContext.tsx";
 import {useKite} from "../../contexts/KiteContext.tsx";
 import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext.tsx";
 import AssetDetailShell, {type AssetAction, type HeroMetric} from "../AssetDetail/AssetDetailShell.tsx";
-import {fetchSecurityScheme} from "../../services/investmentService.ts";
+import {confirmHoldingDelete, fetchSecurityScheme, previewHoldingDelete} from "../../services/investmentService.ts";
 import {getRowDayChangeAmount} from "../../utils/holdings.ts";
 import {readMsnSummary, staleNote, unpricedNote} from "../../utils/portfolioTotals.ts";
 import {formatCompact, formatCurrency} from "../WealthDigest/formatters.ts";
@@ -162,7 +171,9 @@ const MSNHome = () => {
         getContextKey,
         fetchAndSetRealizedPnL,
         fetchAndSetFOSummary,
+        fetchTransactions,
     } = useMSNContext();
+    const {setPayload} = useMessage();
     const {syncHoldings} = useKite();
     const {setCommand} = useAgentChatBridge();
 
@@ -175,6 +186,12 @@ const MSNHome = () => {
     const [objectDialogOpen, setObjectDialogOpen] = useState(false);
     const [schemeData, setSchemeData] = useState<any>({});
     const [deleteConfirmation, setDeleteConfirmation] = useState(false);
+    // ak-b9xp: per-row delete. Preview (server names the holding and counts
+    // what goes) → type-DELETE dialog → confirm with the single-use token.
+    const [deletingKey, setDeletingKey] = useState<string | null>(null);
+    const [rowDelete, setRowDelete] = useState<
+        {preview: HoldingDeletePreview; serviceType: string; rowName: string} | null
+    >(null);
     // ak-qjdw: statement upload (design: Stocks + NPS; MF has no upload).
     const [uploadOpen, setUploadOpen] = useState(false);
     const [view, setView] = useState<MsnView>("holdings");
@@ -250,6 +267,44 @@ const MSNHome = () => {
 
     const askAssistant = (text: string) =>
         setCommand({type: "send_message", payload: text, timestamp: Date.now()});
+
+    const handleRowDelete = async (row: MSNListResponse, rowName: string) => {
+        if (deletingKey) return;
+        const serviceType = getServiceType();
+        const key = holdingRowKey(row);
+        setDeletingKey(key);
+        try {
+            const res = await previewHoldingDelete(serviceType, row.buyID);
+            setRowDelete({preview: res.data, serviceType, rowName});
+        } catch (e) {
+            setPayload({type: "error", message: holdingDeleteErrorMessage(errorCodeOf(e), "preview")});
+        } finally {
+            setDeletingKey(null);
+        }
+    };
+
+    const handleRowDeleteConfirm = async () => {
+        if (!rowDelete) return;
+        const {preview, serviceType, rowName} = rowDelete;
+        setRowDelete(null);
+        try {
+            await confirmHoldingDelete(serviceType, preview.buyId, preview.confirm_token);
+            const txns = txnCountLabel(preview.txn_count);
+            setPayload({
+                type: "success",
+                message: `Deleted ${preview.name || rowName}${txns ? ` and ${txns}` : ""}.`,
+            });
+            setOpenKey(null);
+        } catch (e) {
+            setPayload({type: "error", message: holdingDeleteErrorMessage(errorCodeOf(e), "confirm")});
+        } finally {
+            // Re-read the list, totals and transactions either way: after an
+            // unknown failure the holding may or may not still be there.
+            fetchAndSetSummary(serviceType, true);
+            fetchAndSetUserSecurities(true);
+            fetchTransactions(serviceType, true);
+        }
+    };
 
     const handleRefresh = () => {
         const serviceType = getServiceType();
@@ -529,6 +584,8 @@ const MSNHome = () => {
                             openKey={openKey}
                             onToggle={(k) => setOpenKey((cur) => (cur === k ? null : k))}
                             onAsk={(name) => askAssistant(`What moved ${name} today?`)}
+                            onDelete={handleRowDelete}
+                            deletingKey={deletingKey}
                         />
                         {list.length > 0 && <div className={style.holdNote}>{holdNote}</div>}
                     </div>
@@ -567,6 +624,15 @@ const MSNHome = () => {
                 onClose={() => setObjectDialogOpen(false)}
                 title={schemeData?.companyName || ""}
                 data={schemeData}
+            />
+            {/* ak-b9xp: per-row delete (design DIALOGS · deleteRow). */}
+            <DestructiveConfirmDialog
+                open={rowDelete !== null}
+                title={rowDelete ? deleteRowTitle(rowDelete.preview, rowDelete.rowName) : ""}
+                body={rowDelete ? deleteRowBody(rowDelete.preview) : ""}
+                confirmWord="DELETE"
+                onCancel={() => setRowDelete(null)}
+                onConfirm={() => void handleRowDeleteConfirm()}
             />
             {/* ak-eub4: type-to-confirm (was a one-click generic Confirm). */}
             {deleteSpec && (
