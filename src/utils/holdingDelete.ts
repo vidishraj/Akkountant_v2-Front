@@ -55,13 +55,27 @@ export function deleteRowTitle(p: Pick<HoldingDeletePreview, "name">, fallbackNa
 /**
  * Dialog body: the design copy plus what the server says will go
  * (transaction count and cost basis), so the user sees the blast radius.
+ * For Stocks, `kite_checked: false` means the server couldn't reach Kite,
+ * so a broker-held stock may come back on the next sync: say so.
  */
-export function deleteRowBody(p: Pick<HoldingDeletePreview, "txn_count" | "value_at_cost">): string {
+export function deleteRowBody(
+    p: Pick<HoldingDeletePreview, "txn_count" | "value_at_cost" | "kite_checked">,
+    serviceType?: string,
+): string {
     const txns = txnCountLabel(p.txn_count);
     const cost = costLabel(p.value_at_cost);
     const what = txns ? `the holding and its ${txns}` : "the holding and its transactions";
     const costNote = cost ? ` (${cost} at cost)` : "";
-    return `This removes ${what}${costNote} from Akkountant. Your broker account is not touched. It can't be undone.`;
+    const body = `This removes ${what}${costNote} from Akkountant. Your broker account is not touched. It can't be undone.`;
+    return kiteUnchecked(p, serviceType) ? `${body} ${KITE_UNCHECKED_NOTE}` : body;
+}
+
+export const KITE_UNCHECKED_NOTE =
+    "Kite couldn't be checked just now, so if this stock is still held in Kite it may come back on the next sync.";
+
+/** Stocks preview where the server couldn't reach Kite (kite_checked: false). */
+export function kiteUnchecked(p: Pick<HoldingDeletePreview, "kite_checked">, serviceType?: string): boolean {
+    return serviceType === "Stocks" && p.kite_checked === false;
 }
 
 /** BE error_code from an axios error, or null. */
@@ -80,7 +94,7 @@ export function holdingDeleteErrorMessage(code: string | null, stage: "preview" 
         case "not_found":
             return "That holding no longer exists. Refresh to see the current list.";
         case "token_invalid":
-            return "The delete confirmation expired. Nothing was deleted; open Delete… again.";
+            return "This confirmation is no longer valid (expired or already used). Please try again.";
         case "confirm_unavailable":
             return "Delete is unavailable right now (the server isn't set up for confirmed deletes). Nothing was deleted.";
         case "delete_failed":

@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useState} from "react";
+import {useEffect, useMemo, useRef, useState} from "react";
 import MSNList from "./MSNList.tsx";
 import RealizedPnL from "./RealizedPnL.tsx";
 import FOSection from "./FOSection.tsx";
@@ -189,6 +189,8 @@ const MSNHome = () => {
     // ak-b9xp: per-row delete. Preview (server names the holding and counts
     // what goes) → type-DELETE dialog → confirm with the single-use token.
     const [deletingKey, setDeletingKey] = useState<string | null>(null);
+    // Guards a double click on Delete: confirm must be sent at most once.
+    const confirmingRef = useRef(false);
     const [rowDelete, setRowDelete] = useState<
         {preview: HoldingDeletePreview; serviceType: string; rowName: string} | null
     >(null);
@@ -284,7 +286,8 @@ const MSNHome = () => {
     };
 
     const handleRowDeleteConfirm = async () => {
-        if (!rowDelete) return;
+        if (!rowDelete || confirmingRef.current) return;
+        confirmingRef.current = true;
         const {preview, serviceType, rowName} = rowDelete;
         setRowDelete(null);
         try {
@@ -298,6 +301,7 @@ const MSNHome = () => {
         } catch (e) {
             setPayload({type: "error", message: holdingDeleteErrorMessage(errorCodeOf(e), "confirm")});
         } finally {
+            confirmingRef.current = false;
             // Re-read the list, totals and transactions either way: after an
             // unknown failure the holding may or may not still be there.
             fetchAndSetSummary(serviceType, true);
@@ -629,7 +633,7 @@ const MSNHome = () => {
             <DestructiveConfirmDialog
                 open={rowDelete !== null}
                 title={rowDelete ? deleteRowTitle(rowDelete.preview, rowDelete.rowName) : ""}
-                body={rowDelete ? deleteRowBody(rowDelete.preview) : ""}
+                body={rowDelete ? deleteRowBody(rowDelete.preview, rowDelete.serviceType) : ""}
                 confirmWord="DELETE"
                 onCancel={() => setRowDelete(null)}
                 onConfirm={() => void handleRowDeleteConfirm()}

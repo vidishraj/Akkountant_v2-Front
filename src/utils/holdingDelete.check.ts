@@ -7,6 +7,8 @@ import {
     deleteRowTitle,
     errorCodeOf,
     holdingDeleteErrorMessage,
+    KITE_UNCHECKED_NOTE,
+    kiteUnchecked,
     txnCountLabel,
 } from "./holdingDelete.ts";
 
@@ -45,6 +47,10 @@ check("body: unknown count/cost stays honest",
     deleteRowBody({txn_count: undefined as unknown as number, value_at_cost: undefined as unknown as string}),
     "This removes the holding and its transactions from Akkountant. Your broker account is not touched. It can't be undone.");
 
+check("kite_checked:false on Stocks → warning in body", deleteRowBody({txn_count: 2, value_at_cost: "10.00", kite_checked: false}, "Stocks").endsWith(KITE_UNCHECKED_NOTE), true);
+check("kite_checked:true on Stocks → no warning", deleteRowBody({txn_count: 2, value_at_cost: "10.00", kite_checked: true}, "Stocks").includes(KITE_UNCHECKED_NOTE), false);
+check("kite_checked absent (MF/NPS) → no warning", [kiteUnchecked({}, "Mutual_Funds"), kiteUnchecked({kite_checked: false}, "NPS"), kiteUnchecked({}, "Stocks")], [false, false, false]);
+check("token_invalid: broadened copy", holdingDeleteErrorMessage("token_invalid", "confirm"), "This confirmation is no longer valid (expired or already used). Please try again.");
 check("errorCodeOf reads response.data.error_code", errorCodeOf({response: {data: {error: "x", error_code: "token_invalid"}}}), "token_invalid");
 check("errorCodeOf: none → null", [errorCodeOf(new Error("net")), errorCodeOf(undefined), errorCodeOf({response: {data: {error_code: 5}}})], [null, null, null]);
 
@@ -53,7 +59,6 @@ for (const code of ["kite_managed", "type_not_supported", "not_found", "token_in
     check(`error ${code}: specific message`, m !== holdingDeleteErrorMessage(null, "confirm") && m.length > 0, true);
 }
 check("kite_managed explains the re-sync", holdingDeleteErrorMessage("kite_managed", "preview").includes("next sync"), true);
-check("token_invalid says nothing was deleted", holdingDeleteErrorMessage("token_invalid", "confirm").includes("Nothing was deleted"), true);
 check("unknown confirm failure does NOT claim nothing was deleted", holdingDeleteErrorMessage(null, "confirm").includes("Nothing was deleted"), false);
 check("unknown preview failure: nothing was deleted", holdingDeleteErrorMessage(null, "preview").includes("Nothing was deleted"), true);
 
