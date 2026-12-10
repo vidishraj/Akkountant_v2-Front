@@ -43,6 +43,7 @@ import {formatLedgerDay} from "../../utils/wireDate.ts";
 import type {FileDetails, Transaction} from "../../utils/interfaces.ts";
 import style from "./Transaction.module.scss";
 import React, {useRef} from "react";
+import {fileDeletedMessage} from "../../utils/fileDeleteMessage.ts";
 
 /**
  * FE-8 (ak-ko52) Transactions page — Nocturne-native shell.
@@ -1141,7 +1142,8 @@ const Transactions = () => {
                                     deleteFile(file.fileID)
                                         .then((r) => {
                                             if (r.status === 200) {
-                                                setPayload({message: "File deleted successfully.", type: "success"});
+                                                // ak-nqvt: note any transfer pairings the delete removed.
+                                                setPayload({message: fileDeletedMessage(r.data), type: "success"});
                                                 refreshFileDetails();
                                                 void refreshStatementAttention();
                                                 // Non-local deletes also remove the file's
