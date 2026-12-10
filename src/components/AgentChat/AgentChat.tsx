@@ -22,26 +22,13 @@ import { useAgentChatBridge } from "../../contexts/AgentChatBridgeContext";
 import { useMessage } from "../../contexts/MessageContext";
 import FileAttachmentCard from "./FileAttachmentCard";
 import useModalA11y from "../../hooks/useModalA11y";
-
-// ── Attachment policy ───────────────────────────────────────────────────────
-// Must match the backend's allowed_types / max_size / per-message-cap exactly,
-// otherwise users see "upload OK then chat-time reject", which is confusing.
-// Claude Code's Read tool natively handles PDF + the common image formats below.
-const ATTACHMENT_ALLOWED_TYPES = [
-  "application/pdf",
-  "image/png",
-  "image/jpeg",
-  "image/webp",
-  "image/gif",
-] as const;
-const ATTACHMENT_ACCEPT = ATTACHMENT_ALLOWED_TYPES.join(",");
-const ATTACHMENT_MAX_SIZE = 10 * 1024 * 1024; // 10 MB — matches backend
-const ATTACHMENT_MAX_COUNT = 4;
-
-// Investment agent only for v1 (Overseer scope decision in ak-1x4).
-// Transaction / freelance agents do not get a paperclip yet.
-const agentSupportsAttachments = (agentType: AgentType) =>
-  agentType === "investment";
+import {
+  ATTACHMENT_ACCEPT,
+  ATTACHMENT_ALLOWED_TYPES,
+  ATTACHMENT_MAX_COUNT,
+  ATTACHMENT_MAX_SIZE,
+  agentSupportsAttachments,
+} from "./attachmentPolicy";
 
 const formatBytes = (bytes: number): string => {
   if (bytes < 1024) return `${bytes}B`;
