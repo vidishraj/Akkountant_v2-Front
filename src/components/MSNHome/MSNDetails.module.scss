@@ -372,6 +372,17 @@
     font-size: 12.5px;
 }
 
+/* ak-fodt: Kite unreachable on a Stocks delete. */
+.kiteWarn {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: oklch(0.82 0.12 75);
+}
+
 /* ak-b9xp: design row "Delete…" is a muted secondary button. */
 .deleteBtn {
     color: var(--color-neutral-400);

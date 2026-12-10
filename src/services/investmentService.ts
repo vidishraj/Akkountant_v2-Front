@@ -35,7 +35,7 @@ import {
 import {queueRequest} from './AxiosQueueManager.tsx';
 import {CacheAxiosResponse} from 'axios-cache-interceptor';
 import type {AxiosResponse} from 'axios';
-import type {HoldingDeletePreview, HoldingDeleteResult} from '../utils/holdingDelete.ts';
+import {holdingDeleteBody, type HoldingDeletePreview, type HoldingDeleteResult} from '../utils/holdingDelete.ts';
 
 /**
  * Helper to clear cache by adding the `cache-control: no-cache` header.
@@ -181,9 +181,10 @@ export async function deleteAll(
 export async function previewHoldingDelete(
     serviceType: string,
     buyId: string | number,
+    allowUnchecked = false,
 ): Promise<AxiosResponse<HoldingDeletePreview>> {
     return queueRequest(() =>
-        axios.post('investments/holdings/delete/preview', {serviceType, buyId: String(buyId)})
+        axios.post('investments/holdings/delete/preview', holdingDeleteBody(serviceType, buyId, allowUnchecked))
     );
 }
 
@@ -192,13 +193,10 @@ export async function confirmHoldingDelete(
     serviceType: string,
     buyId: string | number,
     confirmToken: string,
+    allowUnchecked = false,
 ): Promise<AxiosResponse<HoldingDeleteResult>> {
     return queueRequest(() =>
-        axios.post('investments/holdings/delete/confirm', {
-            serviceType,
-            buyId: String(buyId),
-            confirm_token: confirmToken,
-        })
+        axios.post('investments/holdings/delete/confirm', holdingDeleteBody(serviceType, buyId, allowUnchecked, confirmToken))
     );
 }
 

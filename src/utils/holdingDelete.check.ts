@@ -6,7 +6,11 @@ import {
     deleteRowBody,
     deleteRowTitle,
     errorCodeOf,
+    holdingDeleteBody,
     holdingDeleteErrorMessage,
+    isAlreadyDeleted,
+    isKiteUnverifiable,
+    KITE_UNVERIFIABLE_NOTE,
     KITE_UNCHECKED_NOTE,
     kiteUnchecked,
     txnCountLabel,
@@ -54,7 +58,16 @@ check("token_invalid: broadened copy", holdingDeleteErrorMessage("token_invalid"
 check("errorCodeOf reads response.data.error_code", errorCodeOf({response: {data: {error: "x", error_code: "token_invalid"}}}), "token_invalid");
 check("errorCodeOf: none → null", [errorCodeOf(new Error("net")), errorCodeOf(undefined), errorCodeOf({response: {data: {error_code: 5}}})], [null, null, null]);
 
-for (const code of ["kite_managed", "type_not_supported", "not_found", "token_invalid", "confirm_unavailable", "delete_failed", "bad_request"]) {
+// ── ak-fodt ──
+check("preview body: no flag by default", holdingDeleteBody("Stocks", 42, false), {serviceType: "Stocks", buyId: "42"});
+check("preview body: allow_unchecked literal true", holdingDeleteBody("Stocks", 42, true), {serviceType: "Stocks", buyId: "42", allow_unchecked: true});
+check("confirm body: token, no flag", holdingDeleteBody("NPS", "7", false, "tok"), {serviceType: "NPS", buyId: "7", confirm_token: "tok"});
+check("confirm body: token + flag (both calls carry it)", holdingDeleteBody("Stocks", 42, true, "tok"), {serviceType: "Stocks", buyId: "42", confirm_token: "tok", allow_unchecked: true});
+check("kite_unverifiable detected", [isKiteUnverifiable("kite_unverifiable"), isKiteUnverifiable("kite_managed"), isKiteUnverifiable(null)], [true, false, false]);
+check("already_deleted detected", [isAlreadyDeleted("already_deleted"), isAlreadyDeleted("not_found"), isAlreadyDeleted(null)], [true, false, false]);
+check("kite_unverifiable message warns about the next sync", holdingDeleteErrorMessage("kite_unverifiable", "preview") === KITE_UNVERIFIABLE_NOTE && KITE_UNVERIFIABLE_NOTE.includes("next sync"), true);
+
+for (const code of ["kite_managed", "kite_unverifiable", "already_deleted", "type_not_supported", "not_found", "token_invalid", "confirm_unavailable", "delete_failed", "bad_request"]) {
     const m = holdingDeleteErrorMessage(code, "confirm");
     check(`error ${code}: specific message`, m !== holdingDeleteErrorMessage(null, "confirm") && m.length > 0, true);
 }

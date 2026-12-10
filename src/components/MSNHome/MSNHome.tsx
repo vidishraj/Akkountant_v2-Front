@@ -15,6 +15,8 @@ import {
     deleteRowTitle,
     errorCodeOf,
     holdingDeleteErrorMessage,
+    isAlreadyDeleted,
+    isKiteUnverifiable,
     txnCountLabel,
     type HoldingDeletePreview,
 } from "../../utils/holdingDelete.ts";
@@ -192,8 +194,10 @@ const MSNHome = () => {
     // Guards a double click on Delete: confirm must be sent at most once.
     const confirmingRef = useRef(false);
     const [rowDelete, setRowDelete] = useState<
-        {preview: HoldingDeletePreview; serviceType: string; rowName: string} | null
+        {preview: HoldingDeletePreview; serviceType: string; rowName: string; rowKey: string; allowUnchecked: boolean} | null
     >(null);
+    // ak-fodt: row whose Stocks delete hit kite_unverifiable (shows the opt-out).
+    const [kiteUnverifiableKey, setKiteUnverifiableKey] = useState<string | null>(null);
     // ak-qjdw: statement upload (design: Stocks + NPS; MF has no upload).
     const [uploadOpen, setUploadOpen] = useState(false);
     const [view, setView] = useState<MsnView>("holdings");
@@ -237,6 +241,7 @@ const MSNHome = () => {
     useEffect(() => {
         setView("holdings");
         setOpenKey(null);
+        setKiteUnverifiableKey(null);
         setQuery("");
     }, [assetKey]);
 
@@ -270,16 +275,23 @@ const MSNHome = () => {
     const askAssistant = (text: string) =>
         setCommand({type: "send_message", payload: text, timestamp: Date.now()});
 
-    const handleRowDelete = async (row: MSNListResponse, rowName: string) => {
+    const handleRowDelete = async (row: MSNListResponse, rowName: string, allowUnchecked = false) => {
         if (deletingKey) return;
         const serviceType = getServiceType();
         const key = holdingRowKey(row);
         setDeletingKey(key);
         try {
-            const res = await previewHoldingDelete(serviceType, row.buyID);
-            setRowDelete({preview: res.data, serviceType, rowName});
+            const res = await previewHoldingDelete(serviceType, row.buyID, allowUnchecked);
+            setKiteUnverifiableKey(null);
+            setRowDelete({preview: res.data, serviceType, rowName, rowKey: key, allowUnchecked});
         } catch (e) {
-            setPayload({type: "error", message: holdingDeleteErrorMessage(errorCodeOf(e), "preview")});
+            const code = errorCodeOf(e);
+            if (isKiteUnverifiable(code)) {
+                // Shown inline on the row with "Delete without the Kite check".
+                setKiteUnverifiableKey(key);
+            } else {
+                setPayload({type: "error", message: holdingDeleteErrorMessage(code, "preview")});
+            }
         } finally {
             setDeletingKey(null);
         }
@@ -288,18 +300,31 @@ const MSNHome = () => {
     const handleRowDeleteConfirm = async () => {
         if (!rowDelete || confirmingRef.current) return;
         confirmingRef.current = true;
-        const {preview, serviceType, rowName} = rowDelete;
+        const {preview, serviceType, rowName, rowKey, allowUnchecked} = rowDelete;
         setRowDelete(null);
+        const name = preview.name || rowName;
         try {
-            await confirmHoldingDelete(serviceType, preview.buyId, preview.confirm_token);
+            await confirmHoldingDelete(serviceType, preview.buyId, preview.confirm_token, allowUnchecked);
             const txns = txnCountLabel(preview.txn_count);
             setPayload({
                 type: "success",
-                message: `Deleted ${preview.name || rowName}${txns ? ` and ${txns}` : ""}.`,
+                message: `Deleted ${name}${txns ? ` and ${txns}` : ""}.`,
             });
             setOpenKey(null);
+            setKiteUnverifiableKey(null);
         } catch (e) {
-            setPayload({type: "error", message: holdingDeleteErrorMessage(errorCodeOf(e), "confirm")});
+            const code = errorCodeOf(e);
+            if (isAlreadyDeleted(code)) {
+                // ak-fodt: another confirm removed it first: the outcome the user asked for.
+                setPayload({type: "success", message: `${name} was already deleted.`});
+                setOpenKey(null);
+                setKiteUnverifiableKey(null);
+            } else if (isKiteUnverifiable(code)) {
+                // Kite went down between preview and confirm: nothing deleted; offer the opt-out.
+                setKiteUnverifiableKey(rowKey);
+            } else {
+                setPayload({type: "error", message: holdingDeleteErrorMessage(code, "confirm")});
+            }
         } finally {
             confirmingRef.current = false;
             // Re-read the list, totals and transactions either way: after an
@@ -586,10 +611,15 @@ const MSNHome = () => {
                             sortKey={sortKey}
                             sortAsc={sortAsc}
                             openKey={openKey}
-                            onToggle={(k) => setOpenKey((cur) => (cur === k ? null : k))}
+                            onToggle={(k) => {
+                                setKiteUnverifiableKey(null);
+                                setOpenKey((cur) => (cur === k ? null : k));
+                            }}
                             onAsk={(name) => askAssistant(`What moved ${name} today?`)}
-                            onDelete={handleRowDelete}
+                            onDelete={(row, name) => void handleRowDelete(row, name)}
                             deletingKey={deletingKey}
+                            kiteUnverifiableKey={kiteUnverifiableKey}
+                            onDeleteUnchecked={(row, name) => void handleRowDelete(row, name, true)}
                         />
                         {list.length > 0 && <div className={style.holdNote}>{holdNote}</div>}
                     </div>

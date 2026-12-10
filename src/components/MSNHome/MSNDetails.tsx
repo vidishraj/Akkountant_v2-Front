@@ -16,6 +16,7 @@ import {
     type PledgeInfo,
 } from "../../utils/holdings.ts";
 import {staleNote} from "../../utils/portfolioTotals.ts";
+import {DELETE_UNCHECKED_LABEL, KITE_UNVERIFIABLE_NOTE} from "../../utils/holdingDelete.ts";
 import style from "./MSNDetails.module.scss";
 
 const PRICE_UNAVAILABLE_TOOLTIP =
@@ -32,6 +33,9 @@ interface MSNDetailsProps {
     onDelete?: () => void;
     /** True while the delete preview is loading for this row. */
     deleteBusy?: boolean;
+    /** ak-fodt: Kite unreachable → warn and offer the unchecked delete. */
+    kiteUnverifiable?: boolean;
+    onDeleteUnchecked?: () => void;
 }
 
 /**
@@ -66,7 +70,7 @@ export interface Transaction {
  * `getRowCurrentValue` / `getRowInvested` / `getRowUnrealizedPnL` /
  * `getT1Quantity`, preserving Overseer's reconcile invariant.
  */
-const MSNDetails: React.FC<MSNDetailsProps> = ({details, displayName, pledge, costBasisDivergence, onAsk, onDelete, deleteBusy}) => {
+const MSNDetails: React.FC<MSNDetailsProps> = ({details, displayName, pledge, costBasisDivergence, onAsk, onDelete, deleteBusy, kiteUnverifiable, onDeleteUnchecked}) => {
     const {state, fetchTransactions, getServiceType, getContextKey} = useMSNContext();
     const isMfOrNps = state.selectedCard.mf || state.selectedCard.nps;
     const [activeTab, setActiveTab] = useState<number>(0);
@@ -426,6 +430,22 @@ const MSNDetails: React.FC<MSNDetailsProps> = ({details, displayName, pledge, co
                             {deleteBusy ? "Checking…" : "Delete…"}
                         </button>
                     )}
+                </div>
+            )}
+            {kiteUnverifiable && onDeleteUnchecked && (
+                <div className={style.kiteWarn} role="alert">
+                    <span>
+                        <i className="ph ph-warning" aria-hidden/> {KITE_UNVERIFIABLE_NOTE}
+                    </span>
+                    <button
+                        type="button"
+                        className={`btn btn-secondary ${style.actionBtn} ${style.deleteBtn}`}
+                        onClick={onDeleteUnchecked}
+                        disabled={deleteBusy}
+                    >
+                        <i className="ph ph-trash" aria-hidden/>
+                        {DELETE_UNCHECKED_LABEL}
+                    </button>
                 </div>
             )}
         </div>

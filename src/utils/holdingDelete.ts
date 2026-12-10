@@ -28,6 +28,26 @@ export interface HoldingDeleteResult {
     deleted: Record<string, number>;
 }
 
+/**
+ * Request body for preview (no token) or confirm (with token). ak-fodt:
+ * `allow_unchecked` is sent only as the literal true, and only after the
+ * user chose "Delete without the Kite check"; it goes on BOTH calls because
+ * confirm re-checks Kite.
+ */
+export function holdingDeleteBody(
+    serviceType: string,
+    buyId: string | number,
+    allowUnchecked: boolean,
+    confirmToken?: string,
+): Record<string, string | boolean> {
+    return {
+        serviceType,
+        buyId: String(buyId),
+        ...(confirmToken !== undefined ? {confirm_token: confirmToken} : {}),
+        ...(allowUnchecked === true ? {allow_unchecked: true} : {}),
+    };
+}
+
 /** "1 transaction" / "3 transactions"; null when the count is unknown. */
 export function txnCountLabel(n: unknown): string | null {
     if (typeof n !== "number" || !Number.isInteger(n) || n < 0) return null;
@@ -73,6 +93,22 @@ export function deleteRowBody(
 export const KITE_UNCHECKED_NOTE =
     "Kite couldn't be checked just now, so if this stock is still held in Kite it may come back on the next sync.";
 
+/**
+ * ak-fodt: 422 kite_unverifiable (Stocks, Kite unreachable on preview or
+ * confirm). The row shows this with a "Delete without the Kite check"
+ * button, which re-previews and confirms with allow_unchecked: true.
+ */
+export const KITE_UNVERIFIABLE_NOTE =
+    "Kite can't be reached, so we can't check whether this stock is still held there. If it is, deleting it here won't stick: it will come back on the next sync.";
+
+export const DELETE_UNCHECKED_LABEL = "Delete without the Kite check";
+
+/** ak-fodt: 409 already_deleted from confirm — another confirm got there first; treat as done. */
+export const isAlreadyDeleted = (code: string | null): boolean => code === "already_deleted";
+
+/** ak-fodt: Kite unreachable for a Stocks delete; offer the unchecked path. */
+export const isKiteUnverifiable = (code: string | null): boolean => code === "kite_unverifiable";
+
 /** Stocks preview where the server couldn't reach Kite (kite_checked: false). */
 export function kiteUnchecked(p: Pick<HoldingDeletePreview, "kite_checked">, serviceType?: string): boolean {
     return serviceType === "Stocks" && p.kite_checked === false;
@@ -93,6 +129,10 @@ export function holdingDeleteErrorMessage(code: string | null, stage: "preview" 
             return "This kind of holding can't be deleted here.";
         case "not_found":
             return "That holding no longer exists. Refresh to see the current list.";
+        case "kite_unverifiable":
+            return KITE_UNVERIFIABLE_NOTE;
+        case "already_deleted":
+            return "That holding was already deleted.";
         case "token_invalid":
             return "This confirmation is no longer valid (expired or already used). Please try again.";
         case "confirm_unavailable":

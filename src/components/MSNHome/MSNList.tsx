@@ -45,6 +45,9 @@ interface MSNListProps {
     onDelete?: (row: MSNListResponse, name: string) => void;
     /** Row key whose delete preview is in flight. */
     deletingKey?: string | null;
+    /** ak-fodt: row key whose delete hit kite_unverifiable. */
+    kiteUnverifiableKey?: string | null;
+    onDeleteUnchecked?: (row: MSNListResponse, name: string) => void;
 }
 
 interface ComputedStock {
@@ -106,7 +109,7 @@ interface ComputedStock {
  * Only the rendering surface swaps from MUI (Card/Chip/Box/Typography)
  * to plain divs with Nocturne tokens. Zero semantic drift.
  */
-const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey, onToggle, onAsk, onDelete, deletingKey}) => {
+const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey, onToggle, onAsk, onDelete, deletingKey, kiteUnverifiableKey, onDeleteUnchecked}) => {
     const {state} = useMSNContext();
 
     const computedList = useMemo(() => {
@@ -410,6 +413,8 @@ const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey
                                     onAsk={() => onAsk(buyCode)}
                                     onDelete={onDelete ? () => onDelete(stock, buyCode) : undefined}
                                     deleteBusy={deletingKey === rowKey}
+                                    kiteUnverifiable={kiteUnverifiableKey === rowKey}
+                                    onDeleteUnchecked={onDeleteUnchecked ? () => onDeleteUnchecked(stock, buyCode) : undefined}
                                 />
                             )}
                         </div>
