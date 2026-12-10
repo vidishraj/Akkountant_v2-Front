@@ -74,3 +74,26 @@ export const OUTCOME_ICON: Record<OutcomeStatus, string> = {
     not_executed: "ph ph-prohibit",
     cancelled: "ph ph-prohibit",
 };
+
+/**
+ * Note shown above a confirm card for the BE gate `reason`, or null.
+ * - args_changed_since_confirm (ak-10f2): nothing applied, details changed.
+ * - attachment_in_turn (ak-0uex): a write in a turn that carried an
+ *   attachment; attachment text is untrusted, so every write asks first.
+ */
+export function confirmReasonNote(reason: string | undefined): {icon: string; text: string} | null {
+    switch (reason) {
+        case "args_changed_since_confirm":
+            return {
+                icon: "ph ph-arrows-clockwise",
+                text: "The details changed since you confirmed, so nothing was applied. Review the new details.",
+            };
+        case "attachment_in_turn":
+            return {
+                icon: "ph ph-paperclip",
+                text: "This change comes from an attached file. Check the details before applying.",
+            };
+        default:
+            return null;
+    }
+}

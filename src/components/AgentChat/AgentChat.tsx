@@ -15,7 +15,7 @@ import {
   type ConfirmOutcome,
   type ConfirmPreview,
 } from "../../services/agentService";
-import { formatPreviewField, opVerb, OUTCOME_ICON } from "./confirmPreviewFormat";
+import { confirmReasonNote, formatPreviewField, opVerb, OUTCOME_ICON } from "./confirmPreviewFormat";
 import DegradedDedupBanner from "../DegradedDedupBanner/DegradedDedupBanner";
 import styles from "./AgentChat.module.scss";
 import { useAgentChatBridge } from "../../contexts/AgentChatBridgeContext";
@@ -1508,12 +1508,15 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
                         : isDestructive ? "Destructive action" : "Agent wants to apply a change"}
                     </span>
                   </div>
-                  {confirmDialog.reason === "args_changed_since_confirm" && (
-                    <div className={styles.confirmChanged} role="status">
-                      <i className="ph ph-arrows-clockwise" aria-hidden />
-                      <span>The details changed since you confirmed, so nothing was applied. Review the new details.</span>
-                    </div>
-                  )}
+                  {(() => {
+                    const note = confirmReasonNote(confirmDialog.reason);
+                    return note ? (
+                      <div className={styles.confirmChanged} role="status">
+                        <i className={note.icon} aria-hidden />
+                        <span>{note.text}</span>
+                      </div>
+                    ) : null;
+                  })()}
                   {preview ? (
                     <>
                       <div className={styles.confirmSub}>
