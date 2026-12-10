@@ -18,9 +18,9 @@ check("field absent (older server) → plain message", fileDeletedMessage({messa
 check("no body → plain message", [fileDeletedMessage(undefined), fileDeletedMessage(null), fileDeletedMessage("ok")], [PLAIN, PLAIN, PLAIN]);
 check("zero links → plain message", fileDeletedMessage({transfer_links_removed: 0}), PLAIN);
 check("one link → singular note", fileDeletedMessage({transfer_links_removed: 1}),
-    "File deleted successfully. 1 transfer pairing removed; the matching entries in other accounts now show as regular transactions.");
+    "File deleted successfully. 1 transfer pairing removed; any matching entries elsewhere are no longer paired.");
 check("several links → plural note", fileDeletedMessage({transfer_links_removed: 3}),
-    "File deleted successfully. 3 transfer pairings removed; the matching entries in other accounts now show as regular transactions.");
+    "File deleted successfully. 3 transfer pairings removed; any matching entries elsewhere are no longer paired.");
 check("invalid values ignored", [transferLinksRemoved({transfer_links_removed: "2"}), transferLinksRemoved({transfer_links_removed: -1}), transferLinksRemoved({transfer_links_removed: 1.5}), transferLinksRemoved({transfer_links_removed: null})], [0, 0, 0, 0]);
 
 if (failures > 0) {

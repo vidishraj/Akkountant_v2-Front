@@ -1,7 +1,8 @@
-// ak-nqvt: deleting a statement file also removes the transfer links that
-// paired its transactions with rows in OTHER accounts; those rows then count
-// as ordinary spend/income again. BE adds `transfer_links_removed` (int) to
-// the delete response. Older servers omit it: no note then.
+// ak-nqvt: deleting a statement file also removes the transfer links on its
+// transactions. Both legs can sit in the same file, and a partner row stays
+// grouped if it has other links, so the note only says the matching entries
+// are no longer paired. BE adds `transfer_links_removed` (int) to the delete
+// response. Older servers omit it: no note then.
 
 /** Count of removed transfer links, or 0 when absent/invalid. */
 export function transferLinksRemoved(data: unknown): number {
@@ -13,5 +14,5 @@ export function transferLinksRemoved(data: unknown): number {
 export function fileDeletedMessage(data: unknown): string {
     const n = transferLinksRemoved(data);
     if (n === 0) return "File deleted successfully.";
-    return `File deleted successfully. ${n} transfer pairing${n === 1 ? "" : "s"} removed; the matching entries in other accounts now show as regular transactions.`;
+    return `File deleted successfully. ${n} transfer pairing${n === 1 ? "" : "s"} removed; any matching entries elsewhere are no longer paired.`;
 }
