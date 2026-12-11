@@ -25,10 +25,12 @@ import FileAttachmentCard from "./FileAttachmentCard";
 import useModalA11y from "../../hooks/useModalA11y";
 import {
   ATTACHMENT_ACCEPT,
-  ATTACHMENT_ALLOWED_TYPES,
+  ATTACHMENT_KINDS_LABEL,
   ATTACHMENT_MAX_COUNT,
   ATTACHMENT_MAX_SIZE,
   agentSupportsAttachments,
+  attachmentIcon,
+  canonicalAttachmentType,
 } from "./attachmentPolicy";
 
 const formatBytes = (bytes: number): string => {
@@ -591,7 +593,9 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
         const file = files[i];
         // Client-side validation mirrors the backend exactly. Wrong types / oversized
         // files surface as immediate error pills with a clear reason — no round trip.
-        if (!ATTACHMENT_ALLOWED_TYPES.includes(file.type as (typeof ATTACHMENT_ALLOWED_TYPES)[number])) {
+        // ak-egfr: CSV/TXT/XLSX are decided by extension + alias list (BE ak-vllj).
+        const contentType = canonicalAttachmentType(file.name, file.type);
+        if (contentType === null) {
           accepted.push({
             tempId: crypto.randomUUID(),
             file,
@@ -599,7 +603,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
             size: file.size,
             contentType: file.type || "application/octet-stream",
             status: "error",
-            error: "Unsupported file type",
+            error: `Unsupported file type (use ${ATTACHMENT_KINDS_LABEL})`,
           });
           continue;
         }
@@ -609,7 +613,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
             file,
             filename: file.name,
             size: file.size,
-            contentType: file.type,
+            contentType,
             status: "error",
             error: "File exceeds 10 MB limit",
           });
@@ -620,7 +624,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
           file,
           filename: file.name,
           size: file.size,
-          contentType: file.type,
+          contentType,
           status: "uploading",
         });
       }
@@ -655,9 +659,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
       // Skip retry for client-side rejections (wrong type / oversized) — those
       // would fail again identically. User can remove and pick a different file.
       if (
-        !ATTACHMENT_ALLOWED_TYPES.includes(
-          target.contentType as (typeof ATTACHMENT_ALLOWED_TYPES)[number]
-        ) ||
+        canonicalAttachmentType(target.filename, target.file.type) === null ||
         target.size > ATTACHMENT_MAX_SIZE
       ) {
         return;
@@ -1381,6 +1383,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
                           className={pillClass}
                           title={titleText}
                         >
+                          <i className={`${attachmentIcon(att.contentType)} ${styles.attachmentPillIcon}`} aria-hidden />
                           <span className={styles.attachmentPillName}>
                             {att.filename}
                           </span>
@@ -1613,9 +1616,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
                       : styles.attachmentPill;
                 const isRetryable =
                   p.status === "error" &&
-                  ATTACHMENT_ALLOWED_TYPES.includes(
-                    p.contentType as (typeof ATTACHMENT_ALLOWED_TYPES)[number]
-                  ) &&
+                  canonicalAttachmentType(p.filename, p.file.type) !== null &&
                   p.size <= ATTACHMENT_MAX_SIZE;
                 return (
                   <span
@@ -1635,8 +1636,10 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
                       isRetryable ? { cursor: "pointer" } : undefined
                     }
                   >
-                    {p.status === "uploading" && (
+                    {p.status === "uploading" ? (
                       <span className={styles.attachmentPillSpinner} />
+                    ) : (
+                      <i className={`${attachmentIcon(p.contentType)} ${styles.attachmentPillIcon}`} aria-hidden />
                     )}
                     <span className={styles.attachmentPillName}>
                       {p.filename}
@@ -1698,7 +1701,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
                   title={
                     pendingAttachments.length >= ATTACHMENT_MAX_COUNT
                       ? `Max ${ATTACHMENT_MAX_COUNT} attachments`
-                      : `Attach PDF or image (max ${Math.round(ATTACHMENT_MAX_SIZE / (1024 * 1024))} MB, up to ${ATTACHMENT_MAX_COUNT})`
+                      : `Attach ${ATTACHMENT_KINDS_LABEL} (max ${Math.round(ATTACHMENT_MAX_SIZE / (1024 * 1024))} MB, up to ${ATTACHMENT_MAX_COUNT})`
                   }
                   aria-label="Attach a file"
                 >

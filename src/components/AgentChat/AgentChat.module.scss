@@ -476,6 +476,13 @@
   transition: border-color 0.15s, background-color 0.15s;
 }
 
+/* ak-egfr: file-type icon (PDF / image / CSV / XLSX / TXT). */
+.attachmentPillIcon {
+  font-size: 0.9rem;
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+
 .attachmentPillName {
   overflow: hidden;
   text-overflow: ellipsis;
