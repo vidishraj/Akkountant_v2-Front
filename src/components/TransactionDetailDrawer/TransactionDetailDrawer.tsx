@@ -12,6 +12,7 @@ import {
 import type {Transaction} from "../../utils/interfaces.ts";
 import {containsAccountId, maskAccountIds} from "../../utils/maskAccountIds.ts";
 import {isOwnTransfer, TXN_NEUTRAL_COLOR, txnAmountText, txnDisplay, txnTone} from "../../utils/txnDirection.ts";
+import TransferSection from "../TransferReview/TransferSection.tsx";
 import styles from "./TransactionDetailDrawer.module.scss";
 
 /**
@@ -65,6 +66,8 @@ interface Props {
     onChanged: () => void;
     /** ak-9z54: page-level "Show account numbers" — memo masked unless true. */
     revealIds?: boolean;
+    /** ak-bgbh: page-level "Hide amounts" — amounts render as ₹••••. */
+    amountsHidden?: boolean;
 }
 
 const MEMO_MASK = {memo: true, keepFirst4: true} as const;
@@ -82,7 +85,7 @@ function safePatternPrefill(memo: string): string {
     return out.join(" ").slice(0, 100);
 }
 
-const TransactionDetailDrawer: React.FC<Props> = ({txn, onClose, onAgent, onChanged, revealIds = false}) => {
+const TransactionDetailDrawer: React.FC<Props> = ({txn, onClose, onAgent, onChanged, revealIds = false, amountsHidden = false}) => {
     const {setPayload} = useMessage();
     const panelRef = useRef<HTMLElement | null>(null);
     useModalA11y({open: txn !== null, panelRef: panelRef as React.RefObject<HTMLElement>});
@@ -130,7 +133,8 @@ const TransactionDetailDrawer: React.FC<Props> = ({txn, onClose, onAgent, onChan
     const own = isOwnTransfer(txn);
     const dir = txnDisplay(txn.amount, {ownTransfer: own});
     const tone = txnTone(dir);
-    const amountText = txnAmountText(txn.amount, formatCurrency, {ownTransfer: own});
+    // ak-bgbh: the page's "Hide amounts" also hides the header amount.
+    const amountText = amountsHidden ? "₹••••" : txnAmountText(txn.amount, formatCurrency, {ownTransfer: own});
     // The counterparty ref is a deposit / account number: masked like memos.
     const rawCounterparty = typeof txn.counterparty_ref === "string" ? txn.counterparty_ref.trim() : "";
     const counterparty = !rawCounterparty
@@ -244,7 +248,7 @@ const TransactionDetailDrawer: React.FC<Props> = ({txn, onClose, onAgent, onChan
                     <div className={styles.amountBlock}>
                         <span
                             className={styles.amount}
-                            style={{color: tone === "gain" ? CLR_GAIN : tone === "loss" ? CLR_LOSS : tone === "neutral" ? TXN_NEUTRAL_COLOR : undefined}}
+                            style={{color: amountsHidden ? undefined : tone === "gain" ? CLR_GAIN : tone === "loss" ? CLR_LOSS : tone === "neutral" ? TXN_NEUTRAL_COLOR : undefined}}
                         >
                             {amountText}
                         </span>
@@ -406,6 +410,15 @@ const TransactionDetailDrawer: React.FC<Props> = ({txn, onClose, onAgent, onChan
                             <i className="ph ph-plus" aria-hidden="true"/>
                         </button>
                     </div>
+
+                    {/* ak-bgbh: own-account transfer link (ak-2oln). */}
+                    <TransferSection
+                        key={ref}
+                        self={{referenceID: ref, bank: txn.bank, date: txn.date, amount: txn.amount}}
+                        revealIds={revealIds}
+                        amountsHidden={amountsHidden}
+                        onChanged={onChanged}
+                    />
 
                     <div className="field">
                         <label htmlFor="txn-note">Note — an annotation; the imported amount and date never change</label>

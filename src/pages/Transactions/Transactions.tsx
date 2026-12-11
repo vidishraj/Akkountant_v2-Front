@@ -34,6 +34,8 @@ import {StatementPasswordsDialog} from "../../components/StatementsDialogs/State
 import FileSummary from "../../components/FileSummaryComponent/FileSummary.tsx";
 import AgentChat from "../../components/AgentChat/AgentChat.tsx";
 import TransactionDetailDrawer from "../../components/TransactionDetailDrawer/TransactionDetailDrawer.tsx";
+import TransferReviewDialog from "../../components/TransferReview/TransferReviewDialog.tsx";
+import {fetchPendingTransferPairs} from "../../services/transferPairService.ts";
 import {maskAccountIds} from "../../utils/maskAccountIds.ts";
 import useModalA11y from "../../hooks/useModalA11y.ts";
 import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext.tsx";
@@ -617,6 +619,18 @@ const Transactions = () => {
     // (design "Show account numbers"). Component state only — never persisted,
     // resets on unmount. Memo mode never masks amounts (ak-ojuw#2).
     const [revealIds, setRevealIds] = useState<boolean>(false);
+    // ak-bgbh: own-account transfer pairs waiting for review (ak-2oln).
+    // null = unknown (endpoint missing / failed) → no entry point shown.
+    const [pendingTransfers, setPendingTransfers] = useState<number | null>(null);
+    const [transferReviewOpen, setTransferReviewOpen] = useState(false);
+    const refreshPendingTransfers = useCallback(() => {
+        fetchPendingTransferPairs(1, 0)
+            .then((r) => setPendingTransfers(r.total))
+            .catch(() => setPendingTransfers(null));
+    }, []);
+    useEffect(() => {
+        refreshPendingTransfers();
+    }, [refreshPendingTransfers]);
     const memoText = (details: string | null | undefined): string =>
         revealIds ? (details ?? "") : maskAccountIds(details, MEMO_MASK);
     // ak-gypr: set when the BE capped a bank-filtered statements scan, so
@@ -688,6 +702,12 @@ const Transactions = () => {
             });
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [state, dispatch, setPayload]);
+    // ak-bgbh: a transfer link changed → In/Out totals and the pending
+    // count can both move.
+    const onTransfersChanged = useCallback(() => {
+        refreshTransactions();
+        refreshPendingTransfers();
+    }, [refreshTransactions, refreshPendingTransfers]);
 
     const refreshFileDetails = useCallback(() => {
         const requestBody = {
@@ -948,6 +968,16 @@ const Transactions = () => {
                     Bank memo is the source of truth · categories are suggestions layered on top
                 </span>
                 <span className={style.ledgerSpacer}/>
+                {pendingTransfers !== null && pendingTransfers > 0 && (
+                    <button
+                        type="button"
+                        onClick={() => setTransferReviewOpen(true)}
+                        className={`btn btn-secondary ${style.ledgerHeadBtn}`}
+                    >
+                        <i className="ph ph-arrows-left-right" aria-hidden="true"/>
+                        Review transfers ({pendingTransfers})
+                    </button>
+                )}
                 {/* ak-inli privacy toggle, moved from the Amount header into
                     the ledger head (design's head-right ghost action). */}
                 <button
@@ -1289,7 +1319,16 @@ const Transactions = () => {
                 onClose={closeDetail}
                 onAgent={dispatchAgent}
                 revealIds={revealIds}
-                onChanged={refreshTransactions}
+                amountsHidden={amountsHidden}
+                onChanged={onTransfersChanged}
+            />
+
+            <TransferReviewDialog
+                open={transferReviewOpen}
+                onClose={() => setTransferReviewOpen(false)}
+                onChanged={onTransfersChanged}
+                revealIds={revealIds}
+                amountsHidden={amountsHidden}
             />
 
             <StatementPasswordsDialog
