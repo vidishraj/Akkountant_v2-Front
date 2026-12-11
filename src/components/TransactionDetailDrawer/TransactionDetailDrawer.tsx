@@ -11,6 +11,7 @@ import {
 } from "../../services/transactionService.ts";
 import type {Transaction} from "../../utils/interfaces.ts";
 import {containsAccountId, maskAccountIds} from "../../utils/maskAccountIds.ts";
+import {txnAmountText, txnDisplay} from "../../utils/txnDirection.ts";
 import styles from "./TransactionDetailDrawer.module.scss";
 
 /**
@@ -124,9 +125,10 @@ const TransactionDetailDrawer: React.FC<Props> = ({txn, onClose, onAgent, onChan
 
     if (!txn) return null;
 
-    const amount = parseFloat(txn.amount);
-    const isCredit = amount >= 0;
-    const amountText = `${isCredit ? "+" : "−"}₹${formatCurrency(Math.abs(amount))}`;
+    // ak-gou2: amount < 0 is money IN (credit).
+    const dir = txnDisplay(txn.amount);
+    const isCredit = dir?.direction === "credit";
+    const amountText = txnAmountText(txn.amount, formatCurrency);
     const memo = txn.details || "";
     const ref = txn.referenceID;
 
@@ -199,7 +201,8 @@ const TransactionDetailDrawer: React.FC<Props> = ({txn, onClose, onAgent, onChan
         && trimmedDraft.length >= 1 && trimmedDraft.length <= 100
         && (!ruleOn || patternOk);
 
-    const amountForPrompt = `₹${formatCurrency(Math.abs(amount))}`;
+    // Direction named so the assistant does not have to guess the sign rule.
+    const amountForPrompt = dir ? `₹${formatCurrency(dir.magnitude)} ${dir.label.toLowerCase()}` : "amount unknown";
 
     return (
         <>
@@ -226,11 +229,11 @@ const TransactionDetailDrawer: React.FC<Props> = ({txn, onClose, onAgent, onChan
 
                 <div className={styles.body}>
                     <div className={styles.amountBlock}>
-                        <span className={styles.amount} style={{color: isCredit ? CLR_GAIN : CLR_LOSS}}>
+                        <span className={styles.amount} style={{color: dir ? (isCredit ? CLR_GAIN : CLR_LOSS) : undefined}}>
                             {amountText}
                         </span>
                         <span className={styles.amountSub}>
-                            {fmtDate(txn.date)} · {isCredit ? "Credit" : "Debit"}
+                            {fmtDate(txn.date)}{dir ? ` · ${dir.label}` : ""}
                         </span>
                     </div>
 

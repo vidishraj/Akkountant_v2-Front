@@ -28,7 +28,9 @@ const TransactionSummary: React.FC<TransactionSummaryProps> = (props) => {
     const [scanning, setScanning] = useState(false);
     const [scanStage, setScanStage] = useState('');
     const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
-    const net = -1 * (debit - (-1 * credit));
+    // ak-gou2: credits/debits are positive magnitudes (BE in_sum/out_sum), so
+    // the old `-(debit - (-credit))` gave −(in + out). Consume the BE net.
+    const net = state.transactions.net;
     const {setPayload} = useMessage();
 
     // ak-dngn (ak-tik FE companion): session-level visibility for the

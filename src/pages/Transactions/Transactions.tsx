@@ -43,6 +43,7 @@ import {formatLedgerDay} from "../../utils/wireDate.ts";
 import type {FileDetails, Transaction} from "../../utils/interfaces.ts";
 import style from "./Transaction.module.scss";
 import React, {useRef} from "react";
+import {txnAmountText, txnDisplay} from "../../utils/txnDirection.ts";
 import {fileDeletedMessage} from "../../utils/fileDeleteMessage.ts";
 
 /**
@@ -983,8 +984,9 @@ const Transactions = () => {
                             </span>
                         </div>
                         {state.transactions.transaction.map((txn: Transaction) => {
-                            const amount = parseFloat(txn.amount);
-                            const isCredit = amount >= 0;
+                            // ak-gou2: amount < 0 is money IN (credit).
+                            const dir = txnDisplay(txn.amount);
+                            const isCredit = dir?.direction === "credit";
                             return (
                                 <button
                                     key={txn.referenceID}
@@ -1017,10 +1019,11 @@ const Transactions = () => {
                                     <span
                                         role="cell"
                                         className={`${style.txnColAmount} ${amountsHidden ? style.amountHidden : ""}`}
-                                        style={{color: isCredit ? CLR_GAIN : CLR_LOSS}}
+                                        style={{color: dir ? (isCredit ? CLR_GAIN : CLR_LOSS) : undefined}}
                                         aria-hidden={amountsHidden || undefined}
+                                        title={dir?.label}
                                     >
-                                        {isCredit ? "+" : "−"}₹{formatCurrency(Math.abs(amount))}
+                                        {txnAmountText(txn.amount, formatCurrency)}
                                     </span>
                                 </button>
                             );

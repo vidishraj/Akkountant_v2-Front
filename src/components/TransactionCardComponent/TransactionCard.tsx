@@ -2,6 +2,7 @@ import React from "react";
 import {Card, Box, Typography} from "@mui/material";
 import {convertToLocaleString} from "../../utils/util.tsx";
 import BankIcon from "../BankIcon.tsx";
+import {txnAmountText, txnDisplay} from "../../utils/txnDirection.ts";
 import styles from "./TransactionCard.module.scss";
 
 interface TransactionPage {
@@ -30,7 +31,8 @@ const cleanDescription = (desc: string): string => {
 
 const TransactionCard: React.FC<TransactionPage> = (props) => {
     const {date, description, amount, tag, bank, style} = props;
-    const isCredit = amount < 0;
+    // ak-gou2: shared rule (amount < 0 is money IN).
+    const isCredit = txnDisplay(amount)?.direction === "credit";
 
     return (
         <Card className={styles.card} style={style}>
@@ -51,7 +53,7 @@ const TransactionCard: React.FC<TransactionPage> = (props) => {
                 <Typography
                     className={`${styles.amount__value} ${isCredit ? styles.credit : styles.debit}`}
                 >
-                    ₹{amount.toLocaleString()}
+                    {txnAmountText(amount, (n) => n.toLocaleString("en-IN"))}
                 </Typography>
                 {tag && (
                     <Typography className={styles.amount__tag}>

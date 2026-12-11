@@ -26,6 +26,7 @@ import {formatCompact, formatCurrency} from "../../components/WealthDigest/forma
 import {getRowDayChangeAmount} from "../../utils/holdings.ts";
 import type {FreelanceDashboard, FreelanceEarning, MSNListResponse, Transaction} from "../../utils/interfaces.ts";
 import type {AgentType} from "../../services/agentService.ts";
+import {txnAmountText, txnDisplay} from "../../utils/txnDirection.ts";
 import style from "./Home.module.scss";
 
 /**
@@ -468,13 +469,14 @@ const Home = () => {
         };
         const out: Row[] = [];
         const ingestTx = (t: Transaction, idx: number) => {
-            const amount = Number(t.amount);
-            if (!Number.isFinite(amount)) return;
-            const isCredit = amount > 0;
+            // ak-gou2: amount < 0 is money IN (credit).
+            const dir = txnDisplay(t.amount);
+            if (!dir) return;
+            const isCredit = dir.direction === "credit";
             out.push({
                 id: `tx-${idx}-${t.referenceID || t.date}`,
                 when: Date.parse(t.date) || 0,
-                icon: isCredit ? "ph-arrow-down-left" : "ph-arrow-up-right",
+                icon: dir.icon,
                 // ak-h5jk: bank memo kept verbatim but whitespace-collapsed
                 // and with account/reference numbers masked; friendly bank
                 // name + "Thu, Oct 1, 2026" date (design).
@@ -482,7 +484,7 @@ const Home = () => {
                 sub: [bankDisplayName(t.bank), activityDate(t.date)].filter(Boolean).join(" · "),
                 amt: hide
                     ? MASK
-                    : `${isCredit ? "+" : "−"}₹${formatCurrency(Math.abs(amount))}`,
+                    : txnAmountText(t.amount, formatCurrency),
                 color: isCredit ? CLR_GAIN : CLR_LOSS,
                 href: "/transactions",
             });
