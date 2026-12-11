@@ -1,0 +1,88 @@
+// Checks for utils/accountGroups.ts (ak-ops3). No test runner:
+//   npx esbuild src/utils/accountGroups.check.ts --bundle --platform=node --format=esm \
+//     --outfile=node_modules/.cache/accountGroups.check.mjs && node node_modules/.cache/accountGroups.check.mjs
+import {groupAccounts} from "./accountGroups.ts";
+import type {AccountBalance} from "./interfaces.ts";
+
+let failures = 0;
+const check = (label: string, actual: unknown, expected: unknown): void => {
+    if (JSON.stringify(actual) === JSON.stringify(expected)) {
+        console.log(`ok   ${label}`);
+        return;
+    }
+    failures += 1;
+    console.log(`FAIL ${label}: got ${JSON.stringify(actual)}, want ${JSON.stringify(expected)}`);
+};
+
+const acct = (o: Partial<AccountBalance> & {account_id: number}): AccountBalance => ({
+    institution: "BOI", kind: "savings", label: null, parent_account_id: null, is_liability: false,
+    balance: null, as_of: null, basis: null, check: null, ...o,
+});
+
+const sb = acct({account_id: 1, label: "BOI SB", balance: 10000.1, as_of: "2026-10-31", basis: "statement_closing"});
+const dep = acct({account_id: 7, kind: "deposit", label: "BOI Sweep Deposits", parent_account_id: 1, as_of: "2026-10-31",
+    balance: 250000.2, basis: "derived_sweeps", check: {period_end: "2026-10-31", ok: true, printed_closing: 250000.2}});
+const hdfc = acct({account_id: 2, institution: "HDFC_DEBIT", label: "HDFC", balance: 5000, as_of: "2026-11-30"});
+const card = acct({account_id: 3, kind: "credit_card", label: "Regalia", is_liability: true, balance: 12000, as_of: "2026-11-15"});
+
+const g = groupAccounts({accounts: [sb, hdfc, card, dep], total_balance: 265000.3, total_liabilities: 12000});
+check("deposit nests under its savings parent", g.assets.map((x) => [x.account.account_id, x.children.map((c) => c.account_id)]), [[1, [7]], [2, []]]);
+check("BOI subtotal = SB + deposits, exact in paise (10000.10 + 250000.20)", g.assets[0].subtotal, 260000.3);
+check("subtotal carries the shared as_of", [g.assets[0].subtotalAsOf, g.assets[0].subtotalIssue], ["2026-10-31", null]);
+check("no subtotal for a group without children", g.assets[1].subtotal, null);
+check("liabilities apart, never in assets", [g.liabilities.map((a) => a.account_id), g.assets.some((x) => x.account.is_liability)], [[3], false]);
+check("complete total is the BE's, verbatim", g.total, {value: 265000.3, complete: true, known: 3, count: 3, asOf: null});
+check("complete total owed verbatim", g.owed, {value: 12000, complete: true, known: 1, count: 1, asOf: null});
+check("BE as_of shown on a complete total",
+    groupAccounts({accounts: [sb, dep], total_balance: 260000.3, total_liabilities: 0, total_complete: true, as_of: "2026-10-31"}).total.asOf, "2026-10-31");
+check("no mismatch when the check is ok", g.mismatches.length, 0);
+
+const bad = groupAccounts({accounts: [sb, {...dep, check: {period_end: "2026-10-31", ok: false, printed_closing: 249000}}],
+    total_balance: 260000.3, total_liabilities: 0});
+check("check.ok=false surfaces as a mismatch", bad.mismatches.map((a) => a.account_id), [7]);
+
+const unknown = groupAccounts({accounts: [{...sb, balance: null}, dep], total_balance: 250000.2, total_liabilities: 0});
+check("unknown parent balance → subtotal null, never a partial sum",
+    [unknown.assets[0].subtotal, unknown.assets[0].subtotalIssue], [null, "unknown_balance"]);
+// Review M1: the BE sums only known balances, so a null row makes its total partial.
+check("an unknown asset balance → total incomplete, value withheld (BE without the flag)",
+    unknown.total, {value: null, complete: false, known: 1, count: 2, asOf: null});
+check("BE total_balance=null → incomplete (2bdc6b5 contract)",
+    groupAccounts({accounts: [sb, dep], total_balance: null, total_liabilities: 0}).total, {value: null, complete: false, known: 2, count: 2, asOf: null});
+const cardUnknown = groupAccounts({accounts: [sb, dep, {...card, balance: null}], total_balance: 260000.3, total_liabilities: null,
+    total_complete: false, as_of: "2026-10-31"});
+check("unknown card → total owed incomplete (total_liabilities null)",
+    cardUnknown.owed, {value: null, complete: false, known: 0, count: 1, asOf: null});
+check("…but the bank total stays complete: total_complete (both sets) is not applied per total",
+    [cardUnknown.total.complete, cardUnknown.total.value], [true, 260000.3]);
+check("no accounts → complete zero-count total when the BE says 0",
+    groupAccounts({accounts: [], total_balance: 0, total_liabilities: 0}).total, {value: 0, complete: true, known: 0, count: 0, asOf: null});
+// Review m1: never add two different days.
+const stale = groupAccounts({accounts: [sb, {...dep, as_of: "2026-12-11"}], total_balance: 260000.3, total_liabilities: 0});
+check("members' as_of differ → subtotal null, issue dates_differ",
+    [stale.assets[0].subtotal, stale.assets[0].subtotalAsOf, stale.assets[0].subtotalIssue], [null, null, "dates_differ"]);
+check("a member without as_of → dates_differ (can't confirm the same day)",
+    groupAccounts({accounts: [sb, {...dep, as_of: null}], total_balance: 1, total_liabilities: 0}).assets[0].subtotalIssue, "dates_differ");
+
+const orphan = groupAccounts({accounts: [dep], total_balance: 250000.2, total_liabilities: 0});
+check("child whose parent isn't listed stays top-level", orphan.assets.map((x) => x.account.account_id), [7]);
+
+const selfParent = groupAccounts({accounts: [{...sb, parent_account_id: 1}], total_balance: 1, total_liabilities: 0});
+check("self-parented account is not dropped", selfParent.assets.length, 1);
+
+const grandchild = acct({account_id: 9, kind: "deposit", label: "Nested", parent_account_id: 7, balance: 1});
+const gc = groupAccounts({accounts: [sb, dep, grandchild], total_balance: 1, total_liabilities: 0});
+check("grandchild is never hidden (shown top-level)",
+    [gc.assets.map((x) => x.account.account_id), gc.assets.flatMap((x) => x.children.map((c) => c.account_id))], [[1, 9], [7]]);
+check("every asset appears exactly once",
+    gc.assets.length + gc.assets.reduce((n, x) => n + x.children.length, 0), 3);
+
+check("null / malformed response → empty, totals null",
+    [groupAccounts(null).assets.length, groupAccounts(null).total.value, groupAccounts({accounts: null as unknown as AccountBalance[], total_balance: null, total_liabilities: null}).liabilities.length],
+    [0, null, 0]);
+
+if (failures > 0) {
+    console.log(`\n${failures} accountGroups check(s) FAILED`);
+    process.exit(1);
+}
+console.log("\nAll accountGroups checks passed");

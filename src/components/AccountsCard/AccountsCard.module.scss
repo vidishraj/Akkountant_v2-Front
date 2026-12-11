@@ -1,0 +1,143 @@
+/* ak-ops3: Accounts card. No design in the 2026-11-24 export; follows the
+   Transactions side-card idiom (sideCard) on Nocturne tokens. */
+
+.card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px;
+    border-radius: var(--radius-md);
+    background: color-mix(in srgb, var(--color-bg) 35%, var(--color-surface));
+    box-shadow: inset 0 0 0 1px var(--color-neutral-900);
+}
+
+.head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.title {
+    margin: 0;
+    font-family: var(--font-heading);
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--color-text);
+}
+
+.hint {
+    font-size: 11px;
+    color: var(--color-neutral-500);
+}
+
+.total {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.totalValue {
+    font-size: 20px;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    color: var(--color-text);
+    font-variant-numeric: tabular-nums;
+}
+
+.sectionLabel {
+    margin-top: 4px;
+    font-size: 10.5px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-neutral-500);
+}
+
+.list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 10px;
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--color-text) 3%, transparent);
+}
+
+.rowChild {
+    margin-left: 14px;
+    background: transparent;
+    box-shadow: inset 1px 0 0 var(--color-neutral-800);
+
+    i {
+        color: var(--color-neutral-600);
+    }
+}
+
+.rowMain {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.rowName {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    color: var(--color-text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.rowSub {
+    font-size: 10.5px;
+    color: var(--color-neutral-500);
+}
+
+.rowAmt {
+    font-size: 12.5px;
+    color: var(--color-text);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.unknown {
+    color: var(--color-neutral-500);
+}
+
+.subtotal {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 4px 10px 2px 24px;
+    font-size: 11.5px;
+    color: var(--color-neutral-400);
+}
+
+.okIcon {
+    font-size: 12px;
+    color: var(--color-neutral-400);
+}
+
+/* Same warn hue as the Transactions double-count note (heroScopeWarn). */
+.warnBadge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 10.5px;
+    color: oklch(0.82 0.12 75);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, oklch(0.82 0.12 75) 45%, transparent);
+}

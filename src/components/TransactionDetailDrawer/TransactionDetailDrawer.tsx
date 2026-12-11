@@ -11,7 +11,7 @@ import {
 } from "../../services/transactionService.ts";
 import type {Transaction} from "../../utils/interfaces.ts";
 import {containsAccountId, maskAccountIds} from "../../utils/maskAccountIds.ts";
-import {txnAmountText, txnDisplay} from "../../utils/txnDirection.ts";
+import {isOwnTransfer, TXN_NEUTRAL_COLOR, txnAmountText, txnDisplay, txnTone} from "../../utils/txnDirection.ts";
 import styles from "./TransactionDetailDrawer.module.scss";
 
 /**
@@ -125,10 +125,19 @@ const TransactionDetailDrawer: React.FC<Props> = ({txn, onClose, onAgent, onChan
 
     if (!txn) return null;
 
-    // ak-gou2: amount < 0 is money IN (credit).
-    const dir = txnDisplay(txn.amount);
-    const isCredit = dir?.direction === "credit";
-    const amountText = txnAmountText(txn.amount, formatCurrency);
+    // ak-gou2: amount < 0 is money IN (credit). ak-ops3: own-account
+    // transfers (BOI sweeps, transfer pairs) are neutral, not In/Out.
+    const own = isOwnTransfer(txn);
+    const dir = txnDisplay(txn.amount, {ownTransfer: own});
+    const tone = txnTone(dir);
+    const amountText = txnAmountText(txn.amount, formatCurrency, {ownTransfer: own});
+    // The counterparty ref is a deposit / account number: masked like memos.
+    const rawCounterparty = typeof txn.counterparty_ref === "string" ? txn.counterparty_ref.trim() : "";
+    const counterparty = !rawCounterparty
+        ? ""
+        : revealIds
+            ? rawCounterparty
+            : `••••${rawCounterparty.replace(/\s/g, "").slice(-4)}`;
     const memo = txn.details || "";
     const ref = txn.referenceID;
 
@@ -202,7 +211,11 @@ const TransactionDetailDrawer: React.FC<Props> = ({txn, onClose, onAgent, onChan
         && (!ruleOn || patternOk);
 
     // Direction named so the assistant does not have to guess the sign rule.
-    const amountForPrompt = dir ? `₹${formatCurrency(dir.magnitude)} ${dir.label.toLowerCase()}` : "amount unknown";
+    const amountForPrompt = !dir
+        ? "amount unknown"
+        : dir.direction === "transfer"
+            ? `₹${formatCurrency(dir.magnitude)} own-account transfer ${dir.transferSide === "in" ? "in" : "out"}`
+            : `₹${formatCurrency(dir.magnitude)} ${dir.label.toLowerCase()}`;
 
     return (
         <>
@@ -229,11 +242,17 @@ const TransactionDetailDrawer: React.FC<Props> = ({txn, onClose, onAgent, onChan
 
                 <div className={styles.body}>
                     <div className={styles.amountBlock}>
-                        <span className={styles.amount} style={{color: dir ? (isCredit ? CLR_GAIN : CLR_LOSS) : undefined}}>
+                        <span
+                            className={styles.amount}
+                            style={{color: tone === "gain" ? CLR_GAIN : tone === "loss" ? CLR_LOSS : tone === "neutral" ? TXN_NEUTRAL_COLOR : undefined}}
+                        >
                             {amountText}
                         </span>
                         <span className={styles.amountSub}>
-                            {fmtDate(txn.date)}{dir ? ` · ${dir.label}` : ""}
+                            {fmtDate(txn.date)}
+                            {dir && dir.direction === "transfer"
+                                ? ` · Transfer ${dir.transferSide === "in" ? "in" : "out"} · not counted in In/Out`
+                                : dir ? ` · ${dir.label}` : ""}
                         </span>
                     </div>
 
@@ -247,6 +266,12 @@ const TransactionDetailDrawer: React.FC<Props> = ({txn, onClose, onAgent, onChan
                     <dl className={styles.meta}>
                         <dt>Account</dt>
                         <dd>{bankName(txn.bank)}</dd>
+                        {own && (
+                            <>
+                                <dt>Counterparty</dt>
+                                <dd>{counterparty ? `Own account ${counterparty}` : "Own account"}</dd>
+                            </>
+                        )}
                         <dt>Source</dt>
                         <dd>{txn.source || "—"}</dd>
                         <dt>Reference ID</dt>

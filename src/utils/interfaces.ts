@@ -44,6 +44,12 @@ export interface Transaction {
     source: string; // Source of the transaction data
     tag: string; // Any tag associated with the transaction (optional, can be empty)
     note?: string | null; // ak-ep4i: personal annotation (never changes amount/date)
+    // ak-qzro (BE) / ak-ops3: own-account transfer (BOI sweep or transfer
+    // pair). Shown neutral and left out of In/Out. Absent on older BEs.
+    is_own_transfer?: boolean;
+    flow?: string | null;                     // "internal_transfer" | null (by sign)
+    counterparty_account_id?: number | null;  // the other own account
+    counterparty_ref?: string | null;         // e.g. the deposit number (masked in UI)
     user: string; // User ID associated with the transaction,
     [key: string]: any; // Index signature to allow additional string-based properties
 }
@@ -66,6 +72,42 @@ export interface TransactionResponse {
     credit_sum: number;  // Legacy backcompat; do not use for new code
     debit_sum: number;   // Legacy backcompat; do not use for new code
     total_count: number;
+    // ak-qzro: own-account transfers excluded from every sum above; positive
+    // magnitudes over the same filter. Absent on a BE without ak-qzro.
+    transfer_in_sum?: number;
+    transfer_out_sum?: number;
+}
+
+/** ak-qzro GET /accountBalances: one row per open account. */
+export interface AccountBalanceCheck {
+    period_end: string;
+    ok: boolean;
+    printed_closing: number | null;
+}
+
+export interface AccountBalance {
+    account_id: number;
+    institution: string | null;
+    kind: string | null;              // e.g. "savings", "deposit", "credit_card"
+    label: string | null;
+    parent_account_id: number | null; // deposit → its savings account
+    is_liability: boolean;
+    balance: number | null;           // null = no evidence yet
+    as_of: string | null;             // ISO date
+    basis: "statement_closing" | "derived_sweeps" | null;
+    check: AccountBalanceCheck | null; // deposit accounts: latest TD-closing check
+}
+
+export interface AccountBalancesResponse {
+    accounts: AccountBalance[];
+    // ak-qzro 2bdc6b5 (review M1): each total is null when ANY balance in its
+    // set is null (never partial).
+    total_balance: number | null;      // non-liability accounts; null if any is unknown
+    total_liabilities: number | null;  // reported apart, never netted in; null if any is unknown
+    /** true only when BOTH totals are non-null. Not used per total (it mixes the two sets). */
+    total_complete?: boolean;
+    /** The single date shared by every asset balance; null if they differ or total_balance is null. */
+    as_of?: string | null;
 }
 
 export interface FileDetails {

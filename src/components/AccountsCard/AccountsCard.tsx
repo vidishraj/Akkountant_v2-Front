@@ -1,0 +1,199 @@
+import React, {useEffect, useState} from "react";
+import {fetchAccountBalances} from "../../services/transactionService.ts";
+import {groupAccounts, GroupedAccounts} from "../../utils/accountGroups.ts";
+import {bankName} from "../../utils/bankLabels.ts";
+import {formatLedgerDay} from "../../utils/wireDate.ts";
+import {formatCurrency} from "../WealthDigest/formatters.ts";
+import type {AccountBalance} from "../../utils/interfaces.ts";
+import styles from "./AccountsCard.module.scss";
+
+/**
+ * ak-ops3 (BE ak-qzro GET /accountBalances): the real balance per account.
+ * The Overseer's ask is to see the BOI balance as savings + the sweep
+ * deposits parked under it, so a deposit is grouped under its savings
+ * account with a group subtotal.
+ *
+ * - The headline is the BE's total_balance, verbatim, only when complete
+ *   (with the BE's shared as_of): if any account has no balance, it shows "—" with
+ *   "N of M accounts known", never a partial sum as the balance (review M1).
+ *   Same rule for Total owed.
+ * - The only FE sum is a group subtotal, done in paise in
+ *   utils/accountGroups: "as of <day>" when every member shares one as_of,
+ *   else "—" with why (unknown balance / dates differ; review m1).
+ * - Liabilities (cards, loans) are listed apart and never netted in.
+ * - A deposit whose latest check against the printed Term Deposit closing
+ *   failed gets a warning badge; the card header shows one too.
+ * - A missing balance is "—", never ₹0.
+ * - No design exists for this card (2026-11-24 export has none); it follows
+ *   the Transactions side-card idiom on Nocturne tokens.
+ * - Renders nothing until the endpoint answers (a BE without ak-qzro → no card).
+ */
+
+type Phase = "loading" | "ready" | "unavailable";
+
+const KIND_LABEL: Record<string, string> = {
+    savings: "Savings",
+    current: "Current",
+    deposit: "Sweep deposit",
+    credit_card: "Card",
+    loan: "Loan",
+    brokerage: "Brokerage",
+};
+
+const accountName = (a: AccountBalance): string =>
+    a.label?.trim() || (a.institution ? bankName(a.institution) : "") || "Account";
+
+const kindLabel = (kind: string | null): string =>
+    !kind ? "" : KIND_LABEL[kind] ?? kind.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+
+const asOfText = (a: AccountBalance): string => {
+    const day = formatLedgerDay(a.as_of);
+    if (!day) return a.balance === null ? "No statement yet" : "";
+    return a.basis === "derived_sweeps" ? `as of ${day} · from sweeps` : `as of ${day}`;
+};
+
+interface Props {
+    /** Mask amounts (Home's hide-amounts toggle). */
+    hidden?: boolean;
+    /** Extra class for the outer card (placement spacing). */
+    className?: string;
+}
+
+const MASK = "••••";
+
+const AccountsCard: React.FC<Props> = ({hidden = false, className}) => {
+    const [phase, setPhase] = useState<Phase>("loading");
+    const [data, setData] = useState<GroupedAccounts | null>(null);
+
+    useEffect(() => {
+        let live = true;
+        fetchAccountBalances()
+            .then((res) => {
+                if (!live) return;
+                setData(groupAccounts(res));
+                setPhase("ready");
+            })
+            .catch(() => {
+                if (live) setPhase("unavailable");
+            });
+        return () => {
+            live = false;
+        };
+    }, []);
+
+    if (phase !== "ready" || !data) return null;
+
+    const money = (v: number | null): string => (hidden ? MASK : v === null ? "—" : `₹${formatCurrency(v)}`);
+    const accountCount = data.total.count;
+    const partial = (t: {complete: boolean; known: number; count: number}): string =>
+        t.complete ? "" : ` · ${t.known} of ${t.count} known, so no total`;
+
+    const row = (a: AccountBalance, child = false) => {
+        const failed = a.check?.ok === false;
+        const verified = a.check?.ok === true;
+        const sub = [kindLabel(a.kind), asOfText(a)].filter(Boolean).join(" · ");
+        return (
+            <li key={a.account_id} className={`${styles.row} ${child ? styles.rowChild : ""}`}>
+                <span className={styles.rowMain}>
+                    <span className={styles.rowName}>
+                        {child && <i className="ph ph-arrow-elbow-down-right" aria-hidden="true"/>}
+                        {accountName(a)}
+                        {failed && (
+                            <span
+                                className={styles.warnBadge}
+                                title={a.check
+                                    ? `Doesn't match the printed Term Deposit closing for ${formatLedgerDay(a.check.period_end) ?? a.check.period_end}`
+                                    + (a.check.printed_closing !== null && !hidden ? ` (₹${formatCurrency(a.check.printed_closing)})` : "")
+                                    : undefined}
+                            >
+                                <i className="ph ph-warning" aria-hidden="true"/> Check
+                            </span>
+                        )}
+                        {verified && (
+                            <i
+                                className={`ph ph-seal-check ${styles.okIcon}`}
+                                title={`Matches the printed Term Deposit closing (${formatLedgerDay(a.check!.period_end) ?? a.check!.period_end})`}
+                                aria-label="Matches statement"
+                            />
+                        )}
+                    </span>
+                    {sub && <span className={styles.rowSub}>{sub}</span>}
+                </span>
+                <span className={`${styles.rowAmt} ${a.balance === null ? styles.unknown : ""}`}>{money(a.balance)}</span>
+            </li>
+        );
+    };
+
+    return (
+        <section className={`${styles.card} ${className ?? ""}`} aria-label="Accounts">
+            <div className={styles.head}>
+                <h5 className={styles.title}>Accounts</h5>
+                {data.mismatches.length > 0 && (
+                    <span className={styles.warnBadge} role="note" title="A deposit balance doesn't match its statement">
+                        <i className="ph ph-warning" aria-hidden="true"/>
+                        {data.mismatches.length === 1 ? "1 to check" : `${data.mismatches.length} to check`}
+                    </span>
+                )}
+            </div>
+
+            {data.total.count === 0 && data.owed.count === 0 ? (
+                <span className={styles.hint}>No accounts yet · they appear after a statement import</span>
+            ) : (
+                <>
+                    <div className={styles.total}>
+                        <span className={`${styles.totalValue} ${data.total.complete ? "" : styles.unknown}`}>
+                            {money(data.total.value)}
+                        </span>
+                        <span className={styles.hint}>
+                            Total balance
+                            {data.total.asOf && ` · as of ${formatLedgerDay(data.total.asOf) ?? data.total.asOf}`}
+                            {data.total.complete && !data.total.asOf && data.total.count > 1 && " · dates vary"}
+                            {` · ${accountCount} ${accountCount === 1 ? "account" : "accounts"}`}
+                            {partial(data.total)}
+                            {data.liabilities.length > 0 ? " · liabilities not netted" : ""}
+                        </span>
+                    </div>
+
+                    <ul className={styles.list}>
+                        {data.assets.map((g) => (
+                            <React.Fragment key={g.account.account_id}>
+                                {row(g.account)}
+                                {g.children.map((c) => row(c, true))}
+                                {g.children.length > 0 && (
+                                    <li className={styles.subtotal}>
+                                        <span>
+                                            {accountName(g.account)} incl. deposits
+                                            {g.subtotalAsOf && ` · as of ${formatLedgerDay(g.subtotalAsOf) ?? g.subtotalAsOf}`}
+                                            {g.subtotalIssue === "dates_differ" && " · dates differ, not added"}
+                                            {g.subtotalIssue === "unknown_balance" && " · a balance is unknown"}
+                                        </span>
+                                        <span className={`${styles.rowAmt} ${g.subtotal === null ? styles.unknown : ""}`}>
+                                            {money(g.subtotal)}
+                                        </span>
+                                    </li>
+                                )}
+                            </React.Fragment>
+                        ))}
+                    </ul>
+
+                    {data.liabilities.length > 0 && (
+                        <>
+                            <span className={styles.sectionLabel}>Liabilities · not netted in</span>
+                            <ul className={styles.list}>
+                                {data.liabilities.map((a) => row(a))}
+                            </ul>
+                            <div className={styles.subtotal}>
+                                <span>Total owed{partial(data.owed)}</span>
+                                <span className={`${styles.rowAmt} ${data.owed.complete ? "" : styles.unknown}`}>
+                                    {money(data.owed.value)}
+                                </span>
+                            </div>
+                        </>
+                    )}
+                </>
+            )}
+        </section>
+    );
+};
+
+export default AccountsCard;

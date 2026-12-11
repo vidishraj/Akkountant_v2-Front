@@ -1,7 +1,7 @@
 // Checks for utils/txnDirection.ts (ak-gou2). No test runner:
 //   npx esbuild src/utils/txnDirection.check.ts --bundle --platform=node --format=esm \
 //     --outfile=node_modules/.cache/txnDirection.check.mjs && node node_modules/.cache/txnDirection.check.mjs
-import {isCreditAmount, ledgerAmount, txnAmountText, txnDisplay} from "./txnDirection.ts";
+import {isCreditAmount, isOwnTransfer, ledgerAmount, txnAmountText, txnDisplay, txnTone} from "./txnDirection.ts";
 
 let failures = 0;
 const check = (label: string, actual: unknown, expected: unknown): void => {
@@ -42,6 +42,23 @@ check("sign and colour direction agree", [-5, 5].map((a) => {
     const d = txnDisplay(a)!;
     return (d.sign === "+") === (d.direction === "credit");
 }), [true, true]);
+
+// ak-ops3: own-account transfers are neutral (no sign, label Transfer).
+check("sweep out (positive) as own transfer → neutral Transfer, side out",
+    txnDisplay("25000.00", {ownTransfer: true}),
+    {direction: "transfer", label: "Transfer", sign: "", magnitude: 25000, icon: "ph-arrows-left-right", transferSide: "out"});
+check("sweep back in (negative) as own transfer → side in",
+    txnDisplay("-25000.00", {ownTransfer: true})?.transferSide, "in");
+check("transfer text has no sign", txnAmountText("-25000", fmt, {ownTransfer: true}), "₹25,000.00");
+check("ownTransfer false keeps credit/debit", txnDisplay(10, {ownTransfer: false})?.label, "Debit");
+check("transfer with garbage amount → dash", txnAmountText("abc", fmt, {ownTransfer: true}), "—");
+check("tone: credit gain, debit loss, transfer neutral, unknown null",
+    [txnTone(txnDisplay(-1)), txnTone(txnDisplay(1)), txnTone(txnDisplay(1, {ownTransfer: true})), txnTone(txnDisplay("x"))],
+    ["gain", "loss", "neutral", null]);
+check("isOwnTransfer: only explicit true",
+    [isOwnTransfer({is_own_transfer: true}), isOwnTransfer({is_own_transfer: "true"}), isOwnTransfer({is_own_transfer: 1}),
+        isOwnTransfer({}), isOwnTransfer(null), isOwnTransfer(undefined)],
+    [true, false, false, false, false, false]);
 
 if (failures > 0) {
     console.log(`\n${failures} txnDirection check(s) FAILED`);

@@ -1,6 +1,7 @@
 import React, {createContext, useContext, useReducer} from "react";
 import {SortType} from "./FileFilterContext.tsx";
 import {Transaction} from "../utils/interfaces.ts";
+import type {TransferTotals} from "../utils/transferTotals.ts";
 
 
 interface Transactions {
@@ -17,6 +18,9 @@ interface Transactions {
     credits: number;  // in_sum magnitude (≥ 0)
     debits: number;   // out_sum magnitude (≥ 0)
     net: number;      // signed in_sum - out_sum
+    // ak-ops3 (BE ak-qzro): own-account transfers left out of the three
+    // above; null when the BE doesn't report them.
+    transfers?: TransferTotals | null;
 }
 
 export type TransactionSource = 'all' | 'statement' | 'email';

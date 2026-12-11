@@ -26,7 +26,9 @@ import {formatCompact, formatCurrency} from "../../components/WealthDigest/forma
 import {getRowDayChangeAmount} from "../../utils/holdings.ts";
 import type {FreelanceDashboard, FreelanceEarning, MSNListResponse, Transaction} from "../../utils/interfaces.ts";
 import type {AgentType} from "../../services/agentService.ts";
-import {txnAmountText, txnDisplay} from "../../utils/txnDirection.ts";
+import {isOwnTransfer, TXN_NEUTRAL_COLOR, txnAmountText, txnDisplay} from "../../utils/txnDirection.ts";
+import {readTransferTotals, TransferTotals, transfersExcludedText} from "../../utils/transferTotals.ts";
+import AccountsCard from "../../components/AccountsCard/AccountsCard.tsx";
 import style from "./Home.module.scss";
 
 /**
@@ -226,6 +228,8 @@ const Home = () => {
     const [ledgerIn, setLedgerIn] = useState<number>(0);
     const [ledgerOut, setLedgerOut] = useState<number>(0);
     const [ledgerNetFromBe, setLedgerNetFromBe] = useState<number>(0);
+    // ak-ops3: own-account transfers the BE left out of In/Out (null = not reported).
+    const [ledgerTransfers, setLedgerTransfers] = useState<TransferTotals | null>(null);
     const [trend, setTrend] = useState<{date: string; value: number}[] | null>(null);
     // ak-j8tc (FE companion to ak-cipj BE): open-reconciliation-issues
     // count powers the alerts-strip 4th slot (replacing the pre-
@@ -270,6 +274,7 @@ const Home = () => {
                 setLedgerIn(Number(res.in_sum) || 0);
                 setLedgerOut(Number(res.out_sum) || 0);
                 setLedgerNetFromBe(Number(res.net) || 0);
+                setLedgerTransfers(readTransferTotals(res));
             })
             .catch(() => {
                 if (!cancelled) {
@@ -277,6 +282,7 @@ const Home = () => {
                     setLedgerIn(0);
                     setLedgerOut(0);
                     setLedgerNetFromBe(0);
+                    setLedgerTransfers(null);
                 }
             });
         fetchPortfolioTrend(90)
@@ -469,10 +475,11 @@ const Home = () => {
         };
         const out: Row[] = [];
         const ingestTx = (t: Transaction, idx: number) => {
-            // ak-gou2: amount < 0 is money IN (credit).
-            const dir = txnDisplay(t.amount);
+            // ak-gou2: amount < 0 is money IN (credit). ak-ops3: own-account
+            // transfers (sweeps, transfer pairs) show neutral.
+            const own = isOwnTransfer(t);
+            const dir = txnDisplay(t.amount, {ownTransfer: own});
             if (!dir) return;
-            const isCredit = dir.direction === "credit";
             out.push({
                 id: `tx-${idx}-${t.referenceID || t.date}`,
                 when: Date.parse(t.date) || 0,
@@ -481,11 +488,11 @@ const Home = () => {
                 // and with account/reference numbers masked; friendly bank
                 // name + "Thu, Oct 1, 2026" date (design).
                 title: activityMemo(t.details),
-                sub: [bankDisplayName(t.bank), activityDate(t.date)].filter(Boolean).join(" · "),
+                sub: [bankDisplayName(t.bank), activityDate(t.date), own ? "Transfer" : ""].filter(Boolean).join(" · "),
                 amt: hide
                     ? MASK
-                    : txnAmountText(t.amount, formatCurrency),
-                color: isCredit ? CLR_GAIN : CLR_LOSS,
+                    : txnAmountText(t.amount, formatCurrency, {ownTransfer: own}),
+                color: dir.direction === "transfer" ? TXN_NEUTRAL_COLOR : dir.direction === "credit" ? CLR_GAIN : CLR_LOSS,
                 href: "/transactions",
             });
         };
@@ -894,6 +901,11 @@ const Home = () => {
                         <span className={style.kpiSub}>
                             In {money(ledgerIn, hide, true)} · Out {money(ledgerOut, hide, true)}
                         </span>
+                        {!hide && transfersExcludedText(ledgerTransfers, formatCompact) && (
+                            <span className={style.kpiSub}>
+                                {transfersExcludedText(ledgerTransfers, formatCompact)}
+                            </span>
+                        )}
                     </a>
                 </section>
 
@@ -1023,6 +1035,8 @@ const Home = () => {
 
                     {/* ── right rail ── */}
                     <aside className={style.rightRail}>
+                        {/* ak-ops3: real balances (BOI SB + sweep deposits), liabilities apart. */}
+                        <AccountsCard hidden={hide}/>
                         <span className={style.railKicker}>Quick start</span>
                         <div className={style.quickGrid}>
                             {quickStart.map((q) => (

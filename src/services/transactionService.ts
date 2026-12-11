@@ -7,6 +7,7 @@ import {
     TransactionResponse,
     FileDetailsResponse,
     GoogleStatusResponse,
+    AccountBalancesResponse,
 } from '../utils/interfaces.ts';
 
 /**
@@ -207,6 +208,17 @@ export async function setTransactionNote(
         axios
             .put(`/transactions/${encodeURIComponent(referenceId)}/note`, {note}, {cache: false})
             .then((res) => res.data)
+    );
+}
+
+/**
+ * ak-qzro / ak-ops3: balance per open account (statement closing; the BOI
+ * sweep deposit derived from its sweeps) plus total_balance and, apart,
+ * total_liabilities. Not cached: it should reflect the latest import.
+ */
+export async function fetchAccountBalances(): Promise<AccountBalancesResponse> {
+    return queueRequest(() =>
+        axios.get('/accountBalances', {cache: false}).then((res) => res.data)
     );
 }
 

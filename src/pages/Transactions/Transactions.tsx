@@ -43,7 +43,9 @@ import {formatLedgerDay} from "../../utils/wireDate.ts";
 import type {FileDetails, Transaction} from "../../utils/interfaces.ts";
 import style from "./Transaction.module.scss";
 import React, {useRef} from "react";
-import {txnAmountText, txnDisplay} from "../../utils/txnDirection.ts";
+import {isOwnTransfer, TXN_NEUTRAL_COLOR, txnAmountText, txnDisplay, txnTone} from "../../utils/txnDirection.ts";
+import {readTransferTotals, transfersExcludedText} from "../../utils/transferTotals.ts";
+import AccountsCard from "../../components/AccountsCard/AccountsCard.tsx";
 import {fileDeletedMessage} from "../../utils/fileDeleteMessage.ts";
 
 /**
@@ -671,6 +673,8 @@ const Transactions = () => {
                         credits: result.in_sum,
                         debits: result.out_sum,
                         net: result.net,
+                        // ak-ops3: own transfers the BE left out of the three above.
+                        transfers: readTransferTotals(result),
                     },
                 });
                 dispatch({type: "SET_TRANSACTION_COUNT", payload: result.total_count});
@@ -799,6 +803,8 @@ const Transactions = () => {
     const credit = state.transactions.credits;
     const debit = state.transactions.debits;
     const net = state.transactions.net;
+    // ak-ops3: "Own transfers excluded · ₹X in / ₹Y out" (null = none / not reported).
+    const transfersNote = transfersExcludedText(state.transactions.transfers ?? null, formatCurrency);
 
     // ak-0dgh: the drawer owns its a11y (focus trap, Esc, backdrop).
     const closeDetail = useCallback(() => setDetailTx(null), []);
@@ -914,6 +920,14 @@ const Transactions = () => {
                         {scopeLabel}
                     </span>
                     <span className={style.heroScopeNote}>Totals follow the filters above</span>
+                    {transfersNote && (
+                        <span
+                            className={style.heroScopeNote}
+                            title="Money moved between your own accounts (e.g. BOI sweep deposits) is neither spend nor income"
+                        >
+                            <i className="ph ph-arrows-left-right" aria-hidden="true"/> {transfersNote}
+                        </span>
+                    )}
                     {mayDoubleCount && (
                         <span className={style.heroScopeWarn} role="note">
                             <i className="ph ph-warning" aria-hidden="true"/>
@@ -985,8 +999,10 @@ const Transactions = () => {
                         </div>
                         {state.transactions.transaction.map((txn: Transaction) => {
                             // ak-gou2: amount < 0 is money IN (credit).
-                            const dir = txnDisplay(txn.amount);
-                            const isCredit = dir?.direction === "credit";
+                            // ak-ops3: own-account transfers are neutral.
+                            const own = isOwnTransfer(txn);
+                            const dir = txnDisplay(txn.amount, {ownTransfer: own});
+                            const tone = txnTone(dir);
                             return (
                                 <button
                                     key={txn.referenceID}
@@ -1007,6 +1023,10 @@ const Transactions = () => {
                                     <span role="cell" className={style.txnColCategory}>
                                         {txn.tag ? (
                                             <span className={style.txnCategoryTag}>{txn.tag}</span>
+                                        ) : own ? (
+                                            <span className={`${style.txnCategoryTag} ${style.txnCategoryTransfer}`}>
+                                                Transfer
+                                            </span>
                                         ) : (
                                             <span className={`${style.txnCategoryTag} ${style.txnCategoryNone}`}>
                                                 Uncategorised
@@ -1019,11 +1039,12 @@ const Transactions = () => {
                                     <span
                                         role="cell"
                                         className={`${style.txnColAmount} ${amountsHidden ? style.amountHidden : ""}`}
-                                        style={{color: dir ? (isCredit ? CLR_GAIN : CLR_LOSS) : undefined}}
+                                        style={{color: tone === "gain" ? CLR_GAIN : tone === "loss" ? CLR_LOSS : tone === "neutral" ? TXN_NEUTRAL_COLOR : undefined}}
                                         aria-hidden={amountsHidden || undefined}
-                                        title={dir?.label}
+                                        title={own ? "Own-account transfer · not counted in In/Out" : dir?.label}
                                     >
-                                        {txnAmountText(txn.amount, formatCurrency)}
+                                        {own && <i className={`ph ${dir?.icon ?? "ph-arrows-left-right"} ${style.txnTransferIcon}`} aria-hidden="true"/>}
+                                        {txnAmountText(txn.amount, formatCurrency, {ownTransfer: own})}
                                     </span>
                                 </button>
                             );
@@ -1190,6 +1211,8 @@ const Transactions = () => {
     const sidebarContent = (
         <div className={style.sidebarInner}>
             <CalendarComponent/>
+            {/* ak-ops3: real balances (BOI SB + sweep deposits), liabilities apart. */}
+            <AccountsCard hidden={amountsHidden}/>
             <SpendByCategoryCard/>
             <RecurringCard/>
             <IngestionStatusCard onOpenPasswords={() => openPasswords()} pwRev={pwRev}/>
