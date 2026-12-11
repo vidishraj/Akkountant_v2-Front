@@ -25,6 +25,8 @@ check("SBI name/short", [bankName("SBI"), bankShortName("SBI")], ["State Bank of
 check("SBI_CARD", bankName("SBI_CARD"), "SBI Card");
 check("BOB name/short", [bankName("BOB"), bankShortName("BOB")], ["Bank of Baroda", "BoB"]);
 check("PAYTM name", bankName("PAYTM"), "Paytm Payments Bank");
+check("IDFC name/short/monogram (ak-p1lf)", [bankName("IDFC"), bankShortName("IDFC"), bankMonogram("IDFC"), KNOWN_BANK_KEYS.includes("IDFC")],
+    ["IDFC FIRST Bank", "IDFC", "IDF", true]);
 check("old ledger chip labels unchanged", OLD.map(bankShortName), ["Millennia", "HDFC", "ICICI Pay", "Yes Bank", "Yes Ace", "BOI", "Regalia"]);
 check("old Home names unchanged", ["HDFC_DEBIT", "BOI"].map(bankName), ["HDFC", "Bank of India"]);
 check("no raw key ever shown for new banks", NEW.some((k) => bankShortName(k) === k && k.includes("_")), false);

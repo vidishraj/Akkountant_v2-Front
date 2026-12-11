@@ -26,6 +26,8 @@ export const BANK_LABELS: Record<string, BankLabel> = {
     SBI_CARD: {name: "SBI Card", short: "SBI Card"},
     BOB: {name: "Bank of Baroda", short: "BoB"},
     PAYTM: {name: "Paytm Payments Bank", short: "Paytm"},
+    // ak-p1lf (new): IDFC FIRST Bank savings.
+    IDFC: {name: "IDFC FIRST Bank", short: "IDFC"},
 };
 
 export const KNOWN_BANK_KEYS: readonly string[] = Object.keys(BANK_LABELS);
