@@ -319,12 +319,6 @@ export interface SecuritiesRead {
     [key: string]: boolean;
 }
 
-export interface OptedBankPasswordsRequestBody {
-    banks: {
-        [key: string]: string;
-    };
-}
-
 export interface Job {
     DueTime: string;
     Failures: number;
