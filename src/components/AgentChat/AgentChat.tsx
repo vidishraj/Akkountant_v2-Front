@@ -16,6 +16,7 @@ import {
   type ConfirmPreview,
 } from "../../services/agentService";
 import { confirmReasonNote, formatPreviewField, opVerb, OUTCOME_ICON } from "./confirmPreviewFormat";
+import { confirmKey, enqueueConfirm, removeConfirm } from "./confirmQueue";
 import DegradedDedupBanner from "../DegradedDedupBanner/DegradedDedupBanner";
 import styles from "./AgentChat.module.scss";
 import { useAgentChatBridge } from "../../contexts/AgentChatBridgeContext";
@@ -335,7 +336,9 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
   const [isLoading, setIsLoading] = useState(false);
   const [streamedText, setStreamedText] = useState("");
   const [activeTool, setActiveTool] = useState<string | null>(null);
-  const [confirmDialog, setConfirmDialog] = useState<ConfirmState | null>(null);
+  // ak-ffhu m1: pending confirm cards, in arrival order, each with its own
+  // token. A turn can propose several gated writes; none may be dropped.
+  const [confirmQueue, setConfirmQueue] = useState<ConfirmState[]>([]);
   // ak-z8uc / ak-dixt / ak-te3o: server-signed HMAC confirm tokens the BE
   // mints per tool-use — the only confirmation path (the legacy
   // confirmed_tools name list was retired by ak-te3o; ak-lpdw).
@@ -539,7 +542,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
 
   useEffect(() => {
     scrollToBottom();
-  }, [messages, streamedText, activeTool, confirmDialog, scrollToBottom]);
+  }, [messages, streamedText, activeTool, confirmQueue, scrollToBottom]);
 
   // ── Attachment upload pipeline ────────────────────────────────────────────
 
@@ -748,7 +751,9 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
       setIsLoading(true);
       setStreamedText("");
       setActiveTool(null);
-      setConfirmDialog(null);
+      // A new user message supersedes any pending cards; an Apply/Cancel
+      // (overrides) decides one card and leaves the others in place.
+      if (!overrides) setConfirmQueue([]);
 
       // Capture the conversation id at send-time. If the backend assigns one
       // via the leading SSE event, this ref holds it for the onDone hook so we
@@ -861,15 +866,17 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
             // ak-2ye9 delta 3: "args_changed_since_confirm" arrives as a
             // brand-new proposal (new preview + confirm_id); the old id
             // later closes with outcome not_executed on its own record.
-            setConfirmDialog({
-              tool,
-              input,
-              message,
-              destructiveness,
-              confirmId,
-              preview: extra?.preview,
-              reason: extra?.reason,
-            });
+            setConfirmQueue((prev) =>
+              enqueueConfirm(prev, {
+                tool,
+                input,
+                message,
+                destructiveness,
+                confirmId,
+                preview: extra?.preview,
+                reason: extra?.reason,
+              }),
+            );
           },
           onIngestNotice: (notice) => {
             if (notice.degradedDedupRows <= 0) return;
@@ -1025,8 +1032,10 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
   );
 
   const handleConfirm = useCallback(
-    (approved: boolean) => {
-      if (!confirmDialog) return;
+    (confirmDialog: ConfirmState, approved: boolean) => {
+      // One decision per turn: the buttons are disabled while a reply
+      // streams, and sendMessage would drop a send made now.
+      if (isLoading) return;
 
       const token = confirmDialog.confirmId && confirmDialog.confirmId.length > 0
         ? confirmDialog.confirmId
@@ -1073,9 +1082,10 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
       } else {
         sendMessage("No, cancel that operation.");
       }
-      setConfirmDialog(null);
+      // Only this card leaves the queue; the others keep their tokens.
+      setConfirmQueue((prev) => removeConfirm(prev, confirmDialog));
     },
-    [confirmDialog, sendMessage, messages.length]
+    [isLoading, sendMessage, messages.length]
   );
 
   // ak-10f2: a decided proposal — "You confirmed/cancelled …" plus the BE
@@ -1434,7 +1444,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
               .filter((n) => n.beforeIndex >= messages.length)
               .map((n) => renderIngestNotice(n))}
 
-            {isLoading && !activeTool && !streamedText && !confirmDialog && (
+            {isLoading && !activeTool && !streamedText && confirmQueue.length === 0 && (
               <div className={styles.thinkingIndicator}>
                 <div className={styles.thinkingDots}>
                   <span />
@@ -1460,7 +1470,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
               </div>
             )}
 
-            {confirmDialog && (() => {
+            {confirmQueue.map((confirmDialog, qi) => {
               // FE-7 (ak-6lyp) confirm-gate visual distinction. Bead §5:
               // confirm-gate MUST be distinct from loading. Bead B
               // insert-after-web-fetch requires a visible confirm that reads
@@ -1493,6 +1503,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
                 : isDestructive ? "Confirm delete" : "Apply";
               return (
                 <div
+                  key={confirmKey(confirmDialog)}
                   className={`${styles.confirmDialog} ${variantClass}`}
                   role="alertdialog"
                   aria-label={isDestructive ? "Confirm destructive action" : "Confirm agent action"}
@@ -1506,6 +1517,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
                       {preview
                         ? `Permission needed · ${preview.op_label}`
                         : isDestructive ? "Destructive action" : "Agent wants to apply a change"}
+                      {confirmQueue.length > 1 && ` · ${qi + 1} of ${confirmQueue.length}`}
                     </span>
                   </div>
                   {(() => {
@@ -1564,7 +1576,8 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
                       <button
                         type="button"
                         className={`${styles.confirmBtn} ${yesClass}`}
-                        onClick={() => handleConfirm(true)}
+                        onClick={() => handleConfirm(confirmDialog, true)}
+                        disabled={isLoading}
                       >
                         {yesLabel}
                       </button>
@@ -1572,14 +1585,19 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
                     <button
                       type="button"
                       className={`${styles.confirmBtn} ${styles.confirmNo}`}
-                      onClick={() => (confirmDialog.confirmId ? handleConfirm(false) : setConfirmDialog(null))}
+                      onClick={() =>
+                        confirmDialog.confirmId
+                          ? handleConfirm(confirmDialog, false)
+                          : setConfirmQueue((prev) => removeConfirm(prev, confirmDialog))
+                      }
+                      disabled={isLoading && Boolean(confirmDialog.confirmId)}
                     >
                       {confirmDialog.confirmId ? "Cancel" : "Dismiss"}
                     </button>
                   </div>
                 </div>
               );
-            })()}
+            })}
 
             <div ref={messagesEndRef} />
           </div>

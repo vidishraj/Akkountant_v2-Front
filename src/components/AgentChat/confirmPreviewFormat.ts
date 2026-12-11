@@ -78,6 +78,7 @@ export const OUTCOME_ICON: Record<OutcomeStatus, string> = {
 /**
  * Note shown above a confirm card for the BE gate `reason`, or null.
  * - args_changed_since_confirm (ak-10f2): nothing applied, details changed.
+ * - web_fetch_prior_in_turn: a write after a web fetch in the same turn.
  * - attachment_in_turn (ak-0uex): a write in a turn that carried an
  *   attachment; attachment text is untrusted, so every write asks first.
  */
@@ -87,6 +88,11 @@ export function confirmReasonNote(reason: string | undefined): {icon: string; te
             return {
                 icon: "ph ph-arrows-clockwise",
                 text: "The details changed since you confirmed, so nothing was applied. Review the new details.",
+            };
+        case "web_fetch_prior_in_turn":
+            return {
+                icon: "ph ph-globe",
+                text: "This change follows a web lookup in this reply. Check the details before applying.",
             };
         case "attachment_in_turn":
             return {
