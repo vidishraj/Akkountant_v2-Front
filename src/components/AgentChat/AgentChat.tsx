@@ -17,6 +17,7 @@ import {
 } from "../../services/agentService";
 import { confirmReasonNote, formatPreviewField, opVerb, OUTCOME_ICON } from "./confirmPreviewFormat";
 import { confirmKey, enqueueConfirm, removeConfirm } from "./confirmQueue";
+import { assistantTurnContent } from "./turnContent";
 import DegradedDedupBanner from "../DegradedDedupBanner/DegradedDedupBanner";
 import styles from "./AgentChat.module.scss";
 import { useAgentChatBridge } from "../../contexts/AgentChatBridgeContext";
@@ -921,25 +922,13 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
             // If the agent produced any file attachments this turn, commit
             // the interleaved block array; otherwise fall back to the plain
             // string content path so pure-text turns stay legacy-shape.
-            const producedFiles = turnBlocks.some(
-              (b) => b.type === "file_attachment"
-            );
-            if (producedFiles) {
+            const content = assistantTurnContent(turnBlocks, fullText);
+            if (content !== null) {
               setMessages((prev) => [
                 ...prev,
                 {
                   role: "assistant" as const,
-                  content: turnBlocks,
-                  ...(turnSteps.length ? { steps: [...turnSteps] } : {}),
-                },
-              ]);
-              setStreamedText("");
-            } else if (fullText) {
-              setMessages((prev) => [
-                ...prev,
-                {
-                  role: "assistant" as const,
-                  content: fullText,
+                  content,
                   ...(turnSteps.length ? { steps: [...turnSteps] } : {}),
                 },
               ]);
@@ -960,6 +949,20 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
             setActiveTool(null);
             setIsLoading(false);
             setStreamedText("");
+            // ak-ds0q review M1: keep what already streamed (text and files),
+            // then append the error, instead of wiping the partial reply.
+            flushPendingText();
+            const partial = assistantTurnContent(turnBlocks, fullText);
+            if (partial !== null) {
+              setMessages((prev) => [
+                ...prev,
+                {
+                  role: "assistant" as const,
+                  content: partial,
+                  ...(turnSteps.length ? { steps: [...turnSteps] } : {}),
+                },
+              ]);
+            }
             // ak-z8uc: detect token-expired / token-rejected rejections
             // from ak-dixt's HMAC verify so we can surface a short toast
             // + clear the stale token list. Loose substring match on
