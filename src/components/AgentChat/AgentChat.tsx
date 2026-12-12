@@ -453,6 +453,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
     // Stops consumed tokens from accumulating across agent-type /
     // conversation switches (BE enforces one-time-use + TTL anyway).
     setConfirmedCalls([]);
+    setConfirmQueue([]);  // ak-ds0q
     setProposals([]);
     setIngestNotices([]);
     partialAssistantRef.current = null;
@@ -466,6 +467,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
     setMessages([]);
     setLoadedFromHistory(false);
     setConfirmedCalls([]);  // ak-z8uc m1
+    setConfirmQueue([]);  // ak-ds0q: cards belong to the conversation they came from
     setProposals([]);
     setIngestNotices([]);
     partialAssistantRef.current = null;
@@ -483,6 +485,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
       setMessages([]);
       setLoadedFromHistory(false);
       setConfirmedCalls([]);  // ak-z8uc m1
+      setConfirmQueue([]);  // ak-ds0q: cards belong to the conversation they came from
       setProposals([]);
       setIngestNotices([]);
       partialAssistantRef.current = null;
@@ -520,6 +523,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
         setMessages([]);
         setLoadedFromHistory(false);
         setConfirmedCalls([]);  // ak-z8uc m1
+        setConfirmQueue([]);  // ak-ds0q: cards belong to the conversation they came from
         setProposals([]);
         setIngestNotices([]);
         partialAssistantRef.current = null;
