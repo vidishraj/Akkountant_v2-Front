@@ -67,6 +67,15 @@ check("epg metric: old BE → CAGR fallback", epgReturnMetric("epf", {net: 1}, 3
     title: "Annualised from the first deposit (treats every deposit as made on day one)"});
 check("epg metric: old BE gold → Return", epgReturnMetric("gold", {}, 4).label, "Return");
 
+// Gold reasons (ak-z5md "unpriced"; "valuation_pending" until it deploys).
+check("reason unpriced → read", readXirr({xirr: null, xirrReason: "unpriced"}).reason, "unpriced");
+check("title (unpriced)", xirrTitle(readXirr({xirr: null, xirrReason: "unpriced"})), "Gold rate unavailable");
+check("title (valuation_pending)", xirrTitle(readXirr({xirr: null, xirrReason: "valuation_pending"})),
+    "Gold return available after the valuation fix");
+check("gold metric with valuation_pending → — + readable tooltip",
+    epgReturnMetric("gold", {xirr: null, xirrReason: "valuation_pending"}, 3),
+    {label: "XIRR", percent: null, title: "Gold return available after the valuation fix"});
+
 // ── freshness ──
 const fresh = readFreshness({asOf: "2026-12-12T08:00:00Z", sources: [
     {key: "GoldRate", label: "Gold rates", asset: "Gold", updatedAt: "2026-12-03T05:00:00Z", stale: true,

@@ -76,7 +76,9 @@ export function portfolioDayChange(summaries: unknown[]): DayChangeView & {unkno
 
 // ── 2. XIRR (fetchCompleteEPG EPF / PF / Gold) ──────────────────────────────
 
-export type XirrReason = "has_sales" | "undefined" | "error" | null;
+export type XirrReason = "has_sales" | "undefined" | "error" | "unpriced" | "valuation_pending" | null;
+
+const XIRR_REASONS: ReadonlySet<string> = new Set(["has_sales", "undefined", "error", "unpriced", "valuation_pending"]);
 
 export interface XirrView {
     present: boolean;
@@ -90,7 +92,7 @@ export function readXirr(epg: unknown): XirrView {
     const s = obj(epg);
     if (!("xirr" in s)) return {present: false, xirr: null, asOf: null, cashflowCount: 0, reason: null};
     const r = s.xirrReason;
-    const reason: XirrReason = r === "has_sales" || r === "undefined" || r === "error" ? r : null;
+    const reason: XirrReason = typeof r === "string" && XIRR_REASONS.has(r) ? (r as XirrReason) : null;
     return {
         present: true,
         xirr: numOrNull(s.xirr),
@@ -109,6 +111,10 @@ export function xirrTitle(v: XirrView): string {
         case "has_sales": return "XIRR isn't shown: sales are recorded, so the deposit history alone can't give it";
         case "undefined": return "XIRR can't be worked out yet (not enough history)";
         case "error": return "XIRR couldn't be worked out";
+        // Gold (BE ak-z5md): no gold rate, so no current value to return to.
+        case "unpriced": return "Gold rate unavailable";
+        // Gold before ak-z5md deploys: held back until the valuation fix.
+        case "valuation_pending": return "Gold return available after the valuation fix";
         default: return "XIRR not available";
     }
 }

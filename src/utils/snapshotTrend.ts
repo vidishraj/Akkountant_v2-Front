@@ -161,10 +161,20 @@ export const SNAPSHOT_TYPE: Record<string, string> = {
     stocks: "Stocks", mf: "MF", nps: "NPS", epf: "EPF", ppf: "PPF", gold: "Gold",
 };
 
+/** net > 0, or net missing/unparseable (unknown → treat as held). */
+const epgNetHeld = (net: unknown): boolean => {
+    if (net === null || net === undefined || net === "") return true;
+    const n = Number(net);
+    return Number.isFinite(n) ? n > 0 : true;
+};
+
 /**
  * Snapshot types held NOW, from the six live summaries, or null when any
  * summary hasn't loaded (caller then treats every type as held).
- * MSN: invested (totalValue) > 0. EPF/PPF/Gold: any deposit, or net ≠ 0.
+ * MSN: invested (totalValue) > 0. EPF/PPF/Gold (ak-2lqk): deposits AND
+ * net > 0 — a fully withdrawn/sold position keeps its deposits but net ≤ 0
+ * (the task writes 0/0 rows for it). An unreadable net counts as held
+ * (conservative: gaps, never a drop).
  */
 export function heldSnapshotTypes(
     summaries: Record<string, unknown>,
@@ -177,7 +187,7 @@ export function heldSnapshotTypes(
         const isMsn = key === "stocks" || key === "mf" || key === "nps";
         const held = isMsn
             ? Number(s.totalValue) > 0
-            : (Array.isArray(s.deposits) && s.deposits.length > 0) || (Number(s.net) || 0) !== 0;
+            : Array.isArray(s.deposits) && s.deposits.length > 0 && epgNetHeld(s.net);
         if (held) out.add(type);
     }
     return out;

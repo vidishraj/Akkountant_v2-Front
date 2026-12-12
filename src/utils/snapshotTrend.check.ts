@@ -112,9 +112,17 @@ check("right edge: newest day missing a held asset → omitted, no tail dip",
 // ── held set from the live summaries ──
 const sums = {
     stocks: {totalValue: 900}, mf: {totalValue: 0}, nps: {totalValue: 10},
-    epf: {deposits: [{}], net: 5}, ppf: {deposits: [], net: 0}, gold: {deposits: [], net: 12},
+    epf: {deposits: [{}], net: 5}, ppf: {deposits: [], net: 0}, gold: {deposits: [{}], net: 12},
 };
 check("held from summaries", [...(heldSnapshotTypes(sums, () => true) ?? [])].sort(), ["EPF", "Gold", "NPS", "Stocks"]);
+// ak-2lqk: a fully withdrawn / sold EPF/PPF/Gold keeps its deposits but net ≤ 0.
+const heldOf = (epg: Record<string, unknown>) =>
+    [...(heldSnapshotTypes({...sums, epf: {deposits: [], net: 0}, gold: {deposits: [], net: 0}, ppf: epg}, () => true) ?? [])].includes("PPF");
+check("closed (deposits, net 0) → not held", heldOf({deposits: [{}], net: 0}), false);
+check("closed (deposits, net < 0) → not held", heldOf({deposits: [{}], net: -5}), false);
+check("open (deposits, net > 0) → held", heldOf({deposits: [{}], net: "1200.50"}), true);
+check("net unreadable with deposits → held (conservative)", [heldOf({deposits: [{}]}), heldOf({deposits: [{}], net: "n/a"})], [true, true]);
+check("no deposits → not held, whatever the net", heldOf({deposits: [], net: 99}), false);
 check("any summary not loaded → null (unknown)", heldSnapshotTypes(sums, (k) => k !== "gold"), null);
 check("empty → empty", aggregateSnapshotTrend([]), {points: [], omitted: []});
 check("duplicate (date,type) → last wins, not double", aggregateSnapshotTrend([r("2026-12-01", "MF", 5), r("2026-12-01", "MF", 7)]).points[0].value, 7);
