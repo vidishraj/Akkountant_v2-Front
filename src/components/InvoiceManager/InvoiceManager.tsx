@@ -14,6 +14,7 @@ import ownStyles from "./InvoiceManager.module.scss";
 import RecordPaymentDialog, {PaymentTarget} from "../RecordPayment/RecordPaymentDialog";
 import {prefillAmount} from "../../utils/recordPayment";
 import {INVOICE_CURRENCIES, formatMoney} from "../../utils/currencySymbol";
+import InvoicePaymentsLedger from "./InvoicePaymentsLedger";
 
 /**
  * ak-9aqn (ak-zyli N1 follow-up) InvoiceManager Nocturne rewrite + §4 PII.
@@ -153,6 +154,8 @@ const InvoiceManager = ({
 
     // ak-9aqn: detail drawer — §4 reveal surface.
     const [detailInvoice, setDetailInvoice] = useState<InvoiceData | null>(null);
+    // ak-eke8: bump to reload the drawer's payments ledger.
+    const [ledgerRefresh, setLedgerRefresh] = useState(0);
     const detailDrawerRef = useRef<HTMLDivElement>(null);
     useModalA11y({
         open: detailInvoice !== null,
@@ -187,6 +190,10 @@ const InvoiceManager = ({
             );
             setInvoices(response.invoices);
             setTotalInvoices(response.total_count);
+            // ak-eke8: the open drawer was a snapshot; re-sync it from the
+            // refreshed list (status/totals change after a payment or undo).
+            setDetailInvoice((prev) =>
+                prev ? response.invoices.find((i) => i.invoiceNumber === prev.invoiceNumber) ?? prev : prev);
         } catch (error) {
             setPayload({
                 type: "error",
@@ -889,63 +896,29 @@ const InvoiceManager = ({
                                 <dd className={ownStyles.totalRow}>
                                     {formatMoney(detailInvoice.total, detailInvoice.currency)}
                                 </dd>
-                                {typeof detailInvoice.balanceDueINR === 'number' && detailInvoice.balanceDueINR > 0 && (
-                                    <>
-                                        <dt>Balance due</dt>
-                                        <dd className={ownStyles.balanceDue}>
-                                            {formatMoney(detailInvoice.balanceDueINR, 'INR')}
-                                        </dd>
-                                    </>
-                                )}
                             </dl>
                         </section>
 
-                        {detailInvoice.payment && (detailInvoice.status === 'paid' || detailInvoice.status === 'partially_paid') && (
-                            <section className={ownStyles.drawerSection}>
-                                <span className={ownStyles.drawerSectionTitle}>Payment</span>
-                                <dl className={ownStyles.drawerDL}>
-                                    <dt>Method</dt>
-                                    <dd>{detailInvoice.payment.paymentMethod || '—'}</dd>
-                                    {/*
-                                     * FE-2 / FE-5 paid-summary render preserved byte-for-byte.
-                                     * typeof-number + non-null guards catch both JSON null and
-                                     * absent legacy payment rows.
-                                     */}
-                                    {typeof detailInvoice.payment.originalAmount === 'number' && detailInvoice.payment.originalCurrency ? (
-                                        <>
-                                            <dt>Received</dt>
-                                            <dd>
-                                                {formatMoney(detailInvoice.payment.originalAmount, detailInvoice.payment.originalCurrency)}
-                                                {detailInvoice.payment.originalCurrency !== 'INR' && typeof detailInvoice.payment.inrAmount === 'number' && (
-                                                    <span className={ownStyles.paymentFxDetail}>
-                                                        &nbsp;= {formatMoney(detailInvoice.payment.inrAmount, 'INR')}
-                                                        {typeof detailInvoice.payment.fxRate === 'number' && (
-                                                            <> @ {detailInvoice.payment.fxRate.toFixed(4)}</>
-                                                        )}
-                                                        {detailInvoice.payment.fxRateSource && (
-                                                            <> ({detailInvoice.payment.fxRateSource})</>
-                                                        )}
-                                                    </span>
-                                                )}
-                                            </dd>
-                                        </>
-                                    ) : detailInvoice.payment.amountReceived ? (
-                                        <>
-                                            <dt>Received</dt>
-                                            <dd>
-                                                {formatMoney(detailInvoice.payment.amountReceived, 'INR')}
-                                            </dd>
-                                        </>
-                                    ) : null}
-                                    {detailInvoice.payment.paymentDate && (
-                                        <>
-                                            <dt>Date</dt>
-                                            <dd>{new Date(detailInvoice.payment.paymentDate).toLocaleDateString()}</dd>
-                                        </>
-                                    )}
-                                </dl>
-                            </section>
-                        )}
+                        {/* ak-eke8 (BE ak-metr): every payment, balance, overpaid, undo. */}
+                        <InvoicePaymentsLedger
+                            invoiceNumber={detailInvoice.invoiceNumber}
+                            refreshKey={ledgerRefresh}
+                            onRecord={detailInvoice.status === 'paid' ? undefined : () => setPaymentTarget({
+                                invoiceNumber: detailInvoice.invoiceNumber,
+                                currency: detailInvoice.currency,
+                                amount: prefillAmount({
+                                    currency: detailInvoice.currency,
+                                    total: detailInvoice.total,
+                                    balanceDueINR: detailInvoice.balanceDueINR,
+                                    totalPaidINR: detailInvoice.totalPaidINR,
+                                    legacyAmountReceived: detailInvoice.payment?.amountReceived,
+                                }),
+                            })}
+                            onChanged={() => {
+                                void loadInvoices();
+                                onInvoiceUpdated?.();
+                            }}
+                        />
 
                         {(detailInvoice.notes || detailInvoice.terms) && (
                             <section className={ownStyles.drawerSection}>
@@ -1024,6 +997,7 @@ const InvoiceManager = ({
                 onClose={() => setPaymentTarget(null)}
                 onRecorded={() => {
                     void loadInvoices();
+                    setLedgerRefresh((n) => n + 1);
                     onInvoiceUpdated?.();
                 }}
             />

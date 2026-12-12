@@ -926,3 +926,65 @@ $m-bad: oklch(0.74 0.15 25);
   font-size: 12.5px;
   color: var(--color-neutral-400);
 }
+
+/* ak-eke8: invoice drawer payments ledger (BE ak-metr). */
+.ledgerHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.ledgerMuted {
+  margin: 8px 0 0;
+  color: var(--color-neutral-500);
+  font-size: 0.78rem;
+}
+
+.ledgerOverpaid {
+  color: oklch(0.82 0.12 75) !important;
+  font-weight: 600;
+}
+
+.ledgerList {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ledgerRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 0;
+  border-top: 1px solid color-mix(in srgb, var(--color-divider) 50%, transparent);
+}
+
+.ledgerMain {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ledgerAmount {
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.ledgerMeta {
+  color: var(--color-neutral-500);
+  font-size: 0.76rem;
+}
+
+.ledgerConfirm {
+  display: inline-flex;
+  gap: 6px;
+}

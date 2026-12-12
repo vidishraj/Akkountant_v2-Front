@@ -61,16 +61,6 @@ export async function fetchOptedBanks(clearCache = false): Promise<string[]> {
 }
 
 /**
- * Insert a new user into the system.
- */
-export async function insertUser(body: any): Promise<any> {
-    axios.storage?.remove('summary'); // Ensure cached data is cleared
-    return queueRequest(() =>
-        axios.post('/createUser', body).then((res) => res)
-    );
-}
-
-/**
  * Check the status of Google API services (Gmail or Drive).
  */
 export async function checkGoogleStatus(

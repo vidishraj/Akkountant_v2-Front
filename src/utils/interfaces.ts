@@ -525,6 +525,10 @@ export interface FreelanceDashboard {
     earningsByClientCombined: ClientCombinedEarnings[];
     earningsByClientCombinedFx?: CombinedEarningsFx;
     recentInvoices: FreelanceEarning[];
+    // ak-iicj (BE) / ak-eke8: counts over EVERY invoice. Read through
+    // utils/invoiceCounts (null when absent or malformed).
+    invoiceStatusCounts?: unknown;
+    fyInvoiceSummary?: unknown;
     unpaidByCurrency?: UnpaidByCurrency[]; // Unpaid invoices breakdown by currency
     // ak-0wny: BE total of unpaidByCurrency in INR; read via
     // utils/freelanceMetrics.readBeUnpaidTotal (unknown until then).

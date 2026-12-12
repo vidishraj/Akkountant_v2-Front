@@ -963,3 +963,52 @@ export async function recordInvoicePayment(
             })
     );
 }
+
+// ── ak-eke8 (BE ak-metr): payments ledger + receivables ageing ─────────────
+// Raw {status, data} like recordInvoicePayment: callers read the error_code
+// (STALE_BALANCE carries the current summary) via utils/invoiceLedger.
+
+/** GET the invoice's payments ledger (invoice id or number). */
+export async function fetchInvoicePayments(invoiceRef: string): Promise<{status: number; data: unknown}> {
+    return queueRequest(() =>
+        axios
+            .get(`freelance/invoices/${encodeURIComponent(invoiceRef)}/payments`,
+                withRequestId(`api/freelance/invoices/${invoiceRef}/payments/list`, withCacheCleared()))
+            .then((res) => ({status: res.status, data: res.data}))
+            .catch((err) => {
+                if (err?.response) return {status: err.response.status, data: err.response.data};
+                throw err;
+            })
+    );
+}
+
+/** DELETE one payment; send what the user saw paid (409 STALE_BALANCE when it moved). */
+export async function undoInvoicePayment(
+    invoiceId: string,
+    paymentId: string,
+    body: {expectedPaid: number; expectedPaymentCount?: number; expectedOutstanding?: number},
+): Promise<{status: number; data: unknown}> {
+    return queueRequest(() =>
+        axios
+            .delete(`freelance/invoices/${encodeURIComponent(invoiceId)}/payments/${encodeURIComponent(paymentId)}`, {
+                ...withCacheCleared(),
+                data: body,
+            })
+            .then((res) => ({status: res.status, data: res.data}))
+            .catch((err) => {
+                if (err?.response) return {status: err.response.status, data: err.response.data};
+                throw err;
+            })
+    );
+}
+
+/** GET receivables ageing (as of today IST unless given). */
+export async function fetchReceivablesAgeing(asOf?: string, currency?: string): Promise<unknown> {
+    const params: Record<string, string> = {};
+    if (asOf) params.as_of = asOf;
+    if (currency) params.currency = currency;
+    const response = await queueRequest(() =>
+        axios.get('freelance/receivables/ageing', withRequestId('api/freelance/receivables/ageing', withCacheCleared({params})))
+    );
+    return response.data;
+}

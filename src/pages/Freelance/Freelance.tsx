@@ -10,6 +10,7 @@ import AgentChat from "../../components/AgentChat/AgentChat";
 import {FreelanceDashboard as DashboardData, InvoiceData} from "../../utils/interfaces";
 import {fetchFreelanceDashboard} from "../../services/freelanceService";
 import styles from "./Freelance.module.scss";
+import {readStatusCounts} from "../../utils/invoiceCounts";
 
 /**
  * FE-9 (ak-55ks) shell + ak-zyli Invoices-hub consolidation.
@@ -115,7 +116,9 @@ const Freelance = () => {
     // the shell reads it once itself. null = unknown → no badge.
     const [overdueCount, setOverdueCount] = useState<number | null>(null);
     const onDashboardData = useCallback((d: DashboardData | null) => {
-        setOverdueCount(d ? (d.recentInvoices ?? []).filter((i) => i.status === "overdue").length : null);
+        // ak-eke8 (BE ak-iicj): the server's count over every invoice, not
+        // the 5 recent ones; unknown (no badge) when the BE doesn't send it.
+        setOverdueCount(d ? readStatusCounts(d.invoiceStatusCounts)?.overdue ?? null : null);
     }, []);
     useEffect(() => {
         if (activeTopTab === "dashboard") return;

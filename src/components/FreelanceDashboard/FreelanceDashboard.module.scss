@@ -599,3 +599,68 @@ $bad-text: oklch(0.85 0.09 25);
 .fyBtn {
   align-self: flex-start;
 }
+
+/* ── receivables ageing (ak-eke8, BE ak-metr) ────────────────────────── */
+
+.ageTotal {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ageTotalValue {
+  font-size: 20px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.ageTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+
+  th, td {
+    padding: 6px 0;
+    text-align: left;
+    font-weight: 400;
+    border-top: 1px solid color-mix(in srgb, var(--color-divider) 50%, transparent);
+    vertical-align: top;
+  }
+
+  thead th {
+    border-top: none;
+    font-size: 11px;
+    color: var(--color-neutral-500);
+  }
+
+  .right {
+    text-align: right;
+  }
+}
+
+.ageNative {
+  display: block;
+  font-size: 11px;
+  color: var(--color-neutral-500);
+  overflow-wrap: anywhere;
+}
+
+.ageOld th,
+.ageOld td:first-of-type {
+  color: $bad-text;
+}
+
+.ageCustomers {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

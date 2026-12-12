@@ -33,6 +33,7 @@ import AccountsCard from "../../components/AccountsCard/AccountsCard.tsx";
 // ak-3qom: Hide amounts also covers the Wealth Digest free text.
 import {maskAmountsInText} from "../../utils/maskAmounts.ts";
 import style from "./Home.module.scss";
+import {readStatusCounts} from "../../utils/invoiceCounts";
 
 /**
  * FE-2 (ak-7mru) Home status dashboard. Replaces the legacy 4-lottie
@@ -294,10 +295,14 @@ const Home = () => {
     const spark = useMemo(() => sparklinePath((trend || []).map((p) => p.value)), [trend]);
     const trendIsSample = spark === null; // dashed 'Sample trend' chip mirrors design
 
+    // Overdue among the 5 recent invoices: only for the first one's details.
     const overdueInvoices = useMemo(() => {
         const list: FreelanceEarning[] = freelance?.recentInvoices || [];
         return list.filter((inv) => inv.status === "overdue");
     }, [freelance]);
+    // ak-eke8 review M3: the COUNT comes from the server over every invoice
+    // (BE invoiceStatusCounts, overdue derived at read time); null = unknown → "—".
+    const overdueCount = useMemo(() => readStatusCounts(freelance?.invoiceStatusCounts)?.overdue ?? null, [freelance]);
 
     // ak-f9kg: SAME selectors as the Freelance dashboard (utils/freelanceMetrics).
     // "Owed to you" converts EVERY currency (the old code summed only the INR
@@ -363,11 +368,12 @@ const Home = () => {
                 clientName: inv.clientName,
                 amountLabel: hide ? MASK : invoiceAmount(inv.amount, inv.currency),
             })),
+            overdueCount,
             reconIssuesCount,
             statementAttention,
             freshness,
         }),
-        [digestStale, digestStaleSinceLabel, kiteState.isAuthenticated, overdueInvoices, reconIssuesCount, hide, statementAttention, freshness],
+        [digestStale, digestStaleSinceLabel, kiteState.isAuthenticated, overdueInvoices, overdueCount, reconIssuesCount, hide, statementAttention, freshness],
     );
 
     const attentionCount = alerts.filter((a) => !a.sample).length;
@@ -532,8 +538,8 @@ const Home = () => {
         {
             icon: "ph-briefcase",
             label: "Freelance",
-            sub: overdueInvoices.length > 0 ? `${overdueInvoices.length} overdue invoice${overdueInvoices.length === 1 ? "" : "s"}` : "No overdue invoices",
-            subColor: overdueInvoices.length > 0 ? CLR_WARN : "var(--color-neutral-500)",
+            sub: overdueCount === null ? "Overdue invoices: —" : overdueCount > 0 ? `${overdueCount} overdue invoice${overdueCount === 1 ? "" : "s"}` : "No overdue invoices",
+            subColor: overdueCount !== null && overdueCount > 0 ? CLR_WARN : "var(--color-neutral-500)",
             href: "/freelance",
         },
         {
@@ -840,10 +846,12 @@ const Home = () => {
                             {unpaidTotalINR?.approx && !hide ? "≈ " : ""}
                             {moneyOrUnknown(unpaidTotalINR?.total ?? null)}
                         </span>
-                        <span className={style.kpiSub} style={{color: overdueInvoices.length > 0 ? CLR_WARN : "var(--color-neutral-500)"}}>
-                            {overdueInvoices.length > 0
-                                ? `${overdueInvoices.length} invoice${overdueInvoices.length === 1 ? "" : "s"} overdue`
-                                : "No overdue invoices"}
+                        <span className={style.kpiSub} style={{color: overdueCount !== null && overdueCount > 0 ? CLR_WARN : "var(--color-neutral-500)"}}>
+                            {overdueCount === null
+                                ? "Overdue invoices: —"
+                                : overdueCount > 0
+                                    ? `${overdueCount} invoice${overdueCount === 1 ? "" : "s"} overdue`
+                                    : "No overdue invoices"}
                         </span>
                     </a>
 

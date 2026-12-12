@@ -20,7 +20,6 @@ import {
     KiteSessionResponse,
     KiteHoldingsResponse,
     KitePositionsResponse,
-    KiteSyncResponse,
     KiteTradesResponse,
     KiteMFHoldingsResponse,
     KiteMFOrdersResponse,
@@ -672,14 +671,6 @@ export async function previewKiteSync(): Promise<unknown> {
  */
 export async function applyKiteSync(token: string): Promise<unknown> {
     const response = await queueRequest(() => axios.post('/kite/sync-holdings/apply', {token}, {cache: false}));
-    return response.data;
-}
-
-/**
- * Sync transactions to database
- */
-export async function syncKiteTransactions(): Promise<KiteSyncResponse> {
-    const response = await queueRequest(() => axios.get('/kite/sync-transactions'));
     return response.data;
 }
 

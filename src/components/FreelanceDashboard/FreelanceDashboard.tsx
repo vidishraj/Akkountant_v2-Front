@@ -50,8 +50,11 @@ import {
     DASHBOARD_MONTHS,
     statusPill,
 } from "../../utils/freelanceDashboardView";
+import {fyLabelFrom, pendingCount, readFySummary, readStatusCounts} from "../../utils/invoiceCounts";
 import styles from "../../pages/Freelance/Freelance.module.scss";
 import ownStyles from "./FreelanceDashboard.module.scss";
+import ReceivablesAgeing from "./ReceivablesAgeing";
+import {formatPdfMoney} from "../../utils/currencySymbol";
 
 interface FreelanceDashboardProps {
     refreshTrigger?: number;
@@ -379,13 +382,18 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
         });
     }, [dashboardData, startDate, endDate]);
 
-    // Status distribution from filtered invoices
+    // ak-eke8 (BE ak-iicj): status distribution from the server's counts over
+    // EVERY invoice (all time). It used to count the 5 recent invoices, so it
+    // was not the real distribution. null when the BE doesn't send them.
+    const serverCounts = useMemo(
+        () => readStatusCounts(dashboardData?.invoiceStatusCounts),
+        [dashboardData],
+    );
     const statusDistribution = useMemo(() => {
-        const paid = filteredInvoices.filter(i => i.status === "paid").length;
-        const overdue = filteredInvoices.filter(i => i.status === "overdue").length;
-        const pending = filteredInvoices.length - paid - overdue;
-        return {total: filteredInvoices.length, paid, pending, overdue};
-    }, [filteredInvoices]);
+        if (!serverCounts) return null;
+        const pending = pendingCount(serverCounts);
+        return {total: serverCounts.paid + pending + serverCounts.overdue, paid: serverCounts.paid, pending, overdue: serverCounts.overdue};
+    }, [serverCounts]);
 
     // ak-h8ab: the overdue card shows the oldest overdue invoice, tie-broken
     // by the larger INR amount (billed `amount`; overdue rows carry
@@ -424,15 +432,21 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
     // that window so the CA sees the correct year even if the viewer's
     // current Range filter is something else.
     const [preparingFyPdf, setPreparingFyPdf] = useState<boolean>(false);
+    // ak-eke8: reload the ageing card after a payment is recorded here.
+    const [ageingRefresh, setAgeingRefresh] = useState(0);
     const prepareFyCaPdf = useCallback(async () => {
         if (!dashboardData) return;
         setPreparingFyPdf(true);
         try {
             const {PDFDocument, rgb, StandardFonts} = await import("pdf-lib");
+            // ak-eke8 (BE ak-iicj): counts over EVERY invoice in the current
+            // IST FY (fyInvoiceSummary), not the 5 recent ones. Without it
+            // the PDF says the counts are unavailable rather than understate.
+            const fySummary = readFySummary(dashboardData.fyInvoiceSummary);
             const fy = fyBounds(new Date(), 0);
-            const fyStart = fy.start;
-            const fyEnd = fy.end;
-            const fyLabel = `FY ${fyStart.getFullYear()}-${String(fyEnd.getFullYear()).slice(2)}`;
+            const fyStart = fySummary ? new Date(Number(fySummary.fyStart.slice(0, 4)), 3, 1) : fy.start;
+            const fyEnd = fySummary ? new Date(Number(fySummary.fyEnd.slice(0, 4)), 2, 31) : fy.end;
+            const fyLabel = fySummary ? fyLabelFrom(fySummary) : `FY ${fyStart.getFullYear()}-${String(fyEnd.getFullYear()).slice(2)}`;
             // Rendered-date is IST per §23 #7 (matches PortfolioTrendChart /
             // Home / InvestmentsLanding / WealthDigest).
             const istDate = new Intl.DateTimeFormat("en-CA", {
@@ -445,35 +459,18 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
                 const dt = new Date(y, mm - 1, 1);
                 return dt >= fyStart && dt <= fyEnd;
             });
-            const fyEarnings = fyMonthKeys.reduce((s, m) => s + m.earnings, 0);
+            // ak-eke8: the BE's FY paid total when sent (consume, don't re-sum).
+            const beFyEarnings = dashboardData.fyEarnings;
+            const fyEarnings = typeof beFyEarnings === "number" && Number.isFinite(beFyEarnings)
+                ? beFyEarnings
+                : fyMonthKeys.reduce((s, m) => s + m.earnings, 0);
 
-            // ak-h8ab MAJOR fix (reviewer-flagged, tax-correctness):
-            // the pre-fix boundary compared against
-            // `fyStart.toISOString().slice(0, 10)` which emits UTC —
-            // for an IST-local-midnight Apr-1 Date this shifts back to
-            // `…-03-31` (prior-FY) and the Mar-31 end shifts back to
-            // `…-03-30` (current-FY). Result: prior-FY Mar-31 invoices
-            // leaked IN; current-FY Mar-31 invoices got DROPPED.
-            // Both are tax-document-level wrong for a CA-facing export.
-            //
-            // Fix: build literal YYYY-MM-DD strings from year integers
-            // directly. `inv.date` is already an ISO "YYYY-MM-DD" string
-            // (per FreelanceEarning interface), so string-compare is
-            // TZ-immune. The current-FY start-year = fyStart.getFullYear();
-            // the end-year is start+1 (Indian FY = Apr-1 → Mar-31).
-            const fyStartStr = `${fyStart.getFullYear()}-04-01`;
-            const fyEndStr = `${fyStart.getFullYear() + 1}-03-31`;
-            const fyInvoices = (dashboardData.recentInvoices ?? []).filter(
-                (inv) => inv.date >= fyStartStr && inv.date <= fyEndStr,
-            );
-            const paidCount = fyInvoices.filter((i) => i.status === "paid").length;
-            const pendingCount = fyInvoices.filter(
-                (i) => i.status !== "paid" && i.status !== "overdue",
-            ).length;
-            const overdueCount = fyInvoices.filter((i) => i.status === "overdue").length;
-            const avgInv = fyInvoices.length > 0
-                ? fyEarnings / Math.max(1, paidCount)
-                : 0;
+            const fyCounts = fySummary?.byStatus ?? null;
+            const paidCount = fyCounts ? fyCounts.paid : null;
+            const pendingN = fyCounts ? pendingCount(fyCounts) : null;
+            const overdueCount = fyCounts ? fyCounts.overdue : null;
+            const draftCount = fyCounts ? fyCounts.draft : null;
+            const n = (v: number | null) => (v === null ? "unavailable" : String(v));
 
             const doc = await PDFDocument.create();
             const page = doc.addPage([595.28, 841.89]); // A4
@@ -506,17 +503,24 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
             line();
 
             text("Earnings", 13, true);
-            text(`Total paid earnings (INR): Rs. ${fyEarnings.toFixed(2)}`, 11);
-            text(`Invoices (paid): ${paidCount}`, 11);
-            text(`Average invoice value (INR): Rs. ${avgInv.toFixed(2)}`, 11);
+            text(`Total paid earnings (INR, by payment date): ${formatPdfMoney(fyEarnings, "INR")}`, 11);
+            text(`Invoices (paid): ${n(paidCount)}`, 11);
+            // Review m3: no "average invoice value" line. Earnings are by payment
+            // date (incl. part-payments and receipts for older invoices) while the
+            // paid count is by issue date, so their ratio isn't a real average,
+            // and the BE gives no receipt count to divide by.
             y -= 4;
             line();
 
             text("Invoice breakdown", 13, true);
-            text(`Paid: ${paidCount}`, 11);
-            text(`Pending: ${pendingCount}`, 11);
-            text(`Overdue: ${overdueCount}`, 11);
-            text(`Total invoices in FY: ${fyInvoices.length}`, 11);
+            text(`Paid: ${n(paidCount)}`, 11);
+            text(`Pending (sent or part-paid): ${n(pendingN)}`, 11);
+            text(`Overdue: ${n(overdueCount)}`, 11);
+            text(`Draft (not issued): ${n(draftCount)}`, 11);
+            text(`Total invoices in FY (by issue date): ${n(fySummary ? fySummary.count : null)}`, 11);
+            if (!fySummary) {
+                text("Invoice counts need the latest server; they are not estimated from recent invoices.", 9, false, rgb(0.5, 0.5, 0.55));
+            }
             y -= 4;
             line();
 
@@ -535,7 +539,7 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
                     page.drawText(formatMonthLabel(m.month), {
                         x: left, y, size: 10, font: regular,
                     });
-                    page.drawText(`Rs. ${m.earnings.toFixed(2)}`, {
+                    page.drawText(formatPdfMoney(m.earnings, "INR"), {
                         x: left + 220, y, size: 10, font: regular,
                     });
                     y -= 14;
@@ -582,12 +586,15 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
     const clients = clientShares(dashboardData.earningsByClient);
     // ak-0wny: keep rows whose native amount is null (unknown, still owed).
     const unpaidRows = (dashboardData.unpaidByCurrency ?? []).filter((r) => r.amount === null || r.amount > 0);
-    const statusSegments: {key: "paid" | "pending" | "overdue"; label: string; n: number}[] = [
-        {key: "paid", label: "Paid", n: statusDistribution.paid},
-        {key: "pending", label: "Pending", n: statusDistribution.pending},
-        {key: "overdue", label: "Overdue", n: statusDistribution.overdue},
+    const statusSegments: {key: "paid" | "pending" | "overdue"; label: string; n: number | null}[] = [
+        {key: "paid", label: "Paid", n: statusDistribution?.paid ?? null},
+        {key: "pending", label: "Pending", n: statusDistribution?.pending ?? null},
+        {key: "overdue", label: "Overdue", n: statusDistribution?.overdue ?? null},
     ];
     const overdue = topOverdueInvoice;
+    // ak-eke8: overdue invoices the server counts that the 5-recent list can't show.
+    const overdueTotal = serverCounts?.overdue ?? null;
+    const moreOverdue = overdueTotal !== null ? Math.max(0, overdueTotal - (overdue ? 1 : 0)) : 0;
     const overdueCur = overdue?.currency || "INR";
     const overdueIssued = overdue ? longMonthYearLabel(overdue.date) : null;
 
@@ -655,6 +662,26 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
 
             {/* Overdue follow-up + Unpaid Value (status distribution inside). */}
             <section className={ownStyles.topRow}>
+                {!overdue && overdueTotal !== null && overdueTotal > 0 && (
+                    <div className={ownStyles.overdueCard}>
+                        <div className={ownStyles.overdueKicker}>
+                            <i className={`ph-fill ph-warning-circle ${ownStyles.overdueIcon}`} aria-hidden="true"/>
+                            Overdue · follow up
+                        </div>
+                        <div className={ownStyles.overdueMain}>
+                            <span className={ownStyles.overdueClient}>
+                                {overdueTotal} overdue invoice{overdueTotal === 1 ? "" : "s"}
+                            </span>
+                        </div>
+                        {onNavigateToManage && (
+                            <div className={ownStyles.overdueActions}>
+                                <button type="button" className={`btn btn-secondary ${ownStyles.btn13}`} onClick={onNavigateToManage}>
+                                    Open in Manage
+                                </button>
+                            </div>
+                        )}
+                    </div>
+                )}
                 {overdue && (
                     <div className={ownStyles.overdueCard}>
                         <div className={ownStyles.overdueKicker}>
@@ -667,6 +694,7 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
                                 <span className={ownStyles.overdueMeta}>
                                     {overdue.invoiceNumber}
                                     {overdueIssued ? ` · issued ${overdueIssued}` : ""}
+                                    {moreOverdue > 0 ? ` · ${moreOverdue} more overdue` : ""}
                                 </span>
                             </div>
                             <div className={ownStyles.overdueAmountCol}>
@@ -717,11 +745,12 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
                         {unpaidTotal === null ? "—" : `${unpaidTotalInfo.approx ? "≈ " : ""}${formatBaseCurrency(unpaidTotal)}`}
                     </span>
                     <div className={ownStyles.distBlock}>
-                        <span className={ownStyles.distCaption}>Invoice Status Distribution</span>
-                        {statusDistribution.total > 0 ? (
+                        {/* ak-eke8: server counts over every invoice, all time (not the range). */}
+                        <span className={ownStyles.distCaption}>Invoice Status Distribution · all invoices</span>
+                        {statusDistribution && statusDistribution.total > 0 ? (
                             <div className={ownStyles.statusBar} aria-hidden="true">
-                                {statusSegments.filter((sg) => sg.n > 0).map((sg) => (
-                                    <div key={sg.key} className={ownStyles[`seg_${sg.key}`]} style={{flex: sg.n}}/>
+                                {statusSegments.filter((sg) => (sg.n ?? 0) > 0).map((sg) => (
+                                    <div key={sg.key} className={ownStyles[`seg_${sg.key}`]} style={{flex: sg.n ?? 0}}/>
                                 ))}
                             </div>
                         ) : (
@@ -731,7 +760,7 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
                             {statusSegments.map((sg) => (
                                 <span key={sg.key} className={ownStyles.legendItem}>
                                     <span className={`${ownStyles.legendDot} ${ownStyles[`seg_${sg.key}`]}`}/>
-                                    {sg.label} {sg.n}
+                                    {sg.label} {sg.n ?? "—"}
                                 </span>
                             ))}
                         </div>
@@ -912,6 +941,8 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
                 </section>
 
                 <aside className={ownStyles.aside}>
+                    {/* ak-eke8 (BE ak-metr): unpaid invoices by days past due. */}
+                    <ReceivablesAgeing refreshKey={ageingRefresh}/>
                     <div className={ownStyles.sideCard}>
                         <span className={ownStyles.sideTitle}>Client Distribution (INR)</span>
                         {clients.length === 0 ? (
@@ -978,7 +1009,10 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
             <RecordPaymentDialog
                 target={paymentTarget}
                 onClose={() => setPaymentTarget(null)}
-                onRecorded={() => void loadDashboardData()}
+                onRecorded={() => {
+                    void loadDashboardData();
+                    setAgeingRefresh((n) => n + 1);
+                }}
             />
 
             {/* Invoice Preview Dialog */}

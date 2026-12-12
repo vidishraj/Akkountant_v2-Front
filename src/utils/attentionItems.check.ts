@@ -67,6 +67,14 @@ const twoFeeds = buildAttentionItems({...none, freshness: [feed("GoldRate", "Gol
 check("two stale feeds: oldest since + labels", [twoFeeds[0].title, twoFeeds[0].sub], ["2 data feeds not updating", "Since 30 Nov · Gold rates, NPS NAVs"]);
 check("fresh feeds / unknown → nothing", [buildAttentionItems({...none, freshness: [feed("MFRate", "MF", false, null)]}).length, buildAttentionItems({...none, freshness: null}).length], [0, 0]);
 
+// ak-eke8 review M3: the server overdue count wins over the 5-recent list.
+const srv = buildAttentionItems({...none, overdueInvoices: [{invoiceNumber: "INV-1", clientName: "Client A"}], overdueCount: 7});
+check("server count shown (7 > the 1 in the recent list)", srv.find((i) => i.key === "invoice-overdue")?.title, "7 invoices overdue");
+const srvNoList = buildAttentionItems({...none, overdueInvoices: [], overdueCount: 3});
+check("count with no recent overdue still alerts, generic sub", [srvNoList.find((i) => i.key === "invoice-overdue")?.title, srvNoList.find((i) => i.key === "invoice-overdue")?.sub], ["3 invoices overdue", "Follow up in Freelance"]);
+check("unknown server count → no overdue item (never a guess)", buildAttentionItems({...none, overdueInvoices: [{invoiceNumber: "INV-1", clientName: "A"}], overdueCount: null}).some((i) => i.key === "invoice-overdue"), false);
+check("server 0 → no item even if a stale list has one", buildAttentionItems({...none, overdueInvoices: [{invoiceNumber: "INV-1", clientName: "A"}], overdueCount: 0}).some((i) => i.key === "invoice-overdue"), false);
+
 if (failures > 0) {
     console.log(`\n${failures} attention check(s) FAILED`);
     process.exit(1);

@@ -7,6 +7,7 @@ import {refreshStatementAttention, useStatementAttention} from "../services/stat
 import {refreshDataFreshness, useDataFreshness} from "../services/freshnessStore";
 import type {FreelanceEarning} from "../utils/interfaces";
 import {AttentionItem, buildAttentionItems, digestStaleSinceLabel} from "../utils/attentionItems";
+import {readStatusCounts} from "../utils/invoiceCounts";
 
 /**
  * ak-rns8: header inbox data. Same inputs and builder as Home's alerts strip
@@ -18,6 +19,8 @@ export function useAttentionItems(enabled: boolean): {items: AttentionItem[]; re
     const {state: kiteState} = useKite();
     const {digest} = useWealthDigest();
     const [overdue, setOverdue] = useState<FreelanceEarning[]>([]);
+    // ak-eke8 review M3: server count over every invoice; null = unknown.
+    const [overdueCount, setOverdueCount] = useState<number | null>(null);
     // ak-h5jk: same store Home writes to, so the badge never lags the strip.
     const reconCount = useReconIssuesCount();
     // ak-az5r: same store as Home and Transactions › Statements.
@@ -28,8 +31,14 @@ export function useAttentionItems(enabled: boolean): {items: AttentionItem[]; re
     const refresh = useCallback(() => {
         if (!enabled) return;
         fetchFreelanceDashboard()
-            .then((d) => setOverdue((d?.recentInvoices || []).filter((i) => i.status === "overdue")))
-            .catch(() => setOverdue([]));
+            .then((d) => {
+                setOverdue((d?.recentInvoices || []).filter((i) => i.status === "overdue"));
+                setOverdueCount(readStatusCounts(d?.invoiceStatusCounts)?.overdue ?? null);
+            })
+            .catch(() => {
+                setOverdue([]);
+                setOverdueCount(null);
+            });
         void refreshReconIssuesCount();
         void refreshStatementAttention();
         void refreshDataFreshness();
@@ -46,13 +55,14 @@ export function useAttentionItems(enabled: boolean): {items: AttentionItem[]; re
                 digestStaleSinceLabel: digestStaleSinceLabel(digest?.last_error?.at),
                 kiteAuthenticated: kiteState.isAuthenticated,
                 overdueInvoices: overdue,
+                overdueCount,
                 reconIssuesCount: reconCount,
                 statementAttention,
                 freshness,
                 detail: false,
             })
             : []),
-        [enabled, digest, kiteState.isAuthenticated, overdue, reconCount, statementAttention, freshness],
+        [enabled, digest, kiteState.isAuthenticated, overdue, overdueCount, reconCount, statementAttention, freshness],
     );
 
     return {items, refresh};

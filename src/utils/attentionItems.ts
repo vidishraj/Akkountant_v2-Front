@@ -33,6 +33,14 @@ export interface AttentionInputs {
      * "$757.50". Omitted / "—" → no amount shown.
      */
     overdueInvoices: {invoiceNumber: string; clientName: string; amountLabel?: string}[];
+    /**
+     * ak-eke8 review M3: the server's overdue count over EVERY invoice (BE
+     * invoiceStatusCounts.overdue). When given, it is the count shown (the
+     * list above may hold only the overdue ones among the 5 recent and is
+     * used for the first invoice's details); null = unknown → no item.
+     * Omitted → legacy: count the list.
+     */
+    overdueCount?: number | null;
     /** Open reconciliation issues; null = unknown (not fetched / failed). */
     reconIssuesCount: number | null;
     /**
@@ -110,8 +118,9 @@ export function buildAttentionItems(input: AttentionInputs): AttentionItem[] {
             href: "/investments",
         });
     }
-    if (input.overdueInvoices.length > 0) {
-        const n = input.overdueInvoices.length;
+    const overdueN = input.overdueCount === undefined ? input.overdueInvoices.length : input.overdueCount;
+    if (overdueN !== null && overdueN > 0) {
+        const n = overdueN;
         const first = input.overdueInvoices[0];
         out.push({
             key: "invoice-overdue",
@@ -119,7 +128,7 @@ export function buildAttentionItems(input: AttentionInputs): AttentionItem[] {
             color: CLR_WARN,
             edge: `color-mix(in srgb, ${CLR_WARN} 30%, transparent)`,
             title: n === 1 ? "1 invoice overdue" : `${n} invoices overdue`,
-            sub: input.detail === false
+            sub: input.detail === false || !first
                 ? "Follow up in Freelance"
                 : [first.invoiceNumber, first.clientName, first.amountLabel && first.amountLabel !== "—" ? first.amountLabel : ""]
                     .filter(Boolean)
