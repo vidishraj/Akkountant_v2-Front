@@ -1,12 +1,15 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
-import {searchKiteInstruments} from "../../services/watchlistService.ts";
-import type {KiteInstrumentSearchResult} from "../../utils/interfaces.ts";
+import {searchWatchlistSymbols} from "../../services/watchlistService.ts";
+import type {WatchlistSymbol} from "../../utils/interfaces.ts";
+import {searchStatusText, type SymbolSearchOutcome} from "../../utils/watchlistView.ts";
 import style from "./SymbolSearchInput.module.scss";
 
 /**
  * ak-i0zq / ak-v55t (BE): reusable symbol picker.
  *
- * Debounced autocomplete over /kite/instruments/search. First consumer
+ * Debounced autocomplete over /watchlist/symbols (ak-9dy3, BE ak-fvaj E:
+ * NSE's daily equity list; it replaced /kite/instruments/search, whose
+ * table is empty in prod). First consumer
  * is the Watchlist add-bar; future alert-creation + order-ticket beads
  * reuse this component directly — any divergence should be captured by
  * props, never forked.
@@ -27,18 +30,20 @@ import style from "./SymbolSearchInput.module.scss";
  */
 
 export interface SymbolSearchInputProps {
-    onSelect: (result: KiteInstrumentSearchResult) => void;
+    onSelect: (result: WatchlistSymbol) => void;
     placeholder?: string;
     limit?: number;                      // default 20; clamp 1-100 BE-side
     autoFocus?: boolean;
     disabled?: boolean;
-    exchanges?: Array<string | null>;    // chip options; first is initial
-    initialExchange?: string | null;     // overrides exchanges[0] when present
+    /** Exchange filter chips (unused since the list is NSE-only; kept for future pickers). */
+    exchanges?: Array<string | null>;
+    initialExchange?: string | null;
     // When present, show these busy / error hints without flipping dropdown state.
     externalStatus?: string | null;
 }
 
-const DEFAULT_EXCHANGES: Array<string | null> = [null, "NSE", "BSE", "NFO", "MCX", "CDS"];
+// ak-9dy3: NSE-only list → no exchange chips by default.
+const DEFAULT_EXCHANGES: Array<string | null> = [];
 const DEBOUNCE_MS = 300;
 
 const SymbolSearchInput = ({
@@ -55,9 +60,11 @@ const SymbolSearchInput = ({
     const [exchange, setExchange] = useState<string | null>(
         initialExchange !== undefined ? initialExchange : (exchanges[0] ?? null),
     );
-    const [results, setResults] = useState<KiteInstrumentSearchResult[]>([]);
+    const [results, setResults] = useState<WatchlistSymbol[]>([]);
     const [loading, setLoading] = useState(false);
     const [errored, setErrored] = useState(false);
+    // ak-9dy3: last search outcome (loading list / unavailable / no match).
+    const [outcome, setOutcome] = useState<SymbolSearchOutcome | null>(null);
     const [open, setOpen] = useState(false);
     const [activeIdx, setActiveIdx] = useState(0);
 
@@ -78,16 +85,18 @@ const SymbolSearchInput = ({
             setResults([]);
             setLoading(false);
             setErrored(false);
+            setOutcome(null);
             return;
         }
         setLoading(true);
         setErrored(false);
         const seq = ++requestSeqRef.current;
         debounceRef.current = window.setTimeout(() => {
-            searchKiteInstruments(trimmed, exchange ?? undefined, limit)
+            searchWatchlistSymbols(trimmed, limit)
                 .then((res) => {
                     if (seq !== requestSeqRef.current) return;  // stale
-                    setResults(Array.isArray(res?.results) ? res.results : []);
+                    setOutcome(res);
+                    setResults(res.kind === "results" ? res.results : []);
                     setActiveIdx(0);
                     setOpen(true);
                 })
@@ -128,7 +137,7 @@ const SymbolSearchInput = ({
     }, [autoFocus]);
 
     const handlePick = useCallback(
-        (r: KiteInstrumentSearchResult) => {
+        (r: WatchlistSymbol) => {
             onSelect(r);
             setQ("");
             setResults([]);
@@ -179,7 +188,8 @@ const SymbolSearchInput = ({
         [exchanges],
     );
 
-    const showStatusRow = externalStatus || loading || errored;
+    const searchNote = searchStatusText(errored ? "error" : outcome, q.trim().length > 0);
+    const showStatusRow = externalStatus || loading || searchNote;
 
     return (
         <div ref={containerRef} className={style.wrap}>
@@ -240,9 +250,7 @@ const SymbolSearchInput = ({
                         ? externalStatus
                         : loading
                         ? "Searching…"
-                        : errored
-                        ? "Could not reach the instruments cache. Try again."
-                        : null}
+                        : searchNote}
                 </div>
             )}
             {open && results.length > 0 && (
@@ -252,12 +260,9 @@ const SymbolSearchInput = ({
                     className={style.dropdown}
                 >
                     {results.map((r, i) => {
-                        const key = `${r.instrument_token}-${i}`;
+                        const key = `${r.exchange}:${r.tradingsymbol}-${i}`;
                         const active = i === activeIdx;
-                        const subtitle =
-                            [r.name, r.segment, r.instrument_type]
-                                .filter(Boolean)
-                                .join(" · ") || "—";
+                        const subtitle = [r.name, r.isin].filter(Boolean).join(" · ") || "—";
                         return (
                             <li
                                 key={key}

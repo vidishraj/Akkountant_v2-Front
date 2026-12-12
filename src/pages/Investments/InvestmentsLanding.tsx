@@ -1399,11 +1399,10 @@ const InvestmentsLanding = () => {
             <KiteMonitoring/>
 
             {/* ── Watchlist (ak-i0zq / ak-05af BE / ak-v55t BE) ──
-                Persistent symbol list with 30s LTP polling fallback
-                until the WebSocket bead (ak-vue6) lands. Hidden entirely
-                when Kite isn't connected (same posture as monitoring
-                above). Mounted between monitoring and Fixed-return so
-                the live-price surfaces group together visually. */}
+                Persistent symbol list with 30s LTP polling. ak-9dy3: shown
+                with or without a Kite session (BE prices it from NSE /
+                Upstox / Yahoo / bhavcopy); Kite-only GTT + alerts stay
+                gated inside KiteMonitoring above. */}
             <Watchlist/>
 
             {/* ── Fixed-return & physical (EPF / PPF / Gold) ── */}

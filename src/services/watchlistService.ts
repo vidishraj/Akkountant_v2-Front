@@ -14,17 +14,17 @@
  *   #6 preserved (callers format en-IN with shared formatters).
  *
  * BE contracts:
- *   GET    /kite/instruments/search?q=&exchange=&limit=
+ *   GET    /watchlist/symbols?q=&limit=        (ak-9dy3; replaces /kite/instruments/search)
  *   GET    /watchlist
- *   POST   /watchlist                          body: {instrument_token, tradingsymbol, exchange, note?}
+ *   POST   /watchlist                          body: {tradingsymbol, exchange, isin?, instrument_token?, note?}
  *   DELETE /watchlist/<id>
  *   PUT    /watchlist/<id>/note                body: {note?: string | null}
  *   GET    /watchlist/ltp
  */
 import axios from "./AxiosConfig.tsx";
 import {queueRequest} from "./AxiosQueueManager.tsx";
+import {readSymbolSearch, type SymbolSearchOutcome} from "../utils/watchlistView.ts";
 import type {
-    KiteInstrumentSearchResponse,
     WatchlistAddResponse,
     WatchlistItem,
     WatchlistListResponse,
@@ -53,33 +53,23 @@ function withRequestId(endpoint: string, options: Record<string, any>): Record<s
     };
 }
 
-// ────────────────── ak-v55t: instruments search ──────────────────
+// ────────────────── ak-9dy3: NSE symbol search ──────────────────
 
 /**
- * Debounced autocomplete source for symbol pickers (watchlist, future
- * alert-creation, future order-ticket). Caller responsible for
- * debouncing input — this is the raw HTTP call.
- *
- * BE enforces non-empty `q` (400 on blank). Caller should early-return
- * on empty query rather than relying on a 400 bounce.
+ * GET /watchlist/symbols?q=&limit= (BE ak-fvaj E): NSE's daily equity list.
+ * Replaces /kite/instruments/search, whose kite_instruments table is empty
+ * in prod. A 404 (older BE) is "unavailable", not an error toast.
  */
-export async function searchKiteInstruments(
-    q: string,
-    exchange?: string,
-    limit = 20,
-    clearCache = false,
-): Promise<KiteInstrumentSearchResponse> {
-    const params: Record<string, string> = {q, limit: String(limit)};
-    if (exchange) params.exchange = exchange;
-    const base: Record<string, any> = {params};
-    const options = withRequestId(
-        "kite/instruments/search",
-        clearCache ? withCacheCleared(base) : base,
-    );
-    const response = await queueRequest(() =>
-        axios.get("/kite/instruments/search", options),
-    );
-    return response.data;
+export async function searchWatchlistSymbols(q: string, limit = 20): Promise<SymbolSearchOutcome> {
+    try {
+        const response = await queueRequest(() =>
+            axios.get("/watchlist/symbols", withRequestId("watchlist/symbols", {params: {q, limit: String(limit)}})),
+        );
+        return readSymbolSearch(response.data);
+    } catch (e: unknown) {
+        if ((e as {response?: {status?: number}})?.response?.status === 404) return {kind: "unavailable"};
+        throw e;
+    }
 }
 
 // ────────────────── ak-05af: watchlist CRUD ──────────────────
@@ -99,15 +89,19 @@ export async function fetchWatchlist(
 }
 
 /**
- * POST /watchlist — add a symbol. Idempotent per `(user, instrument_token)`:
+ * POST /watchlist — add a symbol. ak-9dy3 (BE ak-fvaj E): instrument_token is
+ * optional; items are unique per (exchange, symbol); an NSE symbol not on the
+ * NSE list is a 400 "not an NSE-listed equity symbol".
+ * Idempotent: BE returns 200 + `{idempotent:true, item:<existing>}` when already watched,
  * BE returns 200 + `{idempotent:true, item:<existing>}` when already watched,
  * 201 + `{idempotent:false, item:<new>}` on fresh insert. Note in the
  * idempotent branch is NOT overwritten (per bead spec).
  */
 export async function addWatchlistItem(payload: {
-    instrument_token: number;
+    instrument_token?: number;
     tradingsymbol: string;
     exchange: string;
+    isin?: string;
     note?: string | null;
 }): Promise<WatchlistAddResponse> {
     const response = await queueRequest(() =>

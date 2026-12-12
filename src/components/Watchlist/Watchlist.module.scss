@@ -268,3 +268,17 @@
         color: var(--color-text);
     }
 }
+
+/* ak-9dy3 (BE ak-fvaj E): price from an earlier session. */
+.staleRow {
+    display: flex;
+    justify-content: flex-end;
+}
+
+.staleChip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    color: oklch(0.82 0.12 75);
+}

@@ -1,5 +1,4 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
-import {useKite} from "../../contexts/KiteContext.tsx";
 import {useMessage} from "../../contexts/MessageContext.tsx";
 import SymbolSearchInput from "../SymbolSearchInput/SymbolSearchInput.tsx";
 import ConfirmationDialog from "../ConfirmationDialogComponent.tsx";
@@ -12,22 +11,26 @@ import {
 } from "../../services/watchlistService.ts";
 import {formatCurrency, isMoneyMasked, signedMoney} from "../WealthDigest/formatters.ts";
 import type {
-    KiteInstrumentSearchResult,
     WatchlistItem,
     WatchlistLtpTick,
+    WatchlistSymbol,
 } from "../../utils/interfaces.ts";
+import {addBodyFor, ltpView} from "../../utils/watchlistView.ts";
 import style from "./Watchlist.module.scss";
 
 /**
  * ak-i0zq (FE companion to ak-05af BE + ak-v55t BE):
  *
  * Persistent watchlist section for the Investments landing page. Mounts
- * below the Kite monitoring card, above Fixed-return & physical. Hidden
- * entirely when Kite isn't connected (same posture as KiteMonitoring).
+ * below the Kite monitoring card, above Fixed-return & physical.
+ * ak-9dy3: no longer gated on a Kite session — the BE prices the list from
+ * NSE / Upstox / Yahoo / bhavcopy (BE ak-fvaj E), so it shows and polls
+ * whether or not Kite is connected.
  *
  * Capabilities:
  *   - List watched symbols (/watchlist) — grid of cards.
- *   - Add new symbol via SymbolSearchInput (/kite/instruments/search).
+ *   - Add new symbol via SymbolSearchInput (/watchlist/symbols, NSE list;
+ *     ak-9dy3 — no Kite instrument token needed).
  *   - Remove a symbol (single-delete, low-stakes per bead §23 #5 — a
  *     small confirm dialog guards the click, not an EXACT-match gate).
  *   - Edit / clear the per-item note.
@@ -54,10 +57,6 @@ const POLL_INTERVAL_MS = 30_000;
 const CLR_GAIN = "oklch(0.80 0.13 155)";
 const CLR_LOSS = "oklch(0.74 0.15 25)";
 
-function num(v: unknown): number | null {
-    return typeof v === "number" && Number.isFinite(v) ? v : null;
-}
-
 // Build the Kite-native batch key from a watchlist row. Mirrors the
 // BE's keying convention exactly ("EXCHANGE:TRADINGSYMBOL") so the
 // lookup against the /watchlist/ltp response is a direct dict read.
@@ -66,7 +65,6 @@ function tickKey(item: WatchlistItem): string {
 }
 
 const Watchlist = () => {
-    const {state: kiteState} = useKite();
     const {setPayload} = useMessage();
     const [items, setItems] = useState<WatchlistItem[] | null>(null);
     const [listLoading, setListLoading] = useState(false);
@@ -81,13 +79,8 @@ const Watchlist = () => {
     const pollTimerRef = useRef<number | null>(null);
     const pollInFlightRef = useRef(false);
 
-    // ── Initial list fetch when Kite connects / on mount ────────────
+    // ── Initial list fetch on mount (ak-9dy3: no Kite session needed) ──
     useEffect(() => {
-        if (!kiteState.isAuthenticated) {
-            setItems(null);
-            setTicks({});
-            return;
-        }
         let cancelled = false;
         setListLoading(true);
         setListErrored(false);
@@ -107,7 +100,7 @@ const Watchlist = () => {
         return () => {
             cancelled = true;
         };
-    }, [kiteState.isAuthenticated]);
+    }, []);
 
     // ── LTP polling loop ───────────────────────────────────────────
     // Runs every POLL_INTERVAL_MS whenever we're connected AND the
@@ -127,41 +120,45 @@ const Watchlist = () => {
         }
     }, []);
 
+    // Review m1: poll only when there is something to price (the first add
+    // changes `items` and starts it), and pause while the tab is hidden; on
+    // return, refresh at once and resume.
+    const hasItems = items !== null && items.length > 0;
     useEffect(() => {
-        if (!kiteState.isAuthenticated) {
-            if (pollTimerRef.current !== null) {
-                window.clearInterval(pollTimerRef.current);
-                pollTimerRef.current = null;
-            }
-            return;
-        }
-        if (items === null) return;  // list hasn't resolved yet
-        // Empty list → still schedule the interval so a freshly-added
-        // item starts getting ticks immediately. BE short-circuits
-        // empty watchlists to `{ltp:{}, count:0}` without hitting Kite.
-        void pollLtp();
-        pollTimerRef.current = window.setInterval(() => {
-            void pollLtp();
-        }, POLL_INTERVAL_MS);
-        return () => {
+        if (!hasItems) return;
+        const stop = () => {
             if (pollTimerRef.current !== null) {
                 window.clearInterval(pollTimerRef.current);
                 pollTimerRef.current = null;
             }
         };
-    }, [kiteState.isAuthenticated, items, pollLtp]);
+        const start = () => {
+            stop();
+            void pollLtp();
+            pollTimerRef.current = window.setInterval(() => {
+                void pollLtp();
+            }, POLL_INTERVAL_MS);
+        };
+        const onVisibility = () => {
+            if (document.visibilityState === "hidden") stop();
+            else start();
+        };
+        if (document.visibilityState !== "hidden") start();
+        document.addEventListener("visibilitychange", onVisibility);
+        return () => {
+            document.removeEventListener("visibilitychange", onVisibility);
+            stop();
+        };
+    }, [hasItems, pollLtp]);
 
     // ── Add flow ───────────────────────────────────────────────────
     const handlePick = useCallback(
-        async (r: KiteInstrumentSearchResult) => {
+        async (r: WatchlistSymbol) => {
             if (adding) return;
             setAdding(true);
             try {
-                const res = await addWatchlistItem({
-                    instrument_token: r.instrument_token,
-                    tradingsymbol: r.tradingsymbol,
-                    exchange: r.exchange ?? "",
-                });
+                // ak-9dy3 (BE ak-fvaj E): symbol + exchange (+ ISIN); no Kite token.
+                const res = await addWatchlistItem(addBodyFor(r));
                 if (res?.item) {
                     setItems((prev) => {
                         const base = prev ?? [];
@@ -256,11 +253,6 @@ const Watchlist = () => {
         [items, deletingId],
     );
 
-    // Hide the entire section when Kite isn't connected — the
-    // watchlist is useless without live quotes. Reconnect affordance
-    // in the Investments shell owns the recovery flow.
-    if (!kiteState.isAuthenticated) return null;
-
     return (
         <section className={style.section}>
             <div className={style.sectionHeader}>
@@ -301,16 +293,11 @@ const Watchlist = () => {
                     {items.map((item) => {
                         const key = `wl-${item.id}`;
                         const tick = ticks[tickKey(item)];
-                        const ltp = num(tick?.last_price);
-                        const close = num(tick?.ohlc?.close);
-                        const dayChange =
-                            ltp !== null && close !== null && close !== 0
-                                ? ltp - close
-                                : null;
-                        const dayChangePct =
-                            dayChange !== null && close !== null && close !== 0
-                                ? (dayChange / close) * 100
-                                : null;
+                        // ak-9dy3: null/0 price → "—"; stale → "as of <date>".
+                        const view = ltpView(tick);
+                        const ltp = view.ltp;
+                        // Review M1: previous_close (BE fvaj E) or ohlc.close (older BE).
+                        const {dayChange, dayChangePct} = view;
                         const dayColor =
                             dayChange === null || isMoneyMasked()
                                 ? "var(--color-neutral-500)"
@@ -341,19 +328,28 @@ const Watchlist = () => {
                                 <div className={style.cardBody}>
                                     <div className={style.ltpRow}>
                                         <span className={style.ltpLabel}>LTP</span>
-                                        <span className={style.ltpValue}>
+                                        <span className={style.ltpValue} title={view.sourceLabel ?? undefined}>
                                             {ltp !== null ? `₹${formatCurrency(ltp)}` : "—"}
                                         </span>
                                     </div>
+                                    {view.asOfLabel && (
+                                        <div className={style.staleRow}>
+                                            <span className={style.staleChip} title={view.sourceLabel ?? undefined}>
+                                                <i className="ph ph-clock-counter-clockwise" aria-hidden="true"/> {view.asOfLabel}
+                                            </span>
+                                        </div>
+                                    )}
                                     <div className={style.dayRow}>
-                                        <span className={style.dayLabel}>Day</span>
+                                        <span className={style.dayLabel}>{view.dayLabel}</span>
                                         <span
                                             className={style.dayValue}
                                             style={{color: dayColor}}
                                             title={
                                                 dayChange === null
-                                                    ? "Previous close unavailable — WebSocket upgrade will supply day change"
-                                                    : undefined
+                                                    ? "Previous close unavailable, so the day change is unknown"
+                                                    : view.stale
+                                                        ? `Change on the session ${view.asOfLabel ?? "shown"}, vs its previous close`
+                                                        : undefined
                                             }
                                         >
                                             {dayChange === null

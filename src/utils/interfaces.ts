@@ -1262,6 +1262,20 @@ export interface KiteInstrumentSearchResponse {
     exchange: string | null;
 }
 
+// ak-9dy3 (BE ak-fvaj E): GET /watchlist/symbols — NSE equity list search
+// (daily bhavcopy). `loading` = the list is still loading; retry shortly.
+export interface WatchlistSymbol {
+    tradingsymbol: string;
+    isin: string | null;
+    name: string | null;
+    exchange: string;
+}
+
+export interface WatchlistSymbolsResponse {
+    results: WatchlistSymbol[];
+    loading: boolean;
+}
+
 // ak-05af: watchlist CRUD + LTP batch. One row per watched
 // instrument_token. Note is user-editable, truncated to 500 chars
 // server-side.
@@ -1270,6 +1284,8 @@ export interface WatchlistItem {
     instrument_token: number | null;
     tradingsymbol: string;
     exchange: string;
+    /** ak-9dy3 (BE ak-fvaj E): ISIN from NSE's equity list; null for older rows. */
+    isin?: string | null;
     added_at: string | null;   // ISO datetime
     note: string | null;
 }
@@ -1298,7 +1314,16 @@ export interface WatchlistRemoveResponse {
 // safety.
 export interface WatchlistLtpTick {
     instrument_token?: number;
-    last_price?: number;
+    /** ak-9dy3 (BE ak-fvaj E): null when no source has a price (never 0). */
+    last_price?: number | null;
+    /** BE ak-fvaj E: price is from an earlier session (show "as of"). */
+    stale?: boolean;
+    /** When the price is from (ISO date or datetime). */
+    as_of?: string | null;
+    /** nse | upstox | nse_bhavcopy | last_close */
+    source?: string | null;
+    /** BE ak-fvaj E (review M1): the previous session's close (day-change basis). */
+    previous_close?: number | null;
     ohlc?: {
         open?: number;
         high?: number;
