@@ -12,9 +12,12 @@ import type {InvoiceData} from "./interfaces";
  */
 export function isEmptyPayment(payment: InvoiceData["payment"] | null | undefined): boolean {
     if (!payment) return true;
-    const amounts = [payment.amountReceived, payment.originalAmount]
-        .map((v) => (v === null || v === undefined || (v as unknown) === "" ? NaN : Number(v)));
-    return !amounts.some((n) => Number.isFinite(n) && n > 0);
+    // Judge only what goes on the wire: invoiceWirePayload strips the
+    // server-owned originalAmount/originalCurrency, so `amountReceived` is the
+    // amount the BE sees (review minor: be consistent with the payload).
+    const v = payment.amountReceived as unknown;
+    const n = v === null || v === undefined || v === "" ? NaN : Number(v);
+    return !(Number.isFinite(n) && n > 0);
 }
 
 /**

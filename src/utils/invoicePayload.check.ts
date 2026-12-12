@@ -32,7 +32,8 @@ check("negative / NaN / '' amounts are empty",
 // A real payment (paid create, or the echo of a stored payment on edit) still goes.
 const paid = {...BLANK, paymentMethod: "bank", amountReceived: 500, paymentDate: "2026-12-05"};
 check("positive amountReceived is a payment", isEmptyPayment(paid as InvoiceData["payment"]), false);
-check("positive originalAmount alone is a payment", isEmptyPayment({...BLANK, originalAmount: 10} as InvoiceData["payment"]), false);
+check("originalAmount alone is NOT a payment (it's stripped from the wire)", isEmptyPayment({...BLANK, originalAmount: 10} as InvoiceData["payment"]), true);
+check("…so that payload carries no payment", "payment" in invoiceWirePayload({...base, payment: {...BLANK, originalAmount: 10}} as unknown as InvoiceData), false);
 const wire = invoiceWirePayload({...base, status: "paid", payment: {...paid, inrAmount: 41000, fxRate: 82, originalAmount: 500, originalCurrency: "USD"}} as unknown as InvoiceData);
 check("paid create keeps the payment", (wire as {payment?: {amountReceived?: number}}).payment?.amountReceived, 500);
 check("server-owned FX fields still stripped from the payment",
