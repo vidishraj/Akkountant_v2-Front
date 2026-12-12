@@ -31,7 +31,7 @@ import {
 import {jsPDF} from 'jspdf';
 import type {PaymentRequest} from '../utils/recordPayment';
 import {invoiceWirePayload} from '../utils/invoicePayload';
-import {pdfCurrencySymbol} from '../utils/currencySymbol';
+import {formatPdfMoney} from '../utils/currencySymbol';
 
 /**
  * Helper to add request ID for tracking or cache invalidation.
@@ -202,9 +202,8 @@ function generatePDFCore(invoiceData: InvoiceData, signatureData?: SignatureData
     const primaryColor = [123, 104, 238]; // #7B68EE
     const textColor = [51, 51, 51]; // #333
 
-    // ASCII-safe symbols for jsPDF's default Helvetica font (ak-ds0q: shared
-    // map incl. CAD/JPY; an unknown code is printed as the code, not "$").
-    const currencySymbol = pdfCurrencySymbol(invoiceData.currency);
+    // Money is printed with formatPdfMoney: ASCII-safe symbols for jsPDF's
+    // Helvetica, one shared map incl. CAD/JPY, per-currency grouping (ak-ds0q).
 
     // Page dimensions
     const pageWidth = doc.internal.pageSize.getWidth();
@@ -476,10 +475,10 @@ function generatePDFCore(invoiceData: InvoiceData, signatureData?: SignatureData
         doc.text(item.quantity.toString(), col2X + colWidths[1] - 2, yPosition + 5.5, {align: 'right'});
 
         // Rate column (right-aligned)
-        doc.text(`${currencySymbol}${item.rate.toFixed(2)}`, col3X + colWidths[2] - 2, yPosition + 5.5, {align: 'right'});
+        doc.text(formatPdfMoney(item.rate, invoiceData.currency), col3X + colWidths[2] - 2, yPosition + 5.5, {align: 'right'});
 
         // Amount column (right-aligned)
-        doc.text(`${currencySymbol}${item.amount.toFixed(2)}`, col4X + colWidths[3] - 2, yPosition + 5.5, {align: 'right'});
+        doc.text(formatPdfMoney(item.amount, invoiceData.currency), col4X + colWidths[3] - 2, yPosition + 5.5, {align: 'right'});
 
         yPosition += rowHeight;
     });
@@ -502,12 +501,12 @@ function generatePDFCore(invoiceData: InvoiceData, signatureData?: SignatureData
 
     doc.setFontSize(10);
     doc.text(`Subtotal:`, totalsX, yPosition);
-    doc.text(`${currencySymbol}${invoiceData.subtotal.toFixed(2)}`, pageWidth - margin, yPosition, {align: 'right'});
+    doc.text(formatPdfMoney(invoiceData.subtotal, invoiceData.currency), pageWidth - margin, yPosition, {align: 'right'});
 
     if (invoiceData.tax && invoiceData.tax.rate > 0) {
         yPosition += 6;
         doc.text(`Tax (${invoiceData.tax.rate}%):`, totalsX, yPosition);
-        doc.text(`${currencySymbol}${invoiceData.tax.amount.toFixed(2)}`, pageWidth - margin, yPosition, {align: 'right'});
+        doc.text(formatPdfMoney(invoiceData.tax.amount, invoiceData.currency), pageWidth - margin, yPosition, {align: 'right'});
     }
 
     yPosition += 8;
@@ -521,7 +520,7 @@ function generatePDFCore(invoiceData: InvoiceData, signatureData?: SignatureData
     doc.line(totalsX, yPosition - 2, pageWidth - margin, yPosition - 2);
 
     doc.text(`Total:`, totalsX, yPosition + 3);
-    doc.text(`${currencySymbol}${invoiceData.total.toFixed(2)}`, pageWidth - margin, yPosition + 3, {align: 'right'});
+    doc.text(formatPdfMoney(invoiceData.total, invoiceData.currency), pageWidth - margin, yPosition + 3, {align: 'right'});
 
     // ── Footer block: Notes + Terms + Signature (kept together) ──────────
     const pageHeight = doc.internal.pageSize.getHeight();

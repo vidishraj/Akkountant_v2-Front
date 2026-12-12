@@ -17,7 +17,7 @@ import CustomerDropdown from './CustomerDropdown';
 import TemplateDropdown from './TemplateDropdown';
 import {fillFromLastInvoice, latestInvoice, recalcInvoice} from '../../utils/invoiceFill';
 import formStyles from './InvoiceForm.module.scss';
-import {INVOICE_CURRENCIES, currencyOptionLabel, currencySymbol} from '../../utils/currencySymbol';
+import {INVOICE_CURRENCIES, currencyOptionLabel, formatMoney} from '../../utils/currencySymbol';
 
 interface InvoiceFormTabProps {
     onInvoiceDataChange: (data: InvoiceData | null) => void;
@@ -585,8 +585,6 @@ const InvoiceFormTab = ({
         }
     };
 
-    // ak-ds0q: shared map (CAD/JPY included; unknown code shown as the code).
-    const getCurrencySymbol = (currency: string) => currencySymbol(currency);
 
     const isFieldError = (field: string) => errors.some(e => e.toLowerCase().includes(field.toLowerCase()));
 
@@ -607,8 +605,8 @@ const InvoiceFormTab = ({
             Fill from last month
         </button>
     );
-    const sym = getCurrencySymbol(formData.currency);
-    const money = (v: number) => `${sym}${(Number.isFinite(v) ? v : 0).toFixed(2)}`;
+    // ak-ds0q: shared formatter (one symbol map, grouping per currency, JPY 0 dp).
+    const money = (v: number) => formatMoney(Number.isFinite(v) ? v : 0, formData.currency);
     // ak-0und F13: errors are shown only after a save attempt.
     const visibleErrors = showErrors ? errors : [];
     const fieldErr = (field: string) => showErrors && isFieldError(field);

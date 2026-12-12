@@ -8,6 +8,7 @@ import useModalA11y from '../../hooks/useModalA11y';
 import EmailLinkModal from './EmailLinkModal';
 import { initials, invoiceStatusPill } from '../../utils/freelanceDashboardView';
 import styles from './CustomerManager.module.scss';
+import { formatMoney } from '../../utils/currencySymbol';
 
 interface CustomerDetailModalProps {
     customer: Customer | null;
@@ -181,10 +182,8 @@ const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({ customer, ope
             : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
     };
 
-    const currencySymbol: Record<string, string> = { USD: '$', INR: '\u20B9', GBP: '\u00A3', EUR: '\u20AC', AUD: 'A$' };
-
-    const formatCurrency = (amount: number, currency: string) =>
-        `${currencySymbol[currency] || currency + ' '}${amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    // ak-ds0q review M2: the shared formatter (lakh grouping for INR only).
+    const formatCurrency = (amount: number, currency: string) => formatMoney(amount, currency);
 
     // ak-mm8r: Nocturne dialog per Freelance.dc.html › dlg cust (720px):
     // header (initials, name, Edit, Delete, close), contact grid, stat tiles,

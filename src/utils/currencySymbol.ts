@@ -40,3 +40,34 @@ export function pdfCurrencySymbol(code: string | null | undefined): string {
 export function currencyOptionLabel(code: string): string {
     return `${code} (${currencySymbol(code).trim()})`;
 }
+
+// ── Shared money formatter (ak-ds0q review M2 / minor 1) ───────────────────
+// Lakh/crore grouping for INR only; thousands for every other currency
+// ("$1,00,000.00" misreads a USD amount). JPY has no minor unit → 0 decimals.
+
+/** Minor-unit digits for a currency (JPY 0, everything else 2). */
+export function currencyDecimals(code: string | null | undefined): number {
+    return norm(code) === "JPY" ? 0 : 2;
+}
+
+function groupedDigits(amount: number, code: string): string {
+    const d = currencyDecimals(code);
+    return Math.abs(amount).toLocaleString(code === "INR" ? "en-IN" : "en-US", {
+        minimumFractionDigits: d,
+        maximumFractionDigits: d,
+    });
+}
+
+/** "$100,000.00" / "₹1,00,000.00" / "¥12,000" / "SGD 5.00"; "—" when not a number. */
+export function formatMoney(amount: number | null | undefined, code: string | null | undefined): string {
+    if (typeof amount !== "number" || !Number.isFinite(amount)) return "—";
+    const c = norm(code);
+    return `${amount < 0 ? "−" : ""}${currencySymbol(c)}${groupedDigits(amount, c)}`;
+}
+
+/** Same, ASCII-safe for jsPDF Helvetica ("Rs. 1,00,000.00", "EUR 5.00", "-$3.00"). */
+export function formatPdfMoney(amount: number | null | undefined, code: string | null | undefined): string {
+    if (typeof amount !== "number" || !Number.isFinite(amount)) return "-";
+    const c = norm(code);
+    return `${amount < 0 ? "-" : ""}${pdfCurrencySymbol(c)}${groupedDigits(amount, c)}`;
+}

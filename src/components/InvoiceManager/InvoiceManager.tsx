@@ -13,7 +13,7 @@ import useModalA11y from "../../hooks/useModalA11y";
 import ownStyles from "./InvoiceManager.module.scss";
 import RecordPaymentDialog, {PaymentTarget} from "../RecordPayment/RecordPaymentDialog";
 import {prefillAmount} from "../../utils/recordPayment";
-import {INVOICE_CURRENCIES, currencySymbol} from "../../utils/currencySymbol";
+import {INVOICE_CURRENCIES, formatMoney} from "../../utils/currencySymbol";
 
 /**
  * ak-9aqn (ak-zyli N1 follow-up) InvoiceManager Nocturne rewrite + §4 PII.
@@ -103,10 +103,6 @@ const STATUS_CHIP_CLASS: Record<string, string> = {
     overdue: ownStyles.chipOverdue,
 };
 
-// ak-ds0q: shared map (CAD/JPY included; unknown code shown as the code).
-function getCurrencySymbol(currency?: string): string {
-    return currencySymbol(currency);
-}
 
 interface InvoiceManagerProps {
     onEditInvoice?: (invoiceId: string) => void;
@@ -664,7 +660,7 @@ const InvoiceManager = ({
                                         <td className={ownStyles.muted400}>{invoice.projectName || '—'}</td>
                                         <td>{invoice.to?.name || '—'}</td>
                                         <td className={`${ownStyles.right} ${ownStyles.nowrap}`}>
-                                            {getCurrencySymbol(invoice.currency)}{invoice.total.toFixed(2)}
+                                            {formatMoney(invoice.total, invoice.currency)}
                                         </td>
                                         <td className={ownStyles.center}>
                                             <select
@@ -866,10 +862,10 @@ const InvoiceManager = ({
                                             <span>{item.description || '—'}</span>
                                             <span className={ownStyles.alignRight}>{item.quantity}</span>
                                             <span className={ownStyles.alignRight}>
-                                                {getCurrencySymbol(detailInvoice.currency)}{(item.rate ?? 0).toFixed(2)}
+                                                {formatMoney((item.rate ?? 0), detailInvoice.currency)}
                                             </span>
                                             <span className={ownStyles.alignRight}>
-                                                {getCurrencySymbol(detailInvoice.currency)}{(item.amount ?? 0).toFixed(2)}
+                                                {formatMoney((item.amount ?? 0), detailInvoice.currency)}
                                             </span>
                                         </div>
                                     ))}
@@ -881,23 +877,23 @@ const InvoiceManager = ({
                             <span className={ownStyles.drawerSectionTitle}>Totals</span>
                             <dl className={ownStyles.drawerDL}>
                                 <dt>Subtotal</dt>
-                                <dd>{getCurrencySymbol(detailInvoice.currency)}{detailInvoice.subtotal?.toFixed(2) ?? '0.00'}</dd>
+                                <dd>{formatMoney(detailInvoice.subtotal, detailInvoice.currency)}</dd>
                                 {detailInvoice.tax && detailInvoice.tax.amount > 0 && (
                                     <>
                                         {/* ak-0und: tax.rate is already a percent (BE tax_rate_pct); the old ×100 showed 18% as 1800%. */}
                                         <dt>Tax ({Number(detailInvoice.tax.rate).toFixed(2)}%)</dt>
-                                        <dd>{getCurrencySymbol(detailInvoice.currency)}{detailInvoice.tax.amount.toFixed(2)}</dd>
+                                        <dd>{formatMoney(detailInvoice.tax.amount, detailInvoice.currency)}</dd>
                                     </>
                                 )}
                                 <dt className={ownStyles.totalRow}>Total</dt>
                                 <dd className={ownStyles.totalRow}>
-                                    {getCurrencySymbol(detailInvoice.currency)}{detailInvoice.total.toFixed(2)}
+                                    {formatMoney(detailInvoice.total, detailInvoice.currency)}
                                 </dd>
                                 {typeof detailInvoice.balanceDueINR === 'number' && detailInvoice.balanceDueINR > 0 && (
                                     <>
                                         <dt>Balance due</dt>
                                         <dd className={ownStyles.balanceDue}>
-                                            {getCurrencySymbol('INR')}{detailInvoice.balanceDueINR.toFixed(2)}
+                                            {formatMoney(detailInvoice.balanceDueINR, 'INR')}
                                         </dd>
                                     </>
                                 )}
@@ -919,11 +915,10 @@ const InvoiceManager = ({
                                         <>
                                             <dt>Received</dt>
                                             <dd>
-                                                {getCurrencySymbol(detailInvoice.payment.originalCurrency)}
-                                                {detailInvoice.payment.originalAmount.toFixed(2)}
+                                                {formatMoney(detailInvoice.payment.originalAmount, detailInvoice.payment.originalCurrency)}
                                                 {detailInvoice.payment.originalCurrency !== 'INR' && typeof detailInvoice.payment.inrAmount === 'number' && (
                                                     <span className={ownStyles.paymentFxDetail}>
-                                                        &nbsp;= {getCurrencySymbol('INR')}{detailInvoice.payment.inrAmount.toFixed(2)}
+                                                        &nbsp;= {formatMoney(detailInvoice.payment.inrAmount, 'INR')}
                                                         {typeof detailInvoice.payment.fxRate === 'number' && (
                                                             <> @ {detailInvoice.payment.fxRate.toFixed(4)}</>
                                                         )}
@@ -938,7 +933,7 @@ const InvoiceManager = ({
                                         <>
                                             <dt>Received</dt>
                                             <dd>
-                                                {getCurrencySymbol('INR')}{detailInvoice.payment.amountReceived.toFixed(2)}
+                                                {formatMoney(detailInvoice.payment.amountReceived, 'INR')}
                                             </dd>
                                         </>
                                     ) : null}

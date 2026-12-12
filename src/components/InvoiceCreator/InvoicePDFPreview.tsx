@@ -3,14 +3,13 @@ import {InvoiceData} from '../../utils/interfaces';
 import {generateInvoicePDFLocal} from '../../services/freelanceService';
 import {useMessage} from '../../contexts/MessageContext';
 import styles from './InvoiceForm.module.scss';
+import {formatMoney} from '../../utils/currencySymbol';
 
 interface InvoicePDFPreviewProps {
     invoiceData: InvoiceData | null;
     /** ak-0und: "Back to editing" in the PDF Controls aside (Create only). */
     onBackToEditing?: () => void;
 }
-
-const SYM: Record<string, string> = {USD: '$', INR: '\u20B9', GBP: '\u00A3', EUR: '\u20AC', AUD: 'A$'};
 
 const InvoicePDFPreview = ({invoiceData, onBackToEditing}: InvoicePDFPreviewProps) => {
     const [loading, setLoading] = useState(false);
@@ -116,7 +115,8 @@ const InvoicePDFPreview = ({invoiceData, onBackToEditing}: InvoicePDFPreviewProp
         );
     }
 
-    const total = `${SYM[invoiceData.currency] || `${invoiceData.currency} `}${invoiceData.total.toFixed(2)}`;
+    // ak-ds0q review M2: the shared formatter (one symbol map, per-currency grouping).
+    const total = formatMoney(invoiceData.total, invoiceData.currency);
 
     return (
         <div className={styles.previewLayout}>
