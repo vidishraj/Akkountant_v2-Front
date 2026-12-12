@@ -18,6 +18,7 @@ import {
 import {staleNote} from "../../utils/portfolioTotals.ts";
 import {DELETE_UNCHECKED_LABEL, KITE_UNVERIFIABLE_NOTE} from "../../utils/holdingDelete.ts";
 import style from "./MSNDetails.module.scss";
+import {TRANSACTIONS_TEXT, transactionsTabState} from "../../utils/holdingTransactions.ts";
 
 const PRICE_UNAVAILABLE_TOOLTIP =
     "Live price could not be fetched from the data provider for this security.";
@@ -81,6 +82,13 @@ const MSNDetails: React.FC<MSNDetailsProps> = ({details, displayName, pledge, co
     const rowStale = details ? getRowStale(details) : {stale: false, priceAsOf: null};
 
     const [financialData, setFinancialData] = useState<Transaction[]>([]);
+    const txLoader = state.loadingState?.[getContextKey() as keyof typeof state.loadingState];
+    const txState = transactionsTabState({
+        rowCount: financialData.length,
+        loading: Boolean(txLoader?.transactions),
+        error: Boolean(txLoader?.transactionsError),
+        buyId: details?.buyID,
+    });
 
     const CLR_GAIN = "oklch(0.80 0.13 155)";
     const CLR_LOSS = "oklch(0.74 0.15 25)";
@@ -404,7 +412,27 @@ const MSNDetails: React.FC<MSNDetailsProps> = ({details, displayName, pledge, co
                                 );
                             })
                         ) : (
-                            <div className={style.tableEmpty}>No transactions on record for this holding.</div>
+                            // ak-o1xo: say WHY it's empty (loading / failed / Kite-synced lot).
+                            <div
+                                className={style.tableEmpty}
+                                role={txState === "error" ? "alert" : undefined}
+                                aria-busy={txState === "loading" || undefined}
+                            >
+                                {TRANSACTIONS_TEXT[txState === "rows" ? "empty" : txState]}
+                                {txState === "error" && (
+                                    <>
+                                        {" "}
+                                        <button
+                                            type="button"
+                                            className="btn btn-ghost"
+                                            // Bypass the cache: a failed or empty response must not be reused.
+                                            onClick={() => void fetchTransactions(getServiceType(), true)}
+                                        >
+                                            Retry
+                                        </button>
+                                    </>
+                                )}
+                            </div>
                         )}
                     </div>
                 </div>

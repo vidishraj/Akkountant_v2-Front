@@ -35,6 +35,7 @@ import {queueRequest} from './AxiosQueueManager.tsx';
 import {CacheAxiosResponse} from 'axios-cache-interceptor';
 import type {AxiosResponse} from 'axios';
 import {requestCacheId} from '../utils/requestCacheId.ts';
+import {unwrapKiteMargins} from '../utils/kiteMargins.ts';
 import {holdingDeleteBody, type HoldingDeletePreview, type HoldingDeleteResult} from '../utils/holdingDelete.ts';
 
 /**
@@ -420,7 +421,8 @@ export async function fetchKiteMargins(clearCache = false): Promise<KiteMarginsR
         clearCache ? withCacheCleared() : {},
     );
     const response = await queueRequest(() => axios.get('/kite/margins', options));
-    return response.data;
+    // ak-o1xo: the BE wraps the payload as {margins: {...}}; readers use .equity.
+    return unwrapKiteMargins(response.data);
 }
 
 /**

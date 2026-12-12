@@ -73,6 +73,8 @@ interface MSNLoader {
     transactions: boolean;
     /** ak-4wg4: the last holdings-list fetch failed (list shows "Couldn't load"). */
     listError?: boolean;
+    /** ak-o1xo: the last transactions fetch failed (detail shows "Couldn't load" + Retry). */
+    transactionsError?: boolean;
 }
 
 interface LoadingState {
@@ -453,20 +455,27 @@ export const MSNProvider: React.FC<MSNProviderProps> = ({children}) => {
     const fetchTransactions = async (serviceTy: string, clearCache: boolean): Promise<void> => {
         const serviceType = getContextFromService(serviceTy);
         const key = contextKey;
+        // ak-o1xo: track load/error per asset so the detail can say "Loading"
+        // or "Couldn't load · Retry" instead of an empty table (and no longer
+        // the unrelated "Error fetching EPG" toast).
+        dispatch({type: "MSNLoaderSetter", payload: {[key]: {transactions: true, transactionsError: false}}});
         return fetchSecurityTransactions(serviceTy, clearCache)
             .then((response) => {
-                if (response.status === 200) {
+                if (response.status === 200 && Array.isArray(response.data)) {
                     dispatch({
                         type: "MSNTransactionSetter",
                         payload: {[key]: response.data}
                     });
+                } else {
+                    dispatch({type: "MSNLoaderSetter", payload: {[key]: {transactionsError: true}}});
                 }
             })
-            .catch(() => {
-                setPayload({
-                    type: "error",
-                    message: `Error fetching EPG ${serviceType}. Please try again!`
-                });
+            .catch((err) => {
+                dispatch({type: "MSNLoaderSetter", payload: {[key]: {transactionsError: true}}});
+                console.error(`Error fetching ${serviceType} transactions:`, err);
+            })
+            .finally(() => {
+                dispatch({type: "MSNLoaderSetter", payload: {[key]: {transactions: false}}});
             });
     };
 
