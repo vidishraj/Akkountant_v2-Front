@@ -9,7 +9,7 @@ import StocksRail from "./StocksRail.tsx";
 import FileUploadDialog, {type UploadAsset} from "../FileUploadComponent/FileUpload.tsx";
 import InvestmentEmails from "../InvestmentEmails/InvestmentEmails.tsx";
 import DestructiveConfirmDialog from "../DestructiveConfirmDialog/DestructiveConfirmDialog.tsx";
-import {deleteAllSpecFor} from "../../utils/assetDelete.ts";
+import {deleteAllSpecFor, ASSET_SERVICE_TYPE} from "../../utils/assetDelete.ts";
 import {
     deleteRowBody,
     deleteRowTitle,
@@ -22,12 +22,14 @@ import {
 } from "../../utils/holdingDelete.ts";
 import {useMessage} from "../../contexts/MessageContext.tsx";
 import {useMSNContext} from "../../contexts/MSNContext.tsx";
-import {useKite} from "../../contexts/KiteContext.tsx";
 import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext.tsx";
 import AssetDetailShell, {type AssetAction, type HeroMetric} from "../AssetDetail/AssetDetailShell.tsx";
 import {confirmHoldingDelete, fetchSecurityScheme, previewHoldingDelete} from "../../services/investmentService.ts";
 import {getRowDayChangeAmount} from "../../utils/holdings.ts";
 import {assetHeroGate, readMsnSummary, staleNote, unpricedNote} from "../../utils/portfolioTotals.ts";
+import {readDayChange} from "../../utils/serverInvestments.ts";
+import StaleFeedBanner from "../DataFreshness/StaleFeedBanner.tsx";
+import KiteSyncDialog from "../KiteSync/KiteSyncDialog.tsx";
 import {formatCompact, formatCurrency} from "../WealthDigest/formatters.ts";
 import type {MSNListResponse, MSNSummaryResponse} from "../../utils/interfaces.ts";
 import {HOLDINGS_SORT_OPTIONS, holdingRowKey, type HoldingsSortKey} from "./holdingsSort.ts";
@@ -127,6 +129,7 @@ function deriveMsnHero(
     profitPct: number | null;
     dayChange: number;
     dayChangeKnown: boolean;
+    dayUnknownCount: number;
     count: number;
     unpricedCount: number;
     staleCount: number;
@@ -153,11 +156,20 @@ function deriveMsnHero(
         }
         dayChange += amt;
     });
-    const dayChangeKnown = anyRows && !anyUnknown;
+    let dayChangeKnown = anyRows && !anyUnknown;
     if (!dayChangeKnown) dayChange = 0;
+    let dayUnknownCount = 0;
+    // ak-52lq: prefer the server's day change (ak-54l6); the per-row sum is
+    // the fallback for an older BE.
+    const server = readDayChange(summary);
+    if (server.present) {
+        dayChangeKnown = server.known;
+        dayChange = server.amount ?? 0;
+        dayUnknownCount = server.unknownCount;
+    }
 
     return {
-        currentValue, invested, profit, profitPct, dayChange, dayChangeKnown, count,
+        currentValue, invested, profit, profitPct, dayChange, dayChangeKnown, dayUnknownCount, count,
         unpricedCount: v.unpricedCount, staleCount: v.staleCount, priceAsOf: v.priceAsOf,
     };
 }
@@ -176,7 +188,6 @@ const MSNHome = () => {
         fetchTransactions,
     } = useMSNContext();
     const {setPayload} = useMessage();
-    const {syncHoldings} = useKite();
     const {setCommand} = useAgentChatBridge();
 
     const [searchItems, setSearchItems] = useState<SearchItem[]>([]);
@@ -201,6 +212,7 @@ const MSNHome = () => {
     // ak-qjdw: statement upload (design: Stocks + NPS; MF has no upload).
     const [uploadOpen, setUploadOpen] = useState(false);
     const [view, setView] = useState<MsnView>("holdings");
+    const [kiteSyncOpen, setKiteSyncOpen] = useState(false);
 
     const contextKey = getContextKey();
     const summary = state.summaries[contextKey] as MSNSummaryResponse | undefined;
@@ -415,7 +427,9 @@ const MSNHome = () => {
             tone: hero.dayChangeKnown ? toneOf(hero.dayChange) : "muted",
             title: hero.dayChangeKnown
                 ? "Day change across holdings with a known day basis"
-                : "No day basis yet — unknown, not flat",
+                : hero.dayUnknownCount > 0
+                    ? `Unknown, not flat: ${hero.dayUnknownCount} holding${hero.dayUnknownCount === 1 ? " has" : "s have"} no previous price yet`
+                    : "No day basis yet — unknown, not flat",
         },
     ];
     if (assetKey === "stocks") {
@@ -452,8 +466,9 @@ const MSNHome = () => {
             key: "kite-sync",
             icon: "ph-cloud-arrow-down",
             label: "Kite sync",
-            title: "Sync holdings from Kite",
-            onClick: () => void syncHoldings(),
+            title: "Check Kite for holdings you don't have yet, then choose to add them",
+            // ak-52lq: preview → apply (never writes before the user confirms).
+            onClick: () => setKiteSyncOpen(true),
         });
     }
     const uploadAsset: UploadAsset | null = assetKey === "stocks" || assetKey === "nps" ? assetKey : null;
@@ -654,9 +669,19 @@ const MSNHome = () => {
                 // ak-v6xr: Stocks right rail (Kite · Monitoring · Reconciliation).
                 rail={assetKey === "stocks" ? <StocksRail/> : undefined}
             >
+                {/* ak-52lq: "not updating since" for this asset's feeds. */}
+                <StaleFeedBanner asset={ASSET_SERVICE_TYPE[assetKey]}/>
                 {renderView()}
             </AssetDetailShell>
 
+            <KiteSyncDialog
+                open={kiteSyncOpen}
+                onClose={() => setKiteSyncOpen(false)}
+                onApplied={() => {
+                    fetchAndSetSummary("Stocks", true);
+                    fetchAndSetUserSecurities(true);
+                }}
+            />
             {uploadAsset && (
                 <FileUploadDialog open={uploadOpen} onClose={() => setUploadOpen(false)} asset={uploadAsset}/>
             )}

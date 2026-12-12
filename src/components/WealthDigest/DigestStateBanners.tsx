@@ -90,6 +90,20 @@ export const DigestEmptyBanner: React.FC<{latestDate: string | null}> = ({latest
     />
 );
 
+/**
+ * ak-52lq (ak-ms4l F1): the digest pipeline has stopped (GET /dataFreshness
+ * says the WealthDigest source is stale). Replaces the "usually lands by
+ * 8 a.m." banner, which played down a multi-day outage.
+ */
+export const DigestNotUpdatingBanner: React.FC<{text: string}> = ({text}) => (
+    <Banner
+        severity="warning"
+        icon="ph-clock-countdown"
+        title={text}
+        body="New digests aren't being produced, so the one below is old. The portfolio tiles below are live."
+    />
+);
+
 export const DigestErrorBanner: React.FC<{errorAt: string; errorMessage: string}> = ({
     errorAt,
     errorMessage,

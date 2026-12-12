@@ -1,10 +1,11 @@
 import React, {useEffect, useMemo, useState} from "react";
 import {
     PortfolioTrendPoint,
-    fetchPortfolioTrend,
+    fetchAllAssetTrend,
 } from "../../services/wealthDigestService";
 import {formatCompact} from "./formatters";
 import style from "./WealthDigest.module.scss";
+import {TREND_EMPTY_HINT, TREND_GAP_NOTE} from "../../utils/snapshotTrend";
 
 interface PortfolioTrendChartProps {
     days?: number;
@@ -13,9 +14,10 @@ interface PortfolioTrendChartProps {
 /**
  * FE-6 (ak-jhy8) Nocturne-native portfolio-value trend chart.
  *
- * Data source: `/investment-snapshot/history` endpoint (ak-4o41); per-point
- * wire field is `total_value` (ak-uqjz — authoritative, normalized in
- * `wealthDigestNormalizers.ts`).
+ * Data source (ak-52lq): GET /fetchInvestmentSnapshots, the nightly
+ * per-asset snapshots summed per day across ALL assets (stocks, MF, NPS,
+ * EPF, PPF, gold) by `utils/snapshotTrend.ts`. A day where an asset held
+ * around it has no snapshot is omitted (dashed gap), never summed short.
  *
  * ** §23 rule #8 — constant-composition semantics enforced here. **
  * Pre-FE-6 used `recharts <Line type="monotone">` which interpolates linearly
@@ -125,9 +127,9 @@ const PortfolioTrendChart: React.FC<PortfolioTrendChartProps> = ({days = 90}) =>
     useEffect(() => {
         let cancelled = false;
         setLoading(true);
-        fetchPortfolioTrend(days)
-            .then((p) => {
-                if (!cancelled) setPoints(p);
+        fetchAllAssetTrend(days)
+            .then((t) => {
+                if (!cancelled) setPoints(t.points);
             })
             .catch(() => {
                 if (!cancelled) setPoints([]);
@@ -145,26 +147,19 @@ const PortfolioTrendChart: React.FC<PortfolioTrendChartProps> = ({days = 90}) =>
     return (
         <div className={style.widgetCard}>
             <div className={style.widgetHeader}>
-                {/* ak-e5a6: /investment-snapshot/history (InvestmentService
-                    .getPortfolioHistory) sums today's STOCK quantities ×
-                    each day's close from the Kite candle cache — MF / NPS /
-                    EPF / PPF / Gold are not in it. Label it for what it is;
-                    an all-asset trend needs a BE endpoint over the daily
-                    InvestmentSnapshot rows the digest itself reads. */}
-                <h3 className={style.widgetTitle}>Stocks value</h3>
-                <span className={style.widgetSubtitle}>Last {days} days · stocks only</span>
+                {/* ak-52lq: all assets, from the nightly snapshots (was
+                    stocks-only, ak-e5a6). */}
+                <h3 className={style.widgetTitle}>Portfolio value</h3>
+                <span className={style.widgetSubtitle}>Last {days} days · all assets</span>
             </div>
             <div className={style.widgetBody}>
                 {loading ? (
                     <div className={style.widgetPlaceholder}>Loading…</div>
                 ) : !paths ? (
                     <div className={style.widgetPlaceholder}>
-                        No stock price history yet
+                        Building your history
                         <span className={style.widgetPlaceholderHint}>
-                            This chart uses daily closing prices for the stocks you hold
-                            today, so it fills in as that price history is collected.
-                            Other assets (mutual funds, NPS, EPF, PPF, gold) aren't
-                            included yet.
+                            {TREND_EMPTY_HINT}
                         </span>
                     </div>
                 ) : (
@@ -174,7 +169,7 @@ const PortfolioTrendChart: React.FC<PortfolioTrendChartProps> = ({days = 90}) =>
                             preserveAspectRatio="none"
                             className={style.trendSvg}
                             role="img"
-                            aria-label="Stocks value trend"
+                            aria-label="Portfolio value trend, all assets"
                         >
                             <defs>
                                 <linearGradient id="fejhy8-tg" x1="0" y1="0" x2="0" y2="1">
@@ -219,7 +214,7 @@ const PortfolioTrendChart: React.FC<PortfolioTrendChartProps> = ({days = 90}) =>
                         <div className={style.trendFooter}>
                             <span>{paths.startLabel}</span>
                             <span className={style.trendFooterCenter}>
-                                Dashed breaks = omitted days (incomplete prices), never filled in
+                                {TREND_GAP_NOTE}
                             </span>
                             <span>{paths.endLabel}</span>
                         </div>

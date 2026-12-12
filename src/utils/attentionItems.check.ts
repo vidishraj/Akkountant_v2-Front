@@ -51,6 +51,22 @@ check("bell: invoice title still counts", bell[0].title, "1 invoice overdue");
 check("bell: no invoice number / client in sub", bell[0].sub, "Follow up in Freelance");
 check("bell: sub leaks neither id nor client", /INV-9|Client Z/.test(JSON.stringify(bell)), false);
 
+// ak-52lq: /dataFreshness feeds.
+const feed = (key: string, label: string, stale: boolean, since: string | null) =>
+    ({key, label, asset: null, updatedAt: since, stale, notUpdatingSince: stale ? since : null, jobStopped: false});
+const wdOnly = buildAttentionItems({...none, freshness: [feed("WealthDigest", "Wealth Digest", true, "2026-11-23T02:00:00Z")]});
+check("stale digest feed alone raises the digest item (no last_error)", wdOnly.map((i) => [i.key, i.title, i.sub]),
+    [["digest-fail", "Wealth Digest not updating", "Since 23 Nov · digests are stale"]]);
+check("digest last_error keeps its own title + label",
+    buildAttentionItems({...none, digestStale: true, digestStaleSinceLabel: "30 Aug",
+        freshness: [feed("WealthDigest", "Wealth Digest", true, "2026-11-23T02:00:00Z")]})[0].sub, "Since 30 Aug · digests are stale");
+const oneFeed = buildAttentionItems({...none, freshness: [feed("GoldRate", "Gold rates", true, "2026-12-03T05:00:00Z"), feed("MFRate", "MF NAVs", false, null)]});
+check("one stale feed", oneFeed.map((i) => [i.key, i.title, i.sub, i.href]),
+    [["data-stale", "Gold rates not updating", "Since 3 Dec · Values may be out of date", "/investments"]]);
+const twoFeeds = buildAttentionItems({...none, freshness: [feed("GoldRate", "Gold rates", true, "2026-12-03T05:00:00Z"), feed("NPSRate", "NPS NAVs", true, "2026-11-30T05:00:00Z")]});
+check("two stale feeds: oldest since + labels", [twoFeeds[0].title, twoFeeds[0].sub], ["2 data feeds not updating", "Since 30 Nov · Gold rates, NPS NAVs"]);
+check("fresh feeds / unknown → nothing", [buildAttentionItems({...none, freshness: [feed("MFRate", "MF", false, null)]}).length, buildAttentionItems({...none, freshness: null}).length], [0, 0]);
+
 if (failures > 0) {
     console.log(`\n${failures} attention check(s) FAILED`);
     process.exit(1);

@@ -15,7 +15,7 @@ import WealthDigest from './pages/WealthDigest/WealthDigest.tsx';
 import {useLoading} from "./contexts/LoadingContext.tsx";
 import {getAuth, onAuthStateChanged} from "firebase/auth";
 import {useEffect} from "react";
-import {generateKiteSession, syncKiteHoldings} from "./services/investmentService.ts";
+import {generateKiteSession} from "./services/investmentService.ts";
 import {useMessage} from "./contexts/MessageContext.tsx";
 import {useKite} from "./contexts/KiteContext.tsx";
 import {useNavigate} from "react-router-dom";
@@ -68,13 +68,9 @@ function App() {
                         message: `Kite authentication successful! Welcome ${sessionResponse.user_name}`
                     });
 
-                    // Sync holdings
-                    await syncKiteHoldings();
-
-                    setPayload({
-                        type: 'success',
-                        message: 'Holdings synced successfully!'
-                    });
+                    // ak-52lq: no automatic holdings sync on login (it used to
+                    // overwrite lots, ak-ms4l C2). Syncing is preview → apply
+                    // from the Stocks page / Investments card.
 
                     // ak-u60: handshake succeeded — flip the reconnect
                     // pill off in the same tick so the user sees the

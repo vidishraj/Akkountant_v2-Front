@@ -7,12 +7,13 @@ import {
 import {useInvestmentSummaries} from "../../hooks/useInvestmentSummaries.ts";
 import {staleNote, unpricedNote} from "../../utils/portfolioTotals.ts";
 import {buildAttentionItems, digestStaleSinceLabel as formatDigestStaleSince} from "../../utils/attentionItems.ts";
+import {useDataFreshness} from "../../services/freshnessStore.ts";
 import {useKite} from "../../contexts/KiteContext.tsx";
 import {useWealthDigest} from "../../contexts/WealthDigestContext.tsx";
 import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext.tsx";
 import {fetchFreelanceDashboard} from "../../services/freelanceService.ts";
 import {fetchTransactions} from "../../services/transactionService.ts";
-import {fetchPortfolioTrend} from "../../services/wealthDigestService.ts";
+import {fetchAllAssetTrend} from "../../services/wealthDigestService.ts";
 import {refreshReconIssuesCount, setReconIssuesCount, useReconIssuesCount} from "../../services/reconCountStore.ts";
 import {refreshStatementAttention, useStatementAttention} from "../../services/statementAttentionStore.ts";
 import {fetchOptedBanks} from "../../services/transactionService.ts";
@@ -233,9 +234,10 @@ const Home = () => {
                     setLedgerTransfers(null);
                 }
             });
-        fetchPortfolioTrend(90)
-            .then((pts) => {
-                if (!cancelled) setTrend(pts);
+        // ak-52lq: all-asset trend (was stocks-only beside an all-asset hero).
+        fetchAllAssetTrend(90)
+            .then((t) => {
+                if (!cancelled) setTrend(t.points);
             })
             .catch(() => {
                 if (!cancelled) setTrend([]);
@@ -346,6 +348,8 @@ const Home = () => {
         v === null || v === undefined || !Number.isFinite(v) ? "—" : money(v, hide, compact);
 
     const digestStale = digest?.last_error != null;
+    // ak-52lq: "not updating since" feeds; the header bell's store loads it.
+    const freshness = useDataFreshness();
     const digestStaleSinceLabel = useMemo(
         () => formatDigestStaleSince(digest?.last_error?.at),
         [digest],
@@ -367,8 +371,9 @@ const Home = () => {
             })),
             reconIssuesCount,
             statementAttention,
+            freshness,
         }),
-        [digestStale, digestStaleSinceLabel, kiteState.isAuthenticated, overdueInvoices, reconIssuesCount, hide, statementAttention],
+        [digestStale, digestStaleSinceLabel, kiteState.isAuthenticated, overdueInvoices, reconIssuesCount, hide, statementAttention, freshness],
     );
 
     const attentionCount = alerts.filter((a) => !a.sample).length;

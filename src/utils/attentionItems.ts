@@ -4,12 +4,13 @@
 // Pure; callers supply the already-fetched inputs.
 
 import {agedOutLine, attentionReasonSummary} from "./statementAttention.ts";
+import type {FreshnessSource} from "./serverInvestments.ts";
 
 export const CLR_LOSS = "oklch(0.74 0.15 25)";
 export const CLR_WARN = "oklch(0.82 0.12 75)";
 
 export interface AttentionItem {
-    key: "digest-fail" | "kite-session" | "invoice-overdue" | "recon-open" | "statement-attention";
+    key: "digest-fail" | "kite-session" | "invoice-overdue" | "recon-open" | "statement-attention" | "data-stale";
     icon: string;   // phosphor class after `ph `
     color: string;
     edge: string;
@@ -45,6 +46,12 @@ export interface AttentionInputs {
      * (not fetched, endpoint missing, or failed) → no item.
      */
     statementAttention?: {count: number; byReason: Record<string, number>; agedOutCount: number} | null;
+    /**
+     * ak-52lq: GET /dataFreshness sources (ak-54l6); null/undefined =
+     * unknown → no item. A stale WealthDigest source raises the digest item
+     * even when the latest digest carries no last_error (the F1 outage).
+     */
+    freshness?: FreshnessSource[] | null;
 }
 
 /** Deep links into Transactions › Statements (read by the Transactions page). */
@@ -53,18 +60,42 @@ export const STATEMENTS_PASSWORDS_HREF = "/transactions?statements=passwords";
 
 export function buildAttentionItems(input: AttentionInputs): AttentionItem[] {
     const out: AttentionItem[] = [];
-    if (input.digestStale) {
+    const stale = (input.freshness ?? []).filter((f) => f.stale);
+    const digestFeed = stale.find((f) => f.key === "WealthDigest");
+    const digestSince = input.digestStaleSinceLabel
+        || digestStaleSinceLabel(digestFeed?.notUpdatingSince ?? digestFeed?.updatedAt ?? null);
+    if (input.digestStale || digestFeed) {
         out.push({
             key: "digest-fail",
             icon: "ph-warning-circle",
             color: CLR_LOSS,
             edge: `color-mix(in srgb, ${CLR_LOSS} 40%, transparent)`,
-            title: "Wealth Digest task failing",
-            sub: input.digestStaleSinceLabel
-                ? `Since ${input.digestStaleSinceLabel} · digests are stale`
+            title: input.digestStale ? "Wealth Digest task failing" : "Wealth Digest not updating",
+            sub: digestSince
+                ? `Since ${digestSince} · digests are stale`
                 : "Digests are stale",
             cta: "View",
             href: "/wealth-digest",
+        });
+    }
+    const feeds = stale.filter((f) => f.key !== "WealthDigest");
+    if (feeds.length > 0) {
+        const oldest = feeds
+            .map((f) => f.notUpdatingSince ?? f.updatedAt)
+            .filter((d): d is string => !!d && !Number.isNaN(Date.parse(d)))
+            .sort((a, b) => Date.parse(a) - Date.parse(b))[0];
+        const since = digestStaleSinceLabel(oldest ?? null);
+        out.push({
+            key: "data-stale",
+            icon: "ph-clock-countdown",
+            color: CLR_WARN,
+            edge: `color-mix(in srgb, ${CLR_WARN} 30%, transparent)`,
+            title: feeds.length === 1 ? `${feeds[0].label} not updating` : `${feeds.length} data feeds not updating`,
+            sub: [since ? `Since ${since}` : "", feeds.length > 1 ? feeds.map((f) => f.label).join(", ") : "Values may be out of date"]
+                .filter(Boolean)
+                .join(" · "),
+            cta: "View",
+            href: "/investments",
         });
     }
     if (!input.kiteAuthenticated) {

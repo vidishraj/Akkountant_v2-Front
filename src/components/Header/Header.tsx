@@ -318,7 +318,7 @@ const Header = () => {
                         reconnect_required. Click opens the Zerodha OAuth
                         URL via KiteContext.beginReconnect(); on return
                         App.tsx's existing OAuth-callback handler runs
-                        generateKiteSession + syncHoldings, and the pill
+                        generateKiteSession (no auto-sync, ak-52lq), and the pill
                         auto-clears via CLEAR_RECONNECT inside the
                         context. */}
                     {/* ak-c2f9 (A8 / X1): design Kite chip. Shown once

@@ -4,7 +4,10 @@ import {useMSNContext} from "../../contexts/MSNContext.tsx";
 import {useInvestmentSummaries} from "../../hooks/useInvestmentSummaries.ts";
 import {hasSummaryData, readMsnSummary, staleNote, unpricedNote} from "../../utils/portfolioTotals.ts";
 import {useKite} from "../../contexts/KiteContext.tsx";
-import {fetchPortfolioTrend, PortfolioTrendPoint} from "../../services/wealthDigestService.ts";
+import {fetchAllAssetTrend, PortfolioTrendPoint} from "../../services/wealthDigestService.ts";
+import {TREND_EMPTY_HINT, TREND_GAP_NOTE} from "../../utils/snapshotTrend.ts";
+import {epgReturnMetric, portfolioDayChange} from "../../utils/serverInvestments.ts";
+import KiteSyncDialog from "../../components/KiteSync/KiteSyncDialog.tsx";
 import {fetchRates, getKiteLoginUrl} from "../../services/investmentService.ts";
 import {useMessage} from "../../contexts/MessageContext.tsx";
 import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext.tsx";
@@ -29,7 +32,7 @@ import style from "./InvestmentsLanding.module.scss";
  *
  * The parent `Investments.tsx` outlet still fetches every summary on mount
  * and mounts the AgentChat drawer; this page just reads from context + hits
- * `/investment-snapshot/history` for the trend. No new BE wires.
+ * `/fetchInvestmentSnapshots` for the all-asset trend (ak-52lq).
  *
  * Cross-cutting (§23) honored throughout:
  * - §2 accounting correctness: `deriveDayChange` sums BE-authoritative
@@ -41,10 +44,9 @@ import style from "./InvestmentsLanding.module.scss";
  * - §6 INR formatting: shared formatCurrency / formatCompact; tabular-nums
  *   via SCSS; `₹` glyph as a literal.
  * - §7 IST dates: Intl.DateTimeFormat('en-IN', {timeZone:'Asia/Kolkata'}).
- * - §8 constant-composition trend: fetchPortfolioTrend used as-is; gaps
- *   rendered as dashed strokes between known points (never interpolated).
- * - §9 `total_value` wire field: consumed via fetchPortfolioTrend which
- *   already normalizes shape (ak-uqjz `wealthDigestNormalizers.ts`).
+ * - §8 constant-composition trend: fetchAllAssetTrend omits a day where any
+ *   held asset has no snapshot; gaps render as dashed strokes between known
+ *   points (never interpolated).
  *
  * Deferred per bead text:
  * - Reconciliation count — BE not yet wired; dashed Sample chip per the
@@ -339,7 +341,8 @@ function readOrderNums(o: KiteOrder): {
 const InvestmentsLanding = () => {
     const navigate = useNavigate();
     const {state, dispatch, globalInvestmentRefresh, fetchAndSetSummary, AllInfoForEpf} = useMSNContext();
-    const {state: kiteState, refreshTrades, refreshOrders, syncHoldings, beginReconnect} = useKite();
+    const {state: kiteState, refreshTrades, refreshOrders, beginReconnect} = useKite();
+    const [kiteSyncOpen, setKiteSyncOpen] = useState(false);
     const {setPayload} = useMessage();
     const {setCommand: setAgentCommand} = useAgentChatBridge();
     // ak-m49e (N10/N11): per-card dialogs.
@@ -428,9 +431,9 @@ const InvestmentsLanding = () => {
         let cancelled = false;
         // Always fetch the 90d window; client slices per range toggle. Keeps
         // us off a BE multi-range dependency the endpoint doesn't support.
-        fetchPortfolioTrend(TREND_FETCH_DAYS)
-            .then((pts) => {
-                if (!cancelled) setTrend(pts);
+        fetchAllAssetTrend(TREND_FETCH_DAYS)
+            .then((t) => {
+                if (!cancelled) setTrend(t.points);
             })
             .catch(() => {
                 if (!cancelled) setTrend([]);
@@ -459,10 +462,26 @@ const InvestmentsLanding = () => {
         status: summaryStatus,
         retry: retryPortfolio,
     } = useInvestmentSummaries({autoLoad: false});
-    const {dayChange, dayChangeKnown} = useMemo(
+    // ak-52lq: "Today" from the server (ak-54l6 fetchSummary day change over
+    // Stocks + MF + NPS); the per-row list sum is only a fallback for an
+    // older BE (it needs every list loaded, which a cold landing never has).
+    const serverDay = useMemo(
+        () => portfolioDayChange([state.summaries.stocks, state.summaries.mf, state.summaries.nps]),
+        [state.summaries.stocks, state.summaries.mf, state.summaries.nps],
+    );
+    const listDay = useMemo(
         () => deriveDayChange(state.lists as Record<string, MSNListResponse[] | undefined>),
         [state.lists],
     );
+    const dayChangeKnown = serverDay.present ? serverDay.known : listDay.dayChangeKnown;
+    const dayChange = serverDay.present ? (serverDay.amount ?? 0) : listDay.dayChange;
+    const dayTitle = serverDay.present
+        ? serverDay.known
+            ? "Today's move of Stocks, Mutual Funds and NPS (EPF, PPF and Gold don't move daily)"
+            : `Unknown, not flat: ${serverDay.unknownCount || "some"} holding${serverDay.unknownCount === 1 ? " has" : "s have"} no previous price yet`
+        : dayChangeKnown
+            ? "Day change across holdings with a known day basis"
+            : "No day basis yet — unknown, not flat";
 
     const trendSlice = useMemo(() => {
         const pts = trend || [];
@@ -591,7 +610,8 @@ const InvestmentsLanding = () => {
             if (!kiteState.isAuthenticated) {
                 out.push({icon: "ph-link", title: "Connect Kite", onClick: () => void beginReconnect()});
             }
-            out.push({icon: "ph-cloud-arrow-down", title: "Sync holdings from Kite", onClick: () => void syncHoldings()});
+            // ak-52lq: preview → apply (never writes before the user confirms).
+            out.push({icon: "ph-cloud-arrow-down", title: "Sync holdings from Kite (preview first)", onClick: () => setKiteSyncOpen(true)});
         }
         if (UPLOAD_ASSETS.has(key)) {
             out.push({icon: "ph-upload-simple", title: "Upload statement", onClick: () => setUploadFor(key as UploadAsset)});
@@ -742,14 +762,17 @@ const InvestmentsLanding = () => {
                             <span
                                 className={style.heroMetricValue}
                                 style={{color: dayChangeKnown ? (dayChange >= 0 ? CLR_GAIN : CLR_LOSS) : "var(--color-neutral-500)"}}
-                                title={dayChangeKnown
-                                    ? "Day change across holdings with a known day basis"
-                                    : "No day basis yet — unknown, not flat"}
+                                title={dayTitle}
                             >
                                 {dayChangeKnown
                                     ? `${dayChange >= 0 ? "+" : "−"}₹${formatCompact(Math.abs(dayChange))}`
                                     : "—"}
-                                {dayChangeKnown && portfolioTotals && !portfolioTotals.partial && portfolioTotals.currentValue > 0 && (
+                                {dayChangeKnown && serverDay.present && serverDay.percent !== null && (
+                                    <span className={style.heroMetricPct}>
+                                        {" "}{serverDay.percent >= 0 ? "+" : "−"}{Math.abs(serverDay.percent).toFixed(2)}%
+                                    </span>
+                                )}
+                                {dayChangeKnown && !serverDay.present && portfolioTotals && !portfolioTotals.partial && portfolioTotals.currentValue > 0 && (
                                     <span className={style.heroMetricPct}>
                                         {" "}{dayChange >= 0 ? "+" : "−"}{Math.abs((dayChange / portfolioTotals.currentValue) * 100).toFixed(2)}%
                                     </span>
@@ -784,7 +807,11 @@ const InvestmentsLanding = () => {
                 <div className={style.trendCol}>
                     <div className={style.trendHeader}>
                         <span className={style.trendTitle}>Portfolio value</span>
-                        <span className={style.trendRange}>{trendPaths?.startLabel && trendPaths?.endLabel ? `${trendPaths.startLabel} – ${trendPaths.endLabel}` : "Last 90 days"}</span>
+                        <span className={style.trendRange}>
+                            {trendPaths?.startLabel && trendPaths?.endLabel
+                                ? `${trendPaths.startLabel} – ${trendPaths.endLabel} · all assets`
+                                : `Last ${RANGE_OPTS.find((r) => r.days === rangeDays)?.label ?? `${rangeDays}D`} · all assets`}
+                        </span>
                         <span className={style.spacer}/>
                         <div className={style.trendRangeToggle} role="tablist">
                             {RANGE_OPTS.map((r) => (
@@ -843,7 +870,7 @@ const InvestmentsLanding = () => {
                             <div className={style.trendFooter}>
                                 <span>{trendPaths.startLabel}</span>
                                 <span className={style.trendFooterCenter}>
-                                    Dashed breaks = omitted days (incomplete prices), never filled in
+                                    {TREND_GAP_NOTE}
                                 </span>
                                 <span>{trendPaths.endLabel}</span>
                             </div>
@@ -853,11 +880,7 @@ const InvestmentsLanding = () => {
                             {trendCold ? (
                                 <>
                                     <span className={style.trendColdTitle}>Building your history</span>
-                                    <span className={style.trendColdSub}>
-                                        One snapshot is taken each day. The line appears once two
-                                        complete days exist; days with a missing price are left out,
-                                        not filled in.
-                                    </span>
+                                    <span className={style.trendColdSub}>{TREND_EMPTY_HINT}</span>
                                 </>
                             ) : (
                                 <span className={style.trendColdTitle}>Loading…</span>
@@ -1437,6 +1460,8 @@ const InvestmentsLanding = () => {
                         // ak-m49e (N11): the design's CAGR (EPF/PPF) / Return (Gold)
                         // — the SAME derivation the asset page hero uses.
                         const hero = deriveHero(c.key as EpgAssetKey, state.summaries[c.key] as EPGResponse | undefined);
+                        // ak-52lq: BE XIRR when sent; the old CAGR/Return is the fallback.
+                        const ret = epgReturnMetric(c.key as EpgAssetKey, state.summaries[c.key], hero.changePercent);
                         return (
                         <div key={c.key} className={`${style.assetCard} ${style.assetCardEpg}`}>
                             <div className={style.assetCardHead}>
@@ -1454,10 +1479,11 @@ const InvestmentsLanding = () => {
                                 {c.loaded && hero.hasData && (
                                 <span
                                     className={style.assetCardEpgPct}
-                                    style={{color: hero.changePercent >= 0 ? CLR_GAIN : CLR_LOSS}}
+                                    style={{color: ret.percent === null ? "var(--color-neutral-500)" : ret.percent >= 0 ? CLR_GAIN : CLR_LOSS}}
+                                    title={ret.title}
                                 >
-                                    {hero.changePercent >= 0 ? "+" : "−"}{Math.abs(hero.changePercent).toFixed(2)}%
-                                    <span className={style.assetCardEpgPctLabel}>{c.key === "gold" ? "Return" : "CAGR"}</span>
+                                    {ret.percent === null ? "—" : `${ret.percent >= 0 ? "+" : "−"}${Math.abs(ret.percent).toFixed(2)}%`}
+                                    <span className={style.assetCardEpgPctLabel}>{ret.label}</span>
                                 </span>
                                 )}
                             </div>
@@ -1490,6 +1516,11 @@ const InvestmentsLanding = () => {
                 the next open re-fetches history + trades from scratch
                 (same no-cache drill-down posture as AlertHistoryModal). */}
             {/* ak-m49e: card dialogs (upload: ak-qjdw dialog; rates: shared modal). */}
+            <KiteSyncDialog
+                open={kiteSyncOpen}
+                onClose={() => setKiteSyncOpen(false)}
+                onApplied={() => refreshAsset("stocks")}
+            />
             {uploadFor && (
                 <FileUploadDialog open onClose={() => setUploadFor(null)} asset={uploadFor}/>
             )}

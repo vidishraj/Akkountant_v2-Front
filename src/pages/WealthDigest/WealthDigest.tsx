@@ -18,6 +18,8 @@ import {
 } from "../../services/wealthDigestService.ts";
 import { MSNListResponse } from "../../utils/interfaces.ts";
 import { getRowDayChangeAmount } from "../../utils/holdings.ts";
+import { notUpdatingText, portfolioDayChange } from "../../utils/serverInvestments.ts";
+import { refreshDataFreshness, useDataFreshness } from "../../services/freshnessStore.ts";
 import StatTileRow from "../../components/WealthDigest/StatTileRow.tsx";
 import StatTile from "../../components/WealthDigest/StatTile.tsx";
 import DigestHeader from "../../components/WealthDigest/DigestHeader.tsx";
@@ -33,6 +35,7 @@ import DigestArchiveModal from "../../components/WealthDigest/DigestArchiveModal
 import DigestSkeleton from "../../components/WealthDigest/DigestSkeleton.tsx";
 import {
   DigestEmptyBanner,
+  DigestNotUpdatingBanner,
   DigestErrorBanner,
   DigestNotConfigured,
   DigestTransientErrorBanner,
@@ -182,8 +185,9 @@ function deriveMovers(lists: Record<string, MSNListResponse[]>): {
         // present, fall back to a derivation from the live feed only when
         // absent (so the mover chip still reads coherently on legacy rows).
         const bePct = Number(item.day_change_percentage);
+        // ak-52lq (F9): a BE 0 is a real 0; only fall back when it's missing.
         const pct =
-          Number.isFinite(bePct) && bePct !== 0
+          item.day_change_percentage !== undefined && item.day_change_percentage !== null && Number.isFinite(bePct)
             ? bePct
             : Number(item.info?.previousClose) > 0
               ? ((Number(item.info?.change) || 0) / Number(item.info.previousClose)) * 100
@@ -320,6 +324,27 @@ const WealthDigest = () => {
     [portfolioTotals]
   );
   const movers = useMemo(() => deriveMovers(state.lists), [state.lists]);
+  // ak-52lq (F1): one "not updating since" banner when the pipeline stopped.
+  const freshness = useDataFreshness();
+  useEffect(() => {
+    void refreshDataFreshness();
+  }, []);
+  const digestFeedStale = freshness?.find((f) => f.key === "WealthDigest" && f.stale) ?? null;
+  // ak-52lq: "Today" from the server (ak-54l6) — Stocks + MF + NPS. The
+  // per-row list sum (movers) is only the fallback for an older BE.
+  const serverDay = useMemo(
+    () => portfolioDayChange([state.summaries.stocks, state.summaries.mf, state.summaries.nps]),
+    [state.summaries.stocks, state.summaries.mf, state.summaries.nps]
+  );
+  const today = serverDay.present
+    ? { known: serverDay.known, amount: serverDay.amount ?? 0, pct: serverDay.percent }
+    : {
+        known: movers.hasData,
+        amount: movers.totalDayChange,
+        pct: movers.hasData && totals.currentValue > 0 && !totals.partial
+          ? (movers.totalDayChange / totals.currentValue) * 100
+          : null,
+      };
   const allocationSlices = useMemo(
     () => deriveAllocation(state.summaries, totals.currentValue),
     [state.summaries, totals.currentValue]
@@ -507,7 +532,10 @@ const WealthDigest = () => {
       />
 
       {/* State banners (hidden while viewing an archived digest, per design) */}
-      {!pastDigest && isStaleForToday && (
+      {!pastDigest && digestFeedStale && (
+        <DigestNotUpdatingBanner text={notUpdatingText(digestFeedStale)} />
+      )}
+      {!pastDigest && isStaleForToday && !digestFeedStale && (
         <DigestEmptyBanner latestDate={latestDigest?.date ?? null} />
       )}
       {!pastDigest && displayed?.last_error && (
@@ -578,28 +606,30 @@ const WealthDigest = () => {
         <StatTile
           label="Today"
           value={
-            movers.hasData
-              ? `${signed(movers.totalDayChange)}₹${formatCompact(Math.abs(movers.totalDayChange))}`
+            today.known
+              ? `${signed(today.amount)}₹${formatCompact(Math.abs(today.amount))}`
               : "—"
           }
           valueTone={
-            !movers.hasData
+            !today.known
               ? "muted"
-              : movers.totalDayChange > 0
+              : today.amount > 0
                 ? "positive"
-                : movers.totalDayChange < 0
+                : today.amount < 0
                   ? "negative"
                   : undefined
           }
           title={
-            movers.hasData
-              ? `${signed(movers.totalDayChange)}₹${formatCurrency(Math.abs(movers.totalDayChange))}`
-              : "Day change"
+            today.known
+              ? `${signed(today.amount)}₹${formatCurrency(Math.abs(today.amount))}`
+              : serverDay.present
+                ? "Unknown, not flat: some holdings have no previous price yet"
+                : "Day change"
           }
           sub={
             // ak-rrrr: a % over a lower-bound total would overstate it.
-            movers.hasData && totals.currentValue > 0 && !totals.partial
-              ? `${signed(movers.totalDayChange)}${Math.abs((movers.totalDayChange / totals.currentValue) * 100).toFixed(2)}% · day change`
+            today.known && today.pct !== null
+              ? `${signed(today.pct)}${Math.abs(today.pct).toFixed(2)}% · day change`
               : "Day change"
           }
           onClick={() => navigate("/investments")}

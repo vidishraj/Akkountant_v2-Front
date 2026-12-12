@@ -287,40 +287,38 @@ export async function markDigestRead(date: string): Promise<WealthDigest> {
  */
 export type { PortfolioTrendPoint } from "./wealthDigestNormalizers";
 import {
-  normalizePortfolioTrendPoints,
-  type PortfolioTrendPoint,
-} from "./wealthDigestNormalizers";
+  aggregateSnapshotTrend,
+  istDateDaysAgo,
+  readSnapshotRows,
+  type AllAssetTrend,
+} from "../utils/snapshotTrend";
+export type { AllAssetTrend, AllAssetTrendPoint } from "../utils/snapshotTrend";
 
 /**
- * Fetches the last N days of portfolio-value snapshots. Contract (ak-4o41):
- *   GET /investment-snapshot/history?days=<N>
- *   → [{date: "YYYY-MM-DD", total_value: number}, …]
+ * ak-52lq: all-asset portfolio value trend (replaces the stocks-only
+ * /investment-snapshot/history chart). Contract:
+ *   GET /fetchInvestmentSnapshots?dateFrom=YYYY-MM-DD
+ *   → {snapshots: [{date, investmentType, totalInvested, currentValue,
+ *                   profit, profitPercent}, ...]}   (one row per date × asset)
+ * Rows are summed per date by `aggregateSnapshotTrend`, which omits a day
+ * when an asset held around it has no row (never a fake dip).
  *
- * **Constant-composition**: BE only emits dates where EVERY currently-held
- * token has a candle (phantom-dip omission), so the array can be shorter
- * than N in cold-start / recently-bought scenarios. `[]` is a valid
- * non-error outcome — caller renders the chart's empty-state placeholder.
- *
- * 404 → [] (safe no-op); any other non-2xx → `WealthDigestError` so the
- * caller can surface a transient banner. Per-point field-name handling and
- * legacy-shape tolerance live in `normalizePortfolioTrendPoints`.
+ * 404 → empty (safe no-op); any other non-2xx → `WealthDigestError`.
  */
-export async function fetchPortfolioTrend(
-  days = 90
-): Promise<PortfolioTrendPoint[]> {
+export async function fetchAllAssetTrend(days = 90): Promise<AllAssetTrend> {
+  const dateFrom = istDateDaysAgo(days);
   const res = await authedFetch(
-    `investment-snapshot/history?days=${encodeURIComponent(String(days))}`
+    `fetchInvestmentSnapshots?dateFrom=${encodeURIComponent(dateFrom)}`
   );
   if (res.status === 404) {
-    return [];
+    return { points: [], omitted: [] };
   }
   if (!res.ok) {
     throw new WealthDigestError(
       res.status,
       "transient",
-      `fetchPortfolioTrend failed: ${res.status}`
+      `fetchAllAssetTrend failed: ${res.status}`
     );
   }
-  const body = await res.json();
-  return normalizePortfolioTrendPoints(body, days);
+  return aggregateSnapshotTrend(readSnapshotRows(await res.json()));
 }

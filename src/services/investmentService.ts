@@ -657,10 +657,21 @@ export async function fetchKiteAlertHistory(
 }
 
 /**
- * Sync holdings to database
+ * ak-52lq (BE ak-54l6): what a Kite holdings sync would do. Writes nothing.
+ * POST so nothing caches it. Body → utils/serverInvestments.readKitePlan.
  */
-export async function syncKiteHoldings(): Promise<KiteSyncResponse> {
-    const response = await queueRequest(() => axios.get('/kite/sync-holdings'));
+export async function previewKiteSync(): Promise<unknown> {
+    const response = await queueRequest(() => axios.post('/kite/sync-holdings/preview', {}, {cache: false}));
+    return response.data;
+}
+
+/**
+ * ak-52lq: apply the previewed plan. 409 {error: 'plan_changed', preview}
+ * when Kite or the lots changed since (see kiteApplyError). Existing lots
+ * are never updated or removed; only missing symbols are added.
+ */
+export async function applyKiteSync(token: string): Promise<unknown> {
+    const response = await queueRequest(() => axios.post('/kite/sync-holdings/apply', {token}, {cache: false}));
     return response.data;
 }
 

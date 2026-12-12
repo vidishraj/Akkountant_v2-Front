@@ -4,6 +4,7 @@ import {useWealthDigest} from "../contexts/WealthDigestContext";
 import {fetchFreelanceDashboard} from "../services/freelanceService";
 import {refreshReconIssuesCount, useReconIssuesCount} from "../services/reconCountStore";
 import {refreshStatementAttention, useStatementAttention} from "../services/statementAttentionStore";
+import {refreshDataFreshness, useDataFreshness} from "../services/freshnessStore";
 import type {FreelanceEarning} from "../utils/interfaces";
 import {AttentionItem, buildAttentionItems, digestStaleSinceLabel} from "../utils/attentionItems";
 
@@ -21,6 +22,8 @@ export function useAttentionItems(enabled: boolean): {items: AttentionItem[]; re
     const reconCount = useReconIssuesCount();
     // ak-az5r: same store as Home and Transactions › Statements.
     const statementAttention = useStatementAttention();
+    // ak-52lq: "not updating since" feeds (same store as Home / Digest).
+    const freshness = useDataFreshness();
 
     const refresh = useCallback(() => {
         if (!enabled) return;
@@ -29,6 +32,7 @@ export function useAttentionItems(enabled: boolean): {items: AttentionItem[]; re
             .catch(() => setOverdue([]));
         void refreshReconIssuesCount();
         void refreshStatementAttention();
+        void refreshDataFreshness();
     }, [enabled]);
 
     useEffect(() => {
@@ -44,10 +48,11 @@ export function useAttentionItems(enabled: boolean): {items: AttentionItem[]; re
                 overdueInvoices: overdue,
                 reconIssuesCount: reconCount,
                 statementAttention,
+                freshness,
                 detail: false,
             })
             : []),
-        [enabled, digest, kiteState.isAuthenticated, overdue, reconCount, statementAttention],
+        [enabled, digest, kiteState.isAuthenticated, overdue, reconCount, statementAttention, freshness],
     );
 
     return {items, refresh};

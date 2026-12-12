@@ -1,6 +1,7 @@
 import {useEffect, useMemo, useState} from "react";
 import DestructiveConfirmDialog from "../DestructiveConfirmDialog/DestructiveConfirmDialog.tsx";
-import {deleteAllSpecFor} from "../../utils/assetDelete.ts";
+import {ASSET_SERVICE_TYPE, deleteAllSpecFor} from "../../utils/assetDelete.ts";
+import StaleFeedBanner from "../DataFreshness/StaleFeedBanner.tsx";
 import InvestmentEmails from "../InvestmentEmails/InvestmentEmails.tsx";
 import RatesModal from "../RatesModal.tsx";
 import FileUploadDialog from "../FileUploadComponent/FileUpload.tsx";
@@ -14,6 +15,7 @@ import {assetHeroGate} from "../../utils/portfolioTotals.ts";
 // ak-m49e: hero math moved (byte-identical) to a shared util so the
 // Investments landing cards show the same CAGR / Return as this page.
 import {deriveHero, getAccountAge} from "../../utils/epgHero.ts";
+import {epgReturnMetric} from "../../utils/serverInvestments.ts";
 import {formatCurrency} from "../WealthDigest/formatters.ts";
 import {formatDateString} from "../../utils/util.tsx";
 import type {EPGResponse} from "../../utils/interfaces.ts";
@@ -263,7 +265,8 @@ const EPGHome = () => {
         | "negative"
         | undefined;
 
-    // Hero metrics — design: Invested · Change · CAGR (EPF/PPF) | Return (Gold).
+    const returnMetric = epgReturnMetric(assetKey, summary, hero.changePercent);
+    // Hero metrics — design: Invested · Change · XIRR (was CAGR / Return).
     // §23 rule #3: EPG has no intraday day change, so no Today metric.
     const metrics: HeroMetric[] = [
         {label: "Invested", value: `₹${formatCurrency(hero.invested)}`},
@@ -272,11 +275,16 @@ const EPGHome = () => {
             value: `${hero.profit >= 0 ? "+" : "−"}₹${formatCurrency(Math.abs(hero.profit))}`,
             tone: toneOf(hero.profit),
         },
-        {
-            label: isGold ? "Return" : "CAGR",
-            value: `${hero.changePercent >= 0 ? "+" : "−"}${Math.abs(hero.changePercent).toFixed(2)}%`,
-            tone: toneOf(hero.changePercent),
-        },
+        // ak-52lq: BE XIRR (ak-54l6) replaces the FE CAGR (it treated every
+        // deposit as made on day one); the old figure is only a fallback.
+        returnMetric.percent === null
+            ? {label: returnMetric.label, value: "—", tone: "muted", title: returnMetric.title}
+            : {
+                label: returnMetric.label,
+                value: `${returnMetric.percent >= 0 ? "+" : "−"}${Math.abs(returnMetric.percent).toFixed(2)}%`,
+                tone: toneOf(returnMetric.percent),
+                title: returnMetric.title,
+            },
     ];
 
     // Action row (design order). ak-qjdw: EPF gets Upload (passbook).
@@ -365,6 +373,8 @@ const EPGHome = () => {
                 activeView={view}
                 onViewChange={(k) => setView(k as "deposits" | "emails")}
             >
+                {/* ak-52lq: "not updating since" for this asset's rate feed. */}
+                <StaleFeedBanner asset={ASSET_SERVICE_TYPE[assetKey]}/>
                 {view === "deposits" && heroGate !== "ready" ? (
                     <div className={style.emptyPanel} aria-busy={heroGate === "loading" || undefined}>
                         <span className={style.emptyPrimary}>

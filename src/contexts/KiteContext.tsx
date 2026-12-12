@@ -8,7 +8,6 @@ import {
     fetchKiteOrders,
     fetchKitePositions,
     fetchKiteTrades,
-    syncKiteHoldings,
     getKiteStatus,
     getKiteLoginUrl,
 } from '../services/investmentService';
@@ -413,7 +412,6 @@ interface KiteContextType {
     dispatch: React.Dispatch<KiteAction>;
     fetchHoldings: (clearCache?: boolean) => Promise<void>;
     fetchPositions: (clearCache?: boolean) => Promise<void>;
-    syncHoldings: () => Promise<void>;
     // ak-u60 additions
     refreshStatus: () => Promise<void>;
     beginReconnect: () => Promise<void>;
@@ -771,49 +769,6 @@ export const KiteProvider: React.FC<{children: ReactNode}> = ({children}) => {
         }
     };
 
-    // Sync holdings to database
-    const syncHoldings = async () => {
-        try {
-            dispatch({type: 'SET_LOADING', payload: {key: 'sync', value: true}});
-            dispatch({type: 'SET_ERROR', payload: null});
-
-            const response = await syncKiteHoldings();
-            dispatch({type: 'SET_LAST_SYNC_TIME', payload: new Date().toISOString()});
-
-            // Sync succeeded ⇒ token still valid ⇒ any lingering
-            // reconnect pill was stale. Clear it in the same tick so the
-            // header affordance disappears immediately (don't wait for
-            // the next refreshStatus cycle).
-            if (state.reconnect.reconnectRequired) {
-                dispatch({type: 'CLEAR_RECONNECT'});
-            }
-
-            setPayload({
-                type: 'success',
-                message: response.message,
-            });
-
-        } catch (error) {
-            const hint = extractReconnectHintFromError(error);
-            if (hint) {
-                dispatch({type: 'SET_RECONNECT', payload: hint});
-                dispatch({type: 'SET_AUTHENTICATED', payload: false});
-                return;
-            }
-
-            const anyErr = error as {response?: {data?: {message?: string}}};
-            const errorMessage = anyErr?.response?.data?.message || 'Failed to sync holdings';
-            dispatch({type: 'SET_ERROR', payload: errorMessage});
-
-            setPayload({
-                type: 'error',
-                message: errorMessage,
-            });
-        } finally {
-            dispatch({type: 'SET_LOADING', payload: {key: 'sync', value: false}});
-        }
-    };
-
     // Calculate total portfolio value
     const getTotalPortfolioValue = (): number => {
         return state.holdings.reduce((total, holding) => {
@@ -840,7 +795,6 @@ export const KiteProvider: React.FC<{children: ReactNode}> = ({children}) => {
         dispatch,
         fetchHoldings,
         fetchPositions,
-        syncHoldings,
         refreshStatus,
         beginReconnect,
         refreshMargins,
