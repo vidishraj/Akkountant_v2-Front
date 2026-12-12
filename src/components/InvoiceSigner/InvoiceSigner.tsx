@@ -72,7 +72,8 @@ const InvoiceSigner = () => {
         };
     }, [previewUrl]);
 
-    const loadSignatures = async (): Promise<Signature[]> => {
+    // null = the list failed to load (an error toast is already showing).
+    const loadSignatures = async (): Promise<Signature[] | null> => {
         try {
             const fetchedSignatures = await fetchUserSignatures();
             setSignatures(fetchedSignatures);
@@ -85,7 +86,7 @@ const InvoiceSigner = () => {
         } catch (error) {
             console.error("Error loading signatures:", error);
             setPayload({type: "error", message: "Failed to load signatures from server"});
-            return [];
+            return null;
         }
     };
 
@@ -117,9 +118,15 @@ const InvoiceSigner = () => {
             setUploading(true);
             const uploadResponse = await uploadSignature(file);
             // ak-ds0q: the upload response has no image; select it from the refreshed list.
-            const url = uploadedSignatureUrl(await loadSignatures(), uploadResponse);
-            if (url) setSelectedSignature(url);
-            setPayload({type: "success", message: "Signature uploaded successfully!"});
+            const list = await loadSignatures();
+            if (list === null) {
+                // Review minor: don't overwrite the load error with a plain success.
+                setPayload({type: "error", message: "Signature uploaded, but the list couldn't be refreshed. Reload to see it."});
+            } else {
+                const url = uploadedSignatureUrl(list, uploadResponse);
+                if (url) setSelectedSignature(url);
+                setPayload({type: "success", message: "Signature uploaded successfully!"});
+            }
         } catch (error) {
             setPayload({type: "error", message: "Failed to upload signature to server"});
             console.error("Signature upload error:", error);
@@ -141,13 +148,16 @@ const InvoiceSigner = () => {
         try {
             setDeletingSignature(signatureId);
             await deleteSignature(signatureId);
-            await loadSignatures();
+            const refreshed = await loadSignatures();
             const signatureDataUrl = getSignatureDataUrl(signature);
             if (selectedSignature === signatureDataUrl) {
                 const remaining = signatures.filter(sig => sig.id !== signatureId);
                 setSelectedSignature(remaining.length > 0 ? getSignatureDataUrl(remaining[0]) : "");
             }
-            setPayload({type: "success", message: "Signature deleted successfully"});
+            // Review minor: a refresh error stays visible.
+            setPayload(refreshed === null
+                ? {type: "error", message: "Signature deleted, but the list couldn't be refreshed. Reload to see it."}
+                : {type: "success", message: "Signature deleted successfully"});
         } catch (error) {
             setPayload({type: "error", message: "Failed to delete signature from server"});
             console.error("Signature deletion error:", error);
@@ -159,8 +169,10 @@ const InvoiceSigner = () => {
     const handleSetDefault = async (signatureId: string) => {
         try {
             await setDefaultSignature(signatureId);
-            await loadSignatures();
-            setPayload({type: "success", message: "Default signature updated"});
+            const refreshed = await loadSignatures();
+            setPayload(refreshed === null
+                ? {type: "error", message: "Default updated, but the list couldn't be refreshed. Reload to see it."}
+                : {type: "success", message: "Default signature updated"});
         } catch (error) {
             setPayload({type: "error", message: "Failed to set default signature"});
             console.error("Set default error:", error);

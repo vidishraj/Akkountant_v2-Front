@@ -81,7 +81,8 @@ const DocumentSigner = () => {
         };
     }, [pdfBlobUrl]);
 
-    const loadSignatures = async (): Promise<Signature[]> => {
+    // null = the list failed to load (an error toast is already showing).
+    const loadSignatures = async (): Promise<Signature[] | null> => {
         try {
             const fetched = await fetchUserSignatures();
             setSignatures(fetched);
@@ -92,7 +93,7 @@ const DocumentSigner = () => {
             return fetched;
         } catch {
             setPayload({type: "error", message: "Failed to load signatures"});
-            return [];
+            return null;
         }
     };
 
@@ -114,9 +115,15 @@ const DocumentSigner = () => {
             setUploading(true);
             const resp = await uploadSignature(file);
             // ak-ds0q: the upload response has no image; select it from the refreshed list.
-            const url = uploadedSignatureUrl(await loadSignatures(), resp);
-            if (url) setSelectedSignature(url);
-            setPayload({type: "success", message: "Signature uploaded!"});
+            const list = await loadSignatures();
+            if (list === null) {
+                // Review minor: don't overwrite the load error with a plain success.
+                setPayload({type: "error", message: "Signature uploaded, but the list couldn't be refreshed. Reload to see it."});
+            } else {
+                const url = uploadedSignatureUrl(list, resp);
+                if (url) setSelectedSignature(url);
+                setPayload({type: "success", message: "Signature uploaded!"});
+            }
         } catch {
             setPayload({type: "error", message: "Failed to upload signature"});
         } finally {
@@ -137,12 +144,15 @@ const DocumentSigner = () => {
         try {
             setDeletingSignature(id);
             await deleteSignature(id);
-            await loadSignatures();
+            const refreshed = await loadSignatures();
             if (selectedSignature === getSignatureDataUrl(sig)) {
                 const remaining = signatures.filter(s => s.id !== id);
                 setSelectedSignature(remaining.length > 0 ? getSignatureDataUrl(remaining[0]) : "");
             }
-            setPayload({type: "success", message: "Signature deleted"});
+            // Review minor: a refresh error stays visible.
+            setPayload(refreshed === null
+                ? {type: "error", message: "Signature deleted, but the list couldn't be refreshed. Reload to see it."}
+                : {type: "success", message: "Signature deleted"});
         } catch {
             setPayload({type: "error", message: "Failed to delete signature"});
         } finally {
@@ -153,8 +163,10 @@ const DocumentSigner = () => {
     const handleSetDefault = async (id: string) => {
         try {
             await setDefaultSignature(id);
-            await loadSignatures();
-            setPayload({type: "success", message: "Default signature updated"});
+            const refreshed = await loadSignatures();
+            setPayload(refreshed === null
+                ? {type: "error", message: "Default updated, but the list couldn't be refreshed. Reload to see it."}
+                : {type: "success", message: "Default signature updated"});
         } catch {
             setPayload({type: "error", message: "Failed to set default"});
         }
