@@ -13,7 +13,7 @@ import {useWealthDigest} from "../../contexts/WealthDigestContext.tsx";
 import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext.tsx";
 import {fetchFreelanceDashboard} from "../../services/freelanceService.ts";
 import {fetchTransactions} from "../../services/transactionService.ts";
-import {fetchAllAssetTrend} from "../../services/wealthDigestService.ts";
+import {useAllAssetTrend} from "../../hooks/useAllAssetTrend.ts";
 import {refreshReconIssuesCount, setReconIssuesCount, useReconIssuesCount} from "../../services/reconCountStore.ts";
 import {refreshStatementAttention, useStatementAttention} from "../../services/statementAttentionStore.ts";
 import {fetchOptedBanks} from "../../services/transactionService.ts";
@@ -179,7 +179,9 @@ const Home = () => {
     const [ledgerNetFromBe, setLedgerNetFromBe] = useState<number>(0);
     // ak-ops3: own-account transfers the BE left out of In/Out (null = not reported).
     const [ledgerTransfers, setLedgerTransfers] = useState<TransferTotals | null>(null);
-    const [trend, setTrend] = useState<{date: string; value: number}[] | null>(null);
+    // ak-52lq: all-asset trend (was stocks-only beside an all-asset hero);
+    // "held" from the live summaries (hooks/useAllAssetTrend, review M1).
+    const trend: {date: string; value: number}[] | null = useAllAssetTrend(90);
     // ak-j8tc (FE companion to ak-cipj BE): open-reconciliation-issues
     // count powers the alerts-strip 4th slot (replacing the pre-
     // ak-j8tc `sample: true` placeholder). CONSUMEd verbatim from
@@ -233,14 +235,6 @@ const Home = () => {
                     setLedgerNetFromBe(0);
                     setLedgerTransfers(null);
                 }
-            });
-        // ak-52lq: all-asset trend (was stocks-only beside an all-asset hero).
-        fetchAllAssetTrend(90)
-            .then((t) => {
-                if (!cancelled) setTrend(t.points);
-            })
-            .catch(() => {
-                if (!cancelled) setTrend([]);
             });
         // ak-j8tc: fetch open-reconciliation-issue count. CONSUMEd
         // verbatim from BE's `response.count` — never recomputed from

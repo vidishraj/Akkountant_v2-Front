@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useId, useRef, useState} from "react";
+import React, {useCallback, useEffect, useId, useLayoutEffect, useRef, useState} from "react";
 import {createPortal} from "react-dom";
 import useModalA11y from "../../hooks/useModalA11y";
 import {applyKiteSync, previewKiteSync} from "../../services/investmentService.ts";
@@ -64,10 +64,24 @@ const KiteSyncDialog: React.FC<Props> = ({open, onClose, onApplied}) => {
     const panelRef = useRef<HTMLDivElement | null>(null);
     const titleId = useId();
     const reqRef = useRef(0);
+    // Review M2: parents pass inline callbacks; keep them in refs so a parent
+    // re-render can never re-run the preview (which used to flip "applying"
+    // back to "loading" and re-enable Apply with the old token).
+    const onCloseRef = useRef(onClose);
+    const onAppliedRef = useRef(onApplied);
+    const beginReconnectRef = useRef(beginReconnect);
+    useLayoutEffect(() => {
+        onCloseRef.current = onClose;
+        onAppliedRef.current = onApplied;
+        beginReconnectRef.current = beginReconnect;
+    });
+    // Synchronous guard: at most one apply in flight, whatever React batches.
+    const applyingRef = useRef(false);
 
     useModalA11y({open, panelRef: panelRef as React.RefObject<HTMLElement>});
 
     const load = useCallback(async () => {
+        if (applyingRef.current) return;
         const req = ++reqRef.current;
         setPhase("loading");
         setError(null);
@@ -81,15 +95,16 @@ const KiteSyncDialog: React.FC<Props> = ({open, onClose, onApplied}) => {
             if (req !== reqRef.current) return;
             const out = kiteApplyError(e);
             if (out.kind === "reconnect") {
-                onClose();
-                void beginReconnect();
+                onCloseRef.current();
+                void beginReconnectRef.current();
                 return;
             }
             setError("Couldn't check Kite right now. Nothing was changed.");
             setPhase("error");
         }
-    }, [beginReconnect, onClose]);
+    }, []);
 
+    // Preview once per open (load is stable: it only reads refs).
     useEffect(() => {
         if (open) void load();
         else reqRef.current++; // drop any late preview after close
@@ -98,23 +113,24 @@ const KiteSyncDialog: React.FC<Props> = ({open, onClose, onApplied}) => {
     useEffect(() => {
         if (!open) return;
         const onKey = (e: KeyboardEvent) => {
-            if (e.key === "Escape" && phase !== "applying") onClose();
+            if (e.key === "Escape" && !applyingRef.current) onCloseRef.current();
         };
         document.addEventListener("keydown", onKey);
         return () => document.removeEventListener("keydown", onKey);
-    }, [open, onClose, phase]);
+    }, [open]);
 
     if (!open) return null;
 
     const apply = async () => {
-        if (!plan?.token || phase === "applying") return;
+        if (!plan?.token || phase !== "ready" || applyingRef.current) return;
+        applyingRef.current = true;
         setPhase("applying");
         setError(null);
         try {
             const body = await applyKiteSync(plan.token);
             setPayload({type: "success", message: kiteAppliedText(body)});
-            onApplied();
-            onClose();
+            onAppliedRef.current();
+            onCloseRef.current();
         } catch (e) {
             const out = kiteApplyError(e);
             if (out.kind === "plan_changed") {
@@ -122,12 +138,14 @@ const KiteSyncDialog: React.FC<Props> = ({open, onClose, onApplied}) => {
                 setNote("Kite or your holdings changed since the preview. Here is the updated plan; apply again if it looks right.");
                 setPhase("ready");
             } else if (out.kind === "reconnect") {
-                onClose();
-                void beginReconnect();
+                onCloseRef.current();
+                void beginReconnectRef.current();
             } else {
                 setError(out.message);
                 setPhase("ready");
             }
+        } finally {
+            applyingRef.current = false;
         }
     };
 
@@ -136,7 +154,7 @@ const KiteSyncDialog: React.FC<Props> = ({open, onClose, onApplied}) => {
     const busy = phase === "applying";
 
     return createPortal(
-        <div className={`dialog-backdrop ${style.backdrop}`} onMouseDown={() => !busy && onClose()} role="presentation">
+        <div className={`dialog-backdrop ${style.backdrop}`} onMouseDown={() => !busy && onCloseRef.current()} role="presentation">
             <div
                 ref={panelRef}
                 className={`dialog ${style.panel}`}
@@ -191,7 +209,9 @@ const KiteSyncDialog: React.FC<Props> = ({open, onClose, onApplied}) => {
                     {phase === "error" && (
                         <button type="button" className="btn btn-secondary" onClick={() => void load()}>Retry</button>
                     )}
-                    {adds.length > 0 && phase !== "error" && (
+                    {/* Review m3: Apply only from a settled plan ("ready"); while
+                        applying it stays visible but disabled. */}
+                    {adds.length > 0 && (phase === "ready" || phase === "applying") && (
                         <button type="button" className="btn btn-primary" onClick={() => void apply()} disabled={busy || !plan?.token}>
                             {busy ? "Applying…" : `Add ${adds.length} holding${adds.length === 1 ? "" : "s"}`}
                         </button>

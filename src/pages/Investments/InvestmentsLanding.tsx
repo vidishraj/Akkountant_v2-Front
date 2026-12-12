@@ -4,7 +4,10 @@ import {useMSNContext} from "../../contexts/MSNContext.tsx";
 import {useInvestmentSummaries} from "../../hooks/useInvestmentSummaries.ts";
 import {hasSummaryData, readMsnSummary, staleNote, unpricedNote} from "../../utils/portfolioTotals.ts";
 import {useKite} from "../../contexts/KiteContext.tsx";
-import {fetchAllAssetTrend, PortfolioTrendPoint} from "../../services/wealthDigestService.ts";
+import {PortfolioTrendPoint} from "../../services/wealthDigestService.ts";
+import {useAllAssetTrend} from "../../hooks/useAllAssetTrend.ts";
+import {useLoadedMsnLists} from "../../hooks/useLoadedMsnLists.ts";
+import {aggregateDayChange} from "../../utils/dayChange.ts";
 import {TREND_EMPTY_HINT, TREND_GAP_NOTE} from "../../utils/snapshotTrend.ts";
 import {epgReturnMetric, portfolioDayChange} from "../../utils/serverInvestments.ts";
 import KiteSyncDialog from "../../components/KiteSync/KiteSyncDialog.tsx";
@@ -14,14 +17,13 @@ import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext.tsx";
 import FileUploadDialog, {type UploadAsset} from "../../components/FileUploadComponent/FileUpload.tsx";
 import RatesModal from "../../components/RatesModal.tsx";
 import {deriveHero, type EpgAssetKey} from "../../utils/epgHero.ts";
-import {getRowDayChangeAmount} from "../../utils/holdings.ts";
 import {formatCompact, formatCurrency} from "../../components/WealthDigest/formatters.ts";
 import KiteMonitoring from "../../components/KiteMonitoring/KiteMonitoring.tsx";
 import OrderDrillDownModal from "../../components/OrderDrillDownModal/OrderDrillDownModal.tsx";
 import ReconciliationDialog from "../../components/ReconciliationDialog/ReconciliationDialog.tsx";
 import Watchlist from "../../components/Watchlist/Watchlist.tsx";
 import {getReconciliationIssues} from "../../services/reconciliationService.ts";
-import type {EPGResponse, KiteOrder, KiteTrade, MSNListResponse} from "../../utils/interfaces.ts";
+import type {EPGResponse, KiteOrder, KiteTrade} from "../../utils/interfaces.ts";
 import style from "./InvestmentsLanding.module.scss";
 
 /**
@@ -35,16 +37,16 @@ import style from "./InvestmentsLanding.module.scss";
  * `/fetchInvestmentSnapshots` for the all-asset trend (ak-52lq).
  *
  * Cross-cutting (§23) honored throughout:
- * - §2 accounting correctness: `deriveDayChange` sums BE-authoritative
- *   per-row `getRowDayChangeAmount` for day change (same discipline as
- *   ak-7mru's Home dashboard fix); never re-derives from summary fields.
- * - §3 day_change_known gate: Today line renders '—' when any MSN row has
- *   `day_change_known=false` or no holdings loaded. The gate is strict —
- *   one row of ambiguity poisons the aggregate.
+ * - §2 accounting correctness: "Today" is the server day change (ak-54l6,
+ *   ak-52lq); on an older BE it falls back to utils/dayChange
+ *   aggregateDayChange over BE-authoritative per-row amounts.
+ * - §3 day_change_known gate: Today renders '—' unless every MSN list has
+ *   loaded and every row's day change is known (one unknown row, or one
+ *   unloaded list, poisons the aggregate).
  * - §6 INR formatting: shared formatCurrency / formatCompact; tabular-nums
  *   via SCSS; `₹` glyph as a literal.
  * - §7 IST dates: Intl.DateTimeFormat('en-IN', {timeZone:'Asia/Kolkata'}).
- * - §8 constant-composition trend: fetchAllAssetTrend omits a day where any
+ * - §8 constant-composition trend: useAllAssetTrend omits a day where any
  *   held asset has no snapshot; gaps render as dashed strokes between known
  *   points (never interpolated).
  *
@@ -108,40 +110,6 @@ const RANGE_OPTS: {label: string; days: number}[] = [
     {label: "1Y", days: 365},
 ];
 
-/**
- * Hero day change. Keeps per-row day-change sourced from
- * `getRowDayChangeAmount` (same pattern as Home / ak-7mru CRITICAL fix).
- * ak-s74k: the currentValue / invested / profit totals come from the shared
- * useInvestmentSummaries hook (utils/portfolioTotals), gated on all six
- * summaries having loaded.
- */
-function deriveDayChange(
-    lists: Record<string, MSNListResponse[] | undefined>,
-): {
-    dayChange: number;
-    dayChangeKnown: boolean;
-} {
-    let dayChange = 0;
-    let anyMsnHoldings = false;
-    let anyUnknown = false;
-    MSN_SUMMARY_KEYS.forEach((k) => {
-        const list = lists[k];
-        if (!Array.isArray(list) || list.length === 0) return;
-        list.forEach((row) => {
-            anyMsnHoldings = true;
-            const amt = getRowDayChangeAmount(row);
-            if (amt === null) {
-                anyUnknown = true;
-                return;
-            }
-            dayChange += amt;
-        });
-    });
-    const dayChangeKnown = anyMsnHoldings && !anyUnknown;
-    if (!dayChangeKnown) dayChange = 0;
-
-    return {dayChange, dayChangeKnown};
-}
 
 /**
  * Per-asset current value + invested + change. Used for the 6 asset cards.
@@ -418,7 +386,8 @@ const InvestmentsLanding = () => {
     }, [kiteState.orders.checked, kiteState.orders.data, kiteState.orders.loading, refreshOrders]);
 
     const [rangeDays, setRangeDays] = useState<number>(90);
-    const [trend, setTrend] = useState<PortfolioTrendPoint[] | null>(null);
+    // ak-52lq review M1: "held" from the live summaries (hooks/useAllAssetTrend).
+    const trend: PortfolioTrendPoint[] | null = useAllAssetTrend(TREND_FETCH_DAYS);
     // ak-j8tc (ak-cipj companion): open-reconciliation-issue count +
     // dialog open flag for the status-strip tile. Null until first
     // fetch resolves so we can distinguish "not yet checked" from
@@ -431,13 +400,6 @@ const InvestmentsLanding = () => {
         let cancelled = false;
         // Always fetch the 90d window; client slices per range toggle. Keeps
         // us off a BE multi-range dependency the endpoint doesn't support.
-        fetchAllAssetTrend(TREND_FETCH_DAYS)
-            .then((t) => {
-                if (!cancelled) setTrend(t.points);
-            })
-            .catch(() => {
-                if (!cancelled) setTrend([]);
-            });
         // ak-j8tc: fetch reconciliation count (CONSUMEd verbatim from
         // BE `response.count`). Failure → null, which suppresses the
         // tile rather than flashing a false 0.
@@ -469,10 +431,10 @@ const InvestmentsLanding = () => {
         () => portfolioDayChange([state.summaries.stocks, state.summaries.mf, state.summaries.nps]),
         [state.summaries.stocks, state.summaries.mf, state.summaries.nps],
     );
-    const listDay = useMemo(
-        () => deriveDayChange(state.lists as Record<string, MSNListResponse[] | undefined>),
-        [state.lists],
-    );
+    // Review M3: the older-BE fallback is completeness-gated — every MSN list
+    // must have loaded, else "—" (never a partial sum).
+    const loadedLists = useLoadedMsnLists();
+    const listDay = useMemo(() => aggregateDayChange(loadedLists), [loadedLists]);
     const dayChangeKnown = serverDay.present ? serverDay.known : listDay.dayChangeKnown;
     const dayChange = serverDay.present ? (serverDay.amount ?? 0) : listDay.dayChange;
     const dayTitle = serverDay.present

@@ -19,6 +19,8 @@ import {
 import { MSNListResponse } from "../../utils/interfaces.ts";
 import { getRowDayChangeAmount } from "../../utils/holdings.ts";
 import { notUpdatingText, portfolioDayChange } from "../../utils/serverInvestments.ts";
+import { allMsnListsLoaded, useLoadedMsnLists } from "../../hooks/useLoadedMsnLists.ts";
+import { aggregateDayChange } from "../../utils/dayChange.ts";
 import { refreshDataFreshness, useDataFreshness } from "../../services/freshnessStore.ts";
 import StatTileRow from "../../components/WealthDigest/StatTileRow.tsx";
 import StatTile from "../../components/WealthDigest/StatTile.tsx";
@@ -323,7 +325,19 @@ const WealthDigest = () => {
         : { totalInvestment: 0, currentValue: 0, profit: 0 as number | null, profitPercentage: 0 as number | null, partial: false },
     [portfolioTotals]
   );
-  const movers = useMemo(() => deriveMovers(state.lists), [state.lists]);
+  // Review M3: movers (and the older-BE "Today" fallback) only from a
+  // COMPLETE set of MSN lists; a partial set (e.g. only Stocks visited)
+  // would pass one asset off as the portfolio.
+  const loadedLists = useLoadedMsnLists();
+  const listsComplete = allMsnListsLoaded(loadedLists);
+  const movers = useMemo(
+    () =>
+      listsComplete
+        ? deriveMovers(loadedLists as Record<string, MSNListResponse[]>)
+        : { top: null, worst: null, totalDayChange: 0, hasData: false },
+    [loadedLists, listsComplete]
+  );
+  const listDay = useMemo(() => aggregateDayChange(loadedLists), [loadedLists]);
   // ak-52lq (F1): one "not updating since" banner when the pipeline stopped.
   const freshness = useDataFreshness();
   useEffect(() => {
@@ -339,10 +353,10 @@ const WealthDigest = () => {
   const today = serverDay.present
     ? { known: serverDay.known, amount: serverDay.amount ?? 0, pct: serverDay.percent }
     : {
-        known: movers.hasData,
-        amount: movers.totalDayChange,
-        pct: movers.hasData && totals.currentValue > 0 && !totals.partial
-          ? (movers.totalDayChange / totals.currentValue) * 100
+        known: listDay.dayChangeKnown,
+        amount: listDay.dayChange,
+        pct: listDay.dayChangeKnown && totals.currentValue > 0 && !totals.partial
+          ? (listDay.dayChange / totals.currentValue) * 100
           : null,
       };
   const allocationSlices = useMemo(

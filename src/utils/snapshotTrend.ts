@@ -10,10 +10,16 @@
 // when every asset held around it has a row; otherwise the day is omitted
 // and the chart draws a dashed gap across it.
 //
-// "Held around d": the type has a row on or before d AND on or after d.
-// At the tail a type whose last row is within TAIL_GRACE_DAYS of the newest
-// date still counts as held (today's skip is a gap, not a sale); older than
-// that, it was sold/deleted and stops counting.
+// Which assets must have a row on day d (ak-52lq review M1 — never infer
+// "sold" or "not yet bought" from missing rows, which the task skips while
+// an asset is unpriced):
+//  - HELD NOW (from the live summaries): expected from its first row in the
+//    fetched range through the newest date. Callers fetch a lead-in before
+//    the window so a gap at the window's left edge isn't read as "not yet
+//    bought"; missing tail rows make gaps, never a lower total.
+//  - NOT held now: expected between its first and last row (sold after).
+//  - held set UNKNOWN (summaries not loaded): every type is treated as held
+//    (gaps rather than a possible fake drop).
 
 import type {PortfolioTrendPoint} from "../services/wealthDigestNormalizers.ts";
 
@@ -37,7 +43,15 @@ export interface AllAssetTrend {
     omitted: string[];
 }
 
-export const TAIL_GRACE_DAYS = 3;
+/** Days fetched before the visible window so its left edge has history. */
+export const TREND_LEAD_IN_DAYS = 31;
+
+export interface TrendOptions {
+    /** Snapshot investmentTypes held now (live summaries); null = unknown → all held. */
+    held?: ReadonlySet<string> | null;
+    /** First visible date (YYYY-MM-DD); earlier points are lead-in only. */
+    windowStart?: string;
+}
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const dayNo = (d: string): number => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 86_400_000;
@@ -70,7 +84,8 @@ export function readSnapshotRows(body: unknown): SnapshotRow[] {
 /** ₹0 (or less) current value against a positive invested amount. */
 export const isUnpricedRow = (r: SnapshotRow): boolean => r.currentValue <= 0 && r.totalInvested > 0;
 
-export function aggregateSnapshotTrend(rows: SnapshotRow[], tailGraceDays = TAIL_GRACE_DAYS): AllAssetTrend {
+export function aggregateSnapshotTrend(rows: SnapshotRow[], opts: TrendOptions = {}): AllAssetTrend {
+    const held = opts.held ?? null;
     // date → type → row (a duplicate (date, type) keeps the last one; the BE has a unique key on it).
     const byDate = new Map<string, Map<string, SnapshotRow>>();
     const first = new Map<string, number>();
@@ -99,7 +114,7 @@ export function aggregateSnapshotTrend(rows: SnapshotRow[], tailGraceDays = TAIL
         let complete = true;
         for (const [type, f] of first) {
             const l = last.get(type)!;
-            const heldUntil = newest - l <= tailGraceDays ? newest : l;
+            const heldUntil = held === null || held.has(type) ? newest : l;
             if (f <= d && d <= heldUntil && !have.has(type)) {
                 complete = false;
                 break;
@@ -122,6 +137,10 @@ export function aggregateSnapshotTrend(rows: SnapshotRow[], tailGraceDays = TAIL
             types: [...have.keys()].sort(),
         });
     }
+    if (opts.windowStart) {
+        const w = opts.windowStart;
+        return {points: points.filter((p) => p.date >= w), omitted: omitted.filter((d) => d >= w)};
+    }
     return {points, omitted};
 }
 
@@ -136,3 +155,30 @@ export const TREND_GAP_NOTE = "Dashed = days an asset had no price, left out (ne
 export const TREND_EMPTY_HINT =
     "One snapshot of every asset is taken each night. The line appears once two complete days exist; "
     + "a day where any asset had no price is left out, not filled in.";
+
+/** Live summary key → snapshot investmentType (InvestmentSnapshotTask names). */
+export const SNAPSHOT_TYPE: Record<string, string> = {
+    stocks: "Stocks", mf: "MF", nps: "NPS", epf: "EPF", ppf: "PPF", gold: "Gold",
+};
+
+/**
+ * Snapshot types held NOW, from the six live summaries, or null when any
+ * summary hasn't loaded (caller then treats every type as held).
+ * MSN: invested (totalValue) > 0. EPF/PPF/Gold: any deposit, or net ≠ 0.
+ */
+export function heldSnapshotTypes(
+    summaries: Record<string, unknown>,
+    loaded: (key: string) => boolean,
+): Set<string> | null {
+    const out = new Set<string>();
+    for (const [key, type] of Object.entries(SNAPSHOT_TYPE)) {
+        if (!loaded(key)) return null;
+        const s = (summaries[key] ?? {}) as {totalValue?: unknown; net?: unknown; deposits?: unknown};
+        const isMsn = key === "stocks" || key === "mf" || key === "nps";
+        const held = isMsn
+            ? Number(s.totalValue) > 0
+            : (Array.isArray(s.deposits) && s.deposits.length > 0) || (Number(s.net) || 0) !== 0;
+        if (held) out.add(type);
+    }
+    return out;
+}

@@ -287,38 +287,42 @@ export async function markDigestRead(date: string): Promise<WealthDigest> {
  */
 export type { PortfolioTrendPoint } from "./wealthDigestNormalizers";
 import {
-  aggregateSnapshotTrend,
   istDateDaysAgo,
   readSnapshotRows,
-  type AllAssetTrend,
+  TREND_LEAD_IN_DAYS,
+  type SnapshotRow,
 } from "../utils/snapshotTrend";
 export type { AllAssetTrend, AllAssetTrendPoint } from "../utils/snapshotTrend";
 
 /**
- * ak-52lq: all-asset portfolio value trend (replaces the stocks-only
- * /investment-snapshot/history chart). Contract:
+ * ak-52lq: rows for the all-asset portfolio value trend (replaces the
+ * stocks-only /investment-snapshot/history chart). Contract:
  *   GET /fetchInvestmentSnapshots?dateFrom=YYYY-MM-DD
  *   → {snapshots: [{date, investmentType, totalInvested, currentValue,
  *                   profit, profitPercent}, ...]}   (one row per date × asset)
- * Rows are summed per date by `aggregateSnapshotTrend`, which omits a day
- * when an asset held around it has no row (never a fake dip).
+ * Fetches TREND_LEAD_IN_DAYS before the window so the aggregator knows
+ * what was held at the window's left edge; aggregate with
+ * `aggregateSnapshotTrend(rows, {held, windowStart})` (hooks/useAllAssetTrend).
  *
- * 404 → empty (safe no-op); any other non-2xx → `WealthDigestError`.
+ * 404 → no rows (safe no-op); any other non-2xx → `WealthDigestError`.
  */
-export async function fetchAllAssetTrend(days = 90): Promise<AllAssetTrend> {
-  const dateFrom = istDateDaysAgo(days);
+export async function fetchSnapshotRows(
+  days = 90
+): Promise<{ rows: SnapshotRow[]; windowStart: string }> {
+  const windowStart = istDateDaysAgo(days);
+  const dateFrom = istDateDaysAgo(days + TREND_LEAD_IN_DAYS);
   const res = await authedFetch(
     `fetchInvestmentSnapshots?dateFrom=${encodeURIComponent(dateFrom)}`
   );
   if (res.status === 404) {
-    return { points: [], omitted: [] };
+    return { rows: [], windowStart };
   }
   if (!res.ok) {
     throw new WealthDigestError(
       res.status,
       "transient",
-      `fetchAllAssetTrend failed: ${res.status}`
+      `fetchSnapshotRows failed: ${res.status}`
     );
   }
-  return aggregateSnapshotTrend(readSnapshotRows(await res.json()));
+  return { rows: readSnapshotRows(await res.json()), windowStart };
 }

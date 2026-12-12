@@ -504,7 +504,7 @@ export const KiteProvider: React.FC<{children: ReactNode}> = ({children}) => {
     // available (saves a round-trip); falls back to /kite/login-url if
     // the status response omitted it (defensive). The redirect replaces
     // the current page — on return App.tsx's existing OAuth callback
-    // handler takes over (generateKiteSession + syncHoldings).
+    // handler takes over (generateKiteSession only; holdings sync is preview → apply, ak-52lq).
     const beginReconnect = useCallback(async () => {
         try {
             dispatch({type: 'SET_LOADING', payload: {key: 'auth', value: true}});

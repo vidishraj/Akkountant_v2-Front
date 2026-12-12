@@ -2,7 +2,14 @@
 //   npx esbuild src/utils/snapshotTrend.check.ts --bundle --platform=node --format=esm \
 //     --outfile=/tmp/snapshotTrend.check.mjs && node /tmp/snapshotTrend.check.mjs
 // Synthetic values only.
-import {aggregateSnapshotTrend, istDateDaysAgo, readSnapshotRows, type SnapshotRow} from "./snapshotTrend.ts";
+import {
+    aggregateSnapshotTrend,
+    heldSnapshotTypes,
+    istDateDaysAgo,
+    readSnapshotRows,
+    type SnapshotRow,
+    type TrendOptions,
+} from "./snapshotTrend.ts";
 
 let failures = 0;
 const check = (label: string, actual: unknown, expected: unknown): void => {
@@ -15,7 +22,8 @@ const check = (label: string, actual: unknown, expected: unknown): void => {
 };
 const r = (date: string, investmentType: string, currentValue: number, totalInvested = currentValue): SnapshotRow =>
     ({date, investmentType, currentValue, totalInvested});
-const dates = (rows: SnapshotRow[], grace?: number) => aggregateSnapshotTrend(rows, grace).points.map((p) => p.date);
+const dates = (rows: SnapshotRow[], opts?: TrendOptions) => aggregateSnapshotTrend(rows, opts).points.map((p) => p.date);
+const held = (...t: string[]) => new Set(t);
 
 // ── reading the wire ──
 check("wrapped {snapshots}", readSnapshotRows({snapshots: [
@@ -63,14 +71,51 @@ const sold = [
     r("2026-12-02", "Stocks", 100),
     r("2026-12-10", "Stocks", 100),
 ];
-check("asset gone > grace days: later days complete", dates(sold), ["2026-12-01", "2026-12-02", "2026-12-10"]);
+check("asset NOT held now (live) → sold after its last row; later days complete",
+    dates(sold, {held: held("Stocks")}), ["2026-12-01", "2026-12-02", "2026-12-10"]);
+check("held set unknown → every seen asset counts as held (gaps, never a drop)",
+    dates(sold, {held: null}), ["2026-12-01"]);
+
+// ── review M1 probe: a HELD asset skipped for days must never drop the total ──
+const skipRun = [
+    r("2026-12-01", "Stocks", 100), r("2026-12-01", "MF", 1000),
+    r("2026-12-02", "Stocks", 100), r("2026-12-02", "MF", 1000),
+    r("2026-12-03", "Stocks", 100), // MF unpriced → task skipped it, 4 days running
+    r("2026-12-04", "Stocks", 100),
+    r("2026-12-05", "Stocks", 100),
+    r("2026-12-06", "Stocks", 100),
+];
+const probe = aggregateSnapshotTrend(skipRun, {held: held("Stocks", "MF")});
+check("M1 probe: held MF skipped 4 days → those days omitted (was 1100 → 100)",
+    [probe.points.map((p) => [p.date, p.value]), probe.omitted],
+    [[["2026-12-01", 1100], ["2026-12-02", 1100]], ["2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06"]]);
+check("M1 probe: no point is ever below the full total", probe.points.every((p) => p.value === 1100), true);
+
+// ── review M1, left edge: lead-in rows make a held asset count from the window start ──
+const leftEdge = [
+    r("2026-11-20", "Stocks", 100), r("2026-11-20", "MF", 1000), // lead-in (before the window)
+    r("2026-12-01", "Stocks", 100), // window starts 12-01; MF's first-day row is missing
+    r("2026-12-02", "Stocks", 100), r("2026-12-02", "MF", 1000),
+];
+const le = aggregateSnapshotTrend(leftEdge, {held: held("Stocks", "MF"), windowStart: "2026-12-01"});
+check("left edge: missing first-day row is a gap, not 'not yet bought'", [le.points.map((p) => [p.date, p.value]), le.omitted],
+    [[["2026-12-02", 1100]], ["2026-12-01"]]);
+check("left edge: lead-in points are not shown", le.points.some((p) => p.date < "2026-12-01"), false);
 const tailSkip = [
     r("2026-12-01", "Stocks", 100), r("2026-12-01", "MF", 50),
     r("2026-12-02", "Stocks", 100), r("2026-12-02", "MF", 50),
     r("2026-12-03", "Stocks", 100), // MF skipped on the newest day
 ];
-check("newest day missing an asset (within grace) → omitted, no tail dip", dates(tailSkip), ["2026-12-01", "2026-12-02"]);
-check("grace 0 → treated as sold", dates(tailSkip, 0), ["2026-12-01", "2026-12-02", "2026-12-03"]);
+check("right edge: newest day missing a held asset → omitted, no tail dip",
+    dates(tailSkip, {held: held("Stocks", "MF")}), ["2026-12-01", "2026-12-02"]);
+
+// ── held set from the live summaries ──
+const sums = {
+    stocks: {totalValue: 900}, mf: {totalValue: 0}, nps: {totalValue: 10},
+    epf: {deposits: [{}], net: 5}, ppf: {deposits: [], net: 0}, gold: {deposits: [], net: 12},
+};
+check("held from summaries", [...(heldSnapshotTypes(sums, () => true) ?? [])].sort(), ["EPF", "Gold", "NPS", "Stocks"]);
+check("any summary not loaded → null (unknown)", heldSnapshotTypes(sums, (k) => k !== "gold"), null);
 check("empty → empty", aggregateSnapshotTrend([]), {points: [], omitted: []});
 check("duplicate (date,type) → last wins, not double", aggregateSnapshotTrend([r("2026-12-01", "MF", 5), r("2026-12-01", "MF", 7)]).points[0].value, 7);
 

@@ -1,8 +1,6 @@
-import React, {useEffect, useMemo, useState} from "react";
-import {
-    PortfolioTrendPoint,
-    fetchAllAssetTrend,
-} from "../../services/wealthDigestService";
+import React, {useMemo} from "react";
+import {PortfolioTrendPoint} from "../../services/wealthDigestService";
+import {useAllAssetTrend} from "../../hooks/useAllAssetTrend";
 import {formatCompact} from "./formatters";
 import style from "./WealthDigest.module.scss";
 import {TREND_EMPTY_HINT, TREND_GAP_NOTE} from "../../utils/snapshotTrend";
@@ -121,26 +119,9 @@ function buildTrendPaths(points: PortfolioTrendPoint[]): TrendPaths | null {
 }
 
 const PortfolioTrendChart: React.FC<PortfolioTrendChartProps> = ({days = 90}) => {
-    const [points, setPoints] = useState<PortfolioTrendPoint[] | null>(null);
-    const [loading, setLoading] = useState(true);
-
-    useEffect(() => {
-        let cancelled = false;
-        setLoading(true);
-        fetchAllAssetTrend(days)
-            .then((t) => {
-                if (!cancelled) setPoints(t.points);
-            })
-            .catch(() => {
-                if (!cancelled) setPoints([]);
-            })
-            .finally(() => {
-                if (!cancelled) setLoading(false);
-            });
-        return () => {
-            cancelled = true;
-        };
-    }, [days]);
+    // ak-52lq review M1: "held" from the live summaries (hooks/useAllAssetTrend).
+    const points: PortfolioTrendPoint[] | null = useAllAssetTrend(days);
+    const loading = points === null;
 
     const paths = useMemo(() => (points ? buildTrendPaths(points) : null), [points]);
 
