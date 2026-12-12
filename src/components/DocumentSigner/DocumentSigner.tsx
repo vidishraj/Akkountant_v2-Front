@@ -6,7 +6,7 @@ import {useMessage} from "../../contexts/MessageContext";
 import useModalA11y from "../../hooks/useModalA11y";
 import ownStyles from "../InvoiceSigner/InvoiceSigner.module.scss";
 import {SignatureLibraryPanel, SignLegalPanel} from "../SignatureLibrary/SignatureLibrary";
-import {signatureDataUrl} from "../../utils/signatureUrl";
+import {signatureDataUrl, uploadedSignatureUrl} from "../../utils/signatureUrl";
 // ak-phfs: destructive-gate classes land in a local SCSS file (not
 // InvoiceSigner.module.scss) so this bead stays independent of ak-17w0
 // per the ak-zyli N3/N4 parallel-development spec.
@@ -81,7 +81,7 @@ const DocumentSigner = () => {
         };
     }, [pdfBlobUrl]);
 
-    const loadSignatures = async () => {
+    const loadSignatures = async (): Promise<Signature[]> => {
         try {
             const fetched = await fetchUserSignatures();
             setSignatures(fetched);
@@ -89,8 +89,10 @@ const DocumentSigner = () => {
                 const defaultSig = fetched.find(s => s.is_default);
                 setSelectedSignature(getSignatureDataUrl(defaultSig || fetched[0]));
             }
+            return fetched;
         } catch {
             setPayload({type: "error", message: "Failed to load signatures"});
+            return [];
         }
     };
 
@@ -111,8 +113,9 @@ const DocumentSigner = () => {
         try {
             setUploading(true);
             const resp = await uploadSignature(file);
-            await loadSignatures();
-            setSelectedSignature(getSignatureDataUrl(resp));
+            // ak-ds0q: the upload response has no image; select it from the refreshed list.
+            const url = uploadedSignatureUrl(await loadSignatures(), resp);
+            if (url) setSelectedSignature(url);
             setPayload({type: "success", message: "Signature uploaded!"});
         } catch {
             setPayload({type: "error", message: "Failed to upload signature"});

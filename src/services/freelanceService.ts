@@ -679,7 +679,8 @@ export async function uploadSignature(
             },
         })
     );
-    return response.data;
+    // ak-ds0q: the BE wraps the record ({signature: {...}}, no image data).
+    return (response.data?.signature ?? response.data) as UploadSignatureResponse;
 }
 
 /**

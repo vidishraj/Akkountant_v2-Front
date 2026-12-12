@@ -699,7 +699,8 @@ export interface Signature {
 export interface UploadSignatureResponse {
     id: string;
     name: string;
-    signature_data: string; // Base64 encoded image data
+    // ak-ds0q: the BE upload response omits the image (include_data=False).
+    signature_data?: string;
     signature_type: string; // 'image'
     is_default: boolean;
     user_id: string;

@@ -12,7 +12,7 @@ import {useMessage} from "../../contexts/MessageContext";
 import useModalA11y from "../../hooks/useModalA11y";
 import ownStyles from "./InvoiceSigner.module.scss";
 import {SignatureLibraryPanel, SignLegalPanel} from "../SignatureLibrary/SignatureLibrary";
-import {signatureDataUrl} from "../../utils/signatureUrl";
+import {signatureDataUrl, uploadedSignatureUrl} from "../../utils/signatureUrl";
 import SignaturePlacer from "./SignaturePlacer";
 
 const InvoiceSigner = () => {
@@ -72,7 +72,7 @@ const InvoiceSigner = () => {
         };
     }, [previewUrl]);
 
-    const loadSignatures = async () => {
+    const loadSignatures = async (): Promise<Signature[]> => {
         try {
             const fetchedSignatures = await fetchUserSignatures();
             setSignatures(fetchedSignatures);
@@ -81,9 +81,11 @@ const InvoiceSigner = () => {
                 const defaultSig = fetchedSignatures.find(s => s.is_default);
                 setSelectedSignature(getSignatureDataUrl(defaultSig || fetchedSignatures[0]));
             }
+            return fetchedSignatures;
         } catch (error) {
             console.error("Error loading signatures:", error);
             setPayload({type: "error", message: "Failed to load signatures from server"});
+            return [];
         }
     };
 
@@ -114,8 +116,9 @@ const InvoiceSigner = () => {
         try {
             setUploading(true);
             const uploadResponse = await uploadSignature(file);
-            await loadSignatures();
-            setSelectedSignature(getSignatureDataUrl(uploadResponse));
+            // ak-ds0q: the upload response has no image; select it from the refreshed list.
+            const url = uploadedSignatureUrl(await loadSignatures(), uploadResponse);
+            if (url) setSelectedSignature(url);
             setPayload({type: "success", message: "Signature uploaded successfully!"});
         } catch (error) {
             setPayload({type: "error", message: "Failed to upload signature to server"});
