@@ -27,13 +27,15 @@ check("garbage → {} (tiles show —)", [unwrapKiteMargins(null), unwrapKiteMar
     [{}, {}, {margins: []}]);
 
 // ── Transactions tab ──
-const st = (rowCount: number, loading: boolean, error: boolean, buyId: unknown) => transactionsTabState({rowCount, loading, error, buyId});
+const st = (rowCount: number, loading: boolean, error: boolean, buyId: unknown, isStocks = true) =>
+    transactionsTabState({rowCount, loading, error, buyId, isStocks});
 check("rows win", st(3, true, true, "CUSTOM-ab12"), "rows");
 check("failed fetch → error (not an empty table)", st(0, false, true, "B1"), "error");
 check("loading", st(0, true, false, "B1"), "loading");
 check("Kite-synced lot with no rows → explained", st(0, false, false, "CUSTOM-ab12"), "empty-kite");
 check("statement lot with no rows → plain empty", st(0, false, false, "B1"), "empty");
 check("numeric buyId → plain empty", st(0, false, false, 42), "empty");
+check("review m1: CUSTOM- id outside Stocks → plain empty (no Kite label)", st(0, false, false, "CUSTOM-ab12", false), "empty");
 check("kite copy", TRANSACTIONS_TEXT["empty-kite"], "Synced from Kite — no trade history recorded.");
 
 if (failures > 0) {

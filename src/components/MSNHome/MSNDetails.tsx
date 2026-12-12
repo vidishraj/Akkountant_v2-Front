@@ -90,6 +90,7 @@ const MSNDetails: React.FC<MSNDetailsProps> = ({details, displayName, pledge, co
         loading: Boolean(txLoader?.transactions),
         error: Boolean(txLoader?.transactionsError),
         buyId: details?.buyID,
+        isStocks: state.selectedCard.stocks,
     });
 
     const CLR_GAIN = "oklch(0.80 0.13 155)";

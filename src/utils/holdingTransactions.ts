@@ -13,11 +13,15 @@ export function transactionsTabState(input: {
     loading: boolean;
     error: boolean;
     buyId: unknown;
+    /** Review m1: only Stocks lots come from Kite; never label MF/NPS that way. */
+    isStocks: boolean;
 }): TransactionsTabState {
     if (input.rowCount > 0) return "rows";
     if (input.error) return "error";
     if (input.loading) return "loading";
-    return typeof input.buyId === "string" && input.buyId.startsWith(KITE_LOT_PREFIX) ? "empty-kite" : "empty";
+    return input.isStocks && typeof input.buyId === "string" && input.buyId.startsWith(KITE_LOT_PREFIX)
+        ? "empty-kite"
+        : "empty";
 }
 
 export const TRANSACTIONS_TEXT: Record<Exclude<TransactionsTabState, "rows">, string> = {
