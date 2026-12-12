@@ -53,7 +53,18 @@ export async function getFirebaseAuthHeader(): Promise<string | null> {
     return resolveIdToken(user);
 }
 
+// ak-ds0q (audit ak-5pas): App calls this from its render body, and App
+// re-renders on every toast, route change and Kite update. Each call used to
+// add ANOTHER request + response interceptor, so every request fetched the
+// Firebase token N times and session-expiry fired N times. Install once.
+let interceptorsInstalled = false;
+
+/** True once the interceptors are installed (for checks). */
+export const axiosInterceptorsInstalled = (): boolean => interceptorsInstalled;
+
 export const setupAxiosInterceptors = () => {
+    if (interceptorsInstalled) return;
+    interceptorsInstalled = true;
     axios.interceptors.request.use(
         async (config) => {
             if (config.params && config.params.clearCacheEntry && config.id) {
