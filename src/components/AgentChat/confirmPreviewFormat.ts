@@ -154,6 +154,8 @@ export const OUTCOME_ICON: Record<OutcomeStatus, string> = {
  * - web_fetch_prior_in_turn: a write after a web fetch in the same turn.
  * - attachment_in_turn (ak-0uex): a write in a turn that carried an
  *   attachment; attachment text is untrusted, so every write asks first.
+ * - consult_in_turn (BE ak-4lb5): a write after the agent consulted another
+ *   agent this turn; it always asks first.
  */
 export function confirmReasonNote(reason: string | undefined): {icon: string; text: string} | null {
     switch (reason) {
@@ -166,6 +168,11 @@ export function confirmReasonNote(reason: string | undefined): {icon: string; te
             return {
                 icon: "ph ph-globe",
                 text: "This change follows a web lookup in this reply. Check the details before applying.",
+            };
+        case "consult_in_turn":
+            return {
+                icon: "ph ph-users-three",
+                text: "This change follows data from another assistant. Check the details before applying.",
             };
         case "attachment_in_turn":
             return {

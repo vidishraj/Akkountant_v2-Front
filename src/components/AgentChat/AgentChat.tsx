@@ -22,6 +22,7 @@ import {
 import { confirmReasonNote, formatPreviewField, opVerb, OUTCOME_ICON } from "./confirmPreviewFormat";
 import { confirmKey, enqueueConfirm, removeConfirm } from "./confirmQueue";
 import { assistantTurnContent } from "./turnContent";
+import { consultStep, type Step } from "./consultStep";
 import DegradedDedupBanner from "../DegradedDedupBanner/DegradedDedupBanner";
 import styles from "./AgentChat.module.scss";
 import { useAgentChatBridge } from "../../contexts/AgentChatBridgeContext";
@@ -113,7 +114,8 @@ interface ChatMessage {
   attachments?: AttachmentMeta[];
   // ak-wzgi (I6): finished tool steps for this assistant reply (display
   // only — never sent back to /agent/chat).
-  steps?: string[];
+  // ak-zc6n: a step is a tool label (string) or a structured consult step.
+  steps?: Step[];
 }
 
 interface ConfirmState {
@@ -799,7 +801,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
       let turnDedupRows = 0;
 
       // ak-wzgi (I6): finished tool steps for this reply, in order.
-      const turnSteps: string[] = [];
+      const turnSteps: Step[] = [];
 
       let fullText = "";
       // Per-turn accumulator that captures the interleaved order of text
@@ -878,6 +880,10 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
             setActiveTool(tool);
             const label = TOOL_LABELS[tool] || tool;
             if (turnSteps[turnSteps.length - 1] !== label) turnSteps.push(label);
+          },
+          // ak-zc6n (BE ak-4lb5): one step per consult (never deduped).
+          onConsult: (c) => {
+            turnSteps.push(consultStep(c));
           },
           onConfirm: (tool, input, message, destructiveness, confirmId, extra) => {
             setActiveTool(null);
@@ -1423,8 +1429,20 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
                   <ul className={styles.steps} aria-label="Steps taken">
                     {msg.steps.map((st, si) => (
                       <li key={si} className={styles.step}>
-                        <i className="ph ph-check-circle" aria-hidden />
-                        {shown(st)}
+                        {typeof st === "string" ? (
+                          <>
+                            <i className="ph ph-check-circle" aria-hidden />
+                            {shown(st)}
+                          </>
+                        ) : (
+                          <>
+                            <i className={st.ok ? "ph ph-users-three" : "ph ph-warning-circle"} aria-hidden />
+                            <span>
+                              {shown(st.label)}
+                              {st.note && <span className={styles.stepNote}> · {st.note}</span>}
+                            </span>
+                          </>
+                        )}
                       </li>
                     ))}
                   </ul>

@@ -21,9 +21,16 @@ export interface SSEEvent {
     | "conversation_id"
     | "file_attachment"
     | "outcome"
-    | "ingest_notice";
+    | "ingest_notice"
+    | "consult";
   content?: string;
   tool?: string;
+  // ak-zc6n (BE ak-4lb5): `consult` event — another agent was asked (read-only).
+  agent?: string;
+  agent_label?: string;
+  // (`status` is shared with `outcome`; the consult case reads it as a string.)
+  duration_ms?: number;
+  tools_used?: number;
   input?: Record<string, unknown>;
   message?: string;
   mutations?: string[];
@@ -236,6 +243,8 @@ export interface StreamedFileAttachment {
 interface StreamCallbacks {
   onText: (content: string) => void;
   onToolExec: (tool: string, input: Record<string, unknown>) => void;
+  // ak-zc6n (BE ak-4lb5): the agent consulted another agent (ask_agent).
+  onConsult?: (consult: {agent?: string; agent_label?: string; status?: string; duration_ms?: number}) => void;
   // ak-z8uc: `confirmId` is the ak-dixt server-signed token from the
   // confirm SSE event's `confirm_id` field. Undefined on pre-ak-dixt
   // BE payloads; the caller falls back to the legacy name-list path
@@ -496,6 +505,14 @@ export async function streamAgentChat(
             break;
           case "tool_exec":
             callbacks.onToolExec(event.tool || "", event.input || {});
+            break;
+          case "consult":
+            callbacks.onConsult?.({
+              agent: event.agent,
+              agent_label: event.agent_label,
+              status: typeof event.status === "string" ? (event.status as string) : undefined,
+              duration_ms: event.duration_ms,
+            });
             break;
           case "confirm":
             callbacks.onConfirm(
