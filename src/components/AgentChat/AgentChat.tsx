@@ -2,6 +2,8 @@ import { Fragment, useState, useRef, useEffect, useCallback } from "react";
 import { useAmountsHidden } from "../../contexts/PrivacyContext";
 import { maskAmountsInText } from "../../utils/maskAmounts";
 import ReactMarkdown from "react-markdown";
+// ak-551j: never fetch images from model output (exfil path); links open safely.
+import { SAFE_MARKDOWN_COMPONENTS } from "../SafeMarkdown/safeMarkdown";
 import remarkGfm from "remark-gfm";
 import {
   streamAgentChat,
@@ -1429,7 +1431,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
                 )}
                 {typeof msg.content === "string" ? (
                   msg.role === "assistant" ? (
-                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                    <ReactMarkdown remarkPlugins={[remarkGfm]} components={SAFE_MARKDOWN_COMPONENTS}>
                       {shown(msg.content)}
                     </ReactMarkdown>
                   ) : (
@@ -1442,7 +1444,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
                   msg.content.map((block, bi) =>
                     block.type === "text" ? (
                       msg.role === "assistant" ? (
-                        <ReactMarkdown key={bi} remarkPlugins={[remarkGfm]}>
+                        <ReactMarkdown key={bi} remarkPlugins={[remarkGfm]} components={SAFE_MARKDOWN_COMPONENTS}>
                           {shown(block.text)}
                         </ReactMarkdown>
                       ) : (
@@ -1483,7 +1485,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
 
             {streamedText && (
               <div className={styles.streamingIndicator}>
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                <ReactMarkdown remarkPlugins={[remarkGfm]} components={SAFE_MARKDOWN_COMPONENTS}>
                   {shown(streamedText)}
                 </ReactMarkdown>
               </div>

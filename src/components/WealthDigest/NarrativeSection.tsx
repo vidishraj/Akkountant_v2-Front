@@ -1,5 +1,6 @@
 import React, {useLayoutEffect, useRef, useState} from "react";
 import ReactMarkdown from "react-markdown";
+import {SAFE_MARKDOWN_COMPONENTS} from "../SafeMarkdown/safeMarkdown";
 import remarkGfm from "remark-gfm";
 import {stripDisclaimer} from "./formatters";
 import style from "./WealthDigest.module.scss";
@@ -47,6 +48,8 @@ const NarrativeSection: React.FC<NarrativeSectionProps> = ({text: rawText}) => {
                 <ReactMarkdown
                     remarkPlugins={[remarkGfm]}
                     components={{
+                        // ak-551j: no auto-fetched images, safe links (model output).
+                        ...SAFE_MARKDOWN_COMPONENTS,
                         strong: ({children, ...rest}) => {
                             const raw = React.Children.toArray(children)
                                 .map((c) => (typeof c === "string" ? c : ""))
