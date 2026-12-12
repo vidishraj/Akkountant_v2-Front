@@ -326,7 +326,8 @@
 }
 
 .txnRow {
-    /* Button reset without `all: unset` (that would wipe the shared grid above). */
+    /* ak-glom: a focusable role="row" div (was a <button>); the resets stay so the
+       shared grid above isn't wiped (no `all: unset`). */
     appearance: none;
     border: 0;
     margin: 0;
@@ -445,10 +446,6 @@
 }
 
 /* ak-inli hide-amounts: blur keeps the shape, unreadable at a distance. */
-.amountHidden {
-    filter: blur(5px);
-}
-
 /* ──────────────────────────── empty panel ──────────────────────────── */
 
 .emptyPanel {

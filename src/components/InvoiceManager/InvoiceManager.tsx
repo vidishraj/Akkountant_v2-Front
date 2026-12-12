@@ -13,7 +13,7 @@ import useModalA11y from "../../hooks/useModalA11y";
 import ownStyles from "./InvoiceManager.module.scss";
 import RecordPaymentDialog, {PaymentTarget} from "../RecordPayment/RecordPaymentDialog";
 import {prefillAmount} from "../../utils/recordPayment";
-import {INVOICE_CURRENCIES, formatMoney} from "../../utils/currencySymbol";
+import {INVOICE_CURRENCIES, displayMoney} from "../../utils/currencySymbol";
 import InvoicePaymentsLedger from "./InvoicePaymentsLedger";
 
 /**
@@ -667,7 +667,7 @@ const InvoiceManager = ({
                                         <td className={ownStyles.muted400}>{invoice.projectName || '—'}</td>
                                         <td>{invoice.to?.name || '—'}</td>
                                         <td className={`${ownStyles.right} ${ownStyles.nowrap}`}>
-                                            {formatMoney(invoice.total, invoice.currency)}
+                                            {displayMoney(invoice.total, invoice.currency)}
                                         </td>
                                         <td className={ownStyles.center}>
                                             <select
@@ -869,10 +869,10 @@ const InvoiceManager = ({
                                             <span>{item.description || '—'}</span>
                                             <span className={ownStyles.alignRight}>{item.quantity}</span>
                                             <span className={ownStyles.alignRight}>
-                                                {formatMoney((item.rate ?? 0), detailInvoice.currency)}
+                                                {displayMoney((item.rate ?? 0), detailInvoice.currency)}
                                             </span>
                                             <span className={ownStyles.alignRight}>
-                                                {formatMoney((item.amount ?? 0), detailInvoice.currency)}
+                                                {displayMoney((item.amount ?? 0), detailInvoice.currency)}
                                             </span>
                                         </div>
                                     ))}
@@ -884,17 +884,17 @@ const InvoiceManager = ({
                             <span className={ownStyles.drawerSectionTitle}>Totals</span>
                             <dl className={ownStyles.drawerDL}>
                                 <dt>Subtotal</dt>
-                                <dd>{formatMoney(detailInvoice.subtotal, detailInvoice.currency)}</dd>
+                                <dd>{displayMoney(detailInvoice.subtotal, detailInvoice.currency)}</dd>
                                 {detailInvoice.tax && detailInvoice.tax.amount > 0 && (
                                     <>
                                         {/* ak-0und: tax.rate is already a percent (BE tax_rate_pct); the old ×100 showed 18% as 1800%. */}
                                         <dt>Tax ({Number(detailInvoice.tax.rate).toFixed(2)}%)</dt>
-                                        <dd>{formatMoney(detailInvoice.tax.amount, detailInvoice.currency)}</dd>
+                                        <dd>{displayMoney(detailInvoice.tax.amount, detailInvoice.currency)}</dd>
                                     </>
                                 )}
                                 <dt className={ownStyles.totalRow}>Total</dt>
                                 <dd className={ownStyles.totalRow}>
-                                    {formatMoney(detailInvoice.total, detailInvoice.currency)}
+                                    {displayMoney(detailInvoice.total, detailInvoice.currency)}
                                 </dd>
                             </dl>
                         </section>

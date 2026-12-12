@@ -10,7 +10,7 @@ import {
     removeWatchlistItem,
     updateWatchlistNote,
 } from "../../services/watchlistService.ts";
-import {formatCurrency} from "../WealthDigest/formatters.ts";
+import {formatCurrency, isMoneyMasked, signedMoney} from "../WealthDigest/formatters.ts";
 import type {
     KiteInstrumentSearchResult,
     WatchlistItem,
@@ -312,7 +312,7 @@ const Watchlist = () => {
                                 ? (dayChange / close) * 100
                                 : null;
                         const dayColor =
-                            dayChange === null
+                            dayChange === null || isMoneyMasked()
                                 ? "var(--color-neutral-500)"
                                 : dayChange >= 0
                                 ? CLR_GAIN
@@ -358,7 +358,7 @@ const Watchlist = () => {
                                         >
                                             {dayChange === null
                                                 ? "—"
-                                                : `${dayChange >= 0 ? "+" : "−"}₹${formatCurrency(Math.abs(dayChange))}`}
+                                                : `${signedMoney(dayChange)}`}
                                             {dayChangePct !== null && (
                                                 <span className={style.dayPct}>
                                                     {" "}({dayChangePct >= 0 ? "+" : "−"}

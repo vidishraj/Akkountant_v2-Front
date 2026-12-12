@@ -19,6 +19,7 @@ import {staleNote} from "../../utils/portfolioTotals.ts";
 import {DELETE_UNCHECKED_LABEL, KITE_UNVERIFIABLE_NOTE} from "../../utils/holdingDelete.ts";
 import style from "./MSNDetails.module.scss";
 import {TRANSACTIONS_TEXT, transactionsTabState} from "../../utils/holdingTransactions.ts";
+import {MONEY_DIGITS_MASK, isMoneyMasked, moneyColor, signedMoney} from "../WealthDigest/formatters.ts";
 
 const PRICE_UNAVAILABLE_TOOLTIP =
     "Live price could not be fetched from the data provider for this security.";
@@ -47,6 +48,7 @@ interface MSNDetailsProps {
 const priceOrDash = (v: unknown, digits = 2): string => {
     const n = typeof v === "number" ? v : Number(v);
     if (v === null || v === undefined || v === "" || !Number.isFinite(n) || n <= 0) return "—";
+    if (isMoneyMasked()) return `₹${MONEY_DIGITS_MASK}`; // ak-glom
     return `₹${n.toLocaleString("en-IN", {minimumFractionDigits: digits, maximumFractionDigits: digits})}`;
 };
 const textOrDash = (v: unknown): string =>
@@ -160,7 +162,8 @@ const MSNDetails: React.FC<MSNDetailsProps> = ({details, displayName, pledge, co
         if (state.selectedCard.nps) {
             if (!npsChange) return null;
             return {
-                rupee: `${npsChange.change >= 0 ? "+" : ""}${npsChange.change.toFixed(2)}`,
+                // ak-glom (M2/M3): masked, with no sign, while amounts are hidden.
+                rupee: isMoneyMasked() ? `₹${MONEY_DIGITS_MASK}` : `${npsChange.change >= 0 ? "+" : "−"}₹${Math.abs(npsChange.change).toFixed(2)}`,
                 percent: `${npsChange.pct.toFixed(2)}%`,
                 positive: npsChange.change >= 0,
             };
@@ -171,7 +174,7 @@ const MSNDetails: React.FC<MSNDetailsProps> = ({details, displayName, pledge, co
         if (!d.known || d.amount === null) return null;
         const signChar = d.direction < 0 ? "−" : "+";
         return {
-            rupee: `${signChar}₹${formatCurrency(Math.abs(d.amount))}`,
+            rupee: isMoneyMasked() ? `₹${MONEY_DIGITS_MASK}` : `${signChar}₹${formatCurrency(Math.abs(d.amount))}`,
             percent: d.percent !== null ? `${signChar}${Math.abs(d.percent).toFixed(2)}%` : "",
             positive: d.direction >= 0,
             disagree: d.sourcesDisagree,
@@ -296,7 +299,7 @@ const MSNDetails: React.FC<MSNDetailsProps> = ({details, displayName, pledge, co
                             {heroDayChange ? (
                                 <span
                                     className={style.heroPct}
-                                    style={{color: heroDayChange.positive ? CLR_GAIN : CLR_LOSS}}
+                                    style={{color: isMoneyMasked() ? undefined : heroDayChange.positive ? CLR_GAIN : CLR_LOSS}}
                                 >
                                     {heroDayChange.rupee}
                                     {heroDayChange.percent ? ` (${heroDayChange.percent})` : ""}
@@ -336,8 +339,8 @@ const MSNDetails: React.FC<MSNDetailsProps> = ({details, displayName, pledge, co
                     {priceUnavailable ? (
                         <span className={style.ivValueMuted}>—</span>
                     ) : (
-                        <span className={style.ivValue} style={{color: pnl >= 0 ? CLR_GAIN : CLR_LOSS}}>
-                            {pnl >= 0 ? "+" : "−"}₹{formatCurrency(Math.abs(pnl))}
+                        <span className={style.ivValue} style={{color: moneyColor(pnl, CLR_GAIN, CLR_LOSS)}}>
+                            {signedMoney(pnl)}
                         </span>
                     )}
                 </div>

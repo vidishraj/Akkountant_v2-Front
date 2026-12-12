@@ -27,6 +27,12 @@ import {MessageProvider} from "./contexts/MessageContext.tsx";
 import {AgentChatBridgeProvider} from "./contexts/AgentChatBridgeContext.tsx";
 import {WealthDigestProvider} from "./contexts/WealthDigestContext.tsx";
 import {KiteProvider} from "./contexts/KiteContext.tsx";
+import {PrivacyProvider} from "./contexts/PrivacyContext.tsx";
+import RouteFocus, {MAIN_CONTENT_ID} from "./components/RouteFocus/RouteFocus.tsx";
+import {installChunkReload} from "./utils/chunkReload.ts";
+
+// ak-glom (M5): reload once when a lazy chunk from an older deploy is gone.
+installChunkReload();
 import NotificationMessage from "./components/NotificationBanner/NotificationBanner.tsx";
 import ErrorBoundary from "./components/ErrorBoundary.tsx";
 import SessionExpiredDialog from "./components/SessionExpiredDialog/SessionExpiredDialog.tsx";
@@ -43,8 +49,12 @@ createRoot(document.getElementById("root")!).render(
                                 <MSNProvider>
                                     <KiteProvider>
                                         <WealthDigestProvider>
+                                        <PrivacyProvider>
                                         <NotificationMessage>
                                         <div className="layout">
+                                            {/* ak-glom a11y: skip link + focus/announce on route change. */}
+                                            <a className="skip-link" href={`#${MAIN_CONTENT_ID}`}>Skip to content</a>
+                                            <RouteFocus/>
                                             <div className="header"><Header/></div>
                                             <div className="content">
                                                 <ErrorBoundary>
@@ -52,7 +62,7 @@ createRoot(document.getElementById("root")!).render(
                                                         defaults flip to Nocturne tokens for the App
                                                         subtree. Header/footer keep the legacy chrome
                                                         until FE-1 moves them under this wrapper. */}
-                                                    <div className="nocturne">
+                                                    <div className="nocturne" id={MAIN_CONTENT_ID} tabIndex={-1}>
                                                         <App/>
                                                         {/* ak-p612: app-wide re-auth prompt. */}
                                                         <SessionExpiredDialog/>
@@ -64,6 +74,7 @@ createRoot(document.getElementById("root")!).render(
                                             </div>
                                         </div>
                                     </NotificationMessage>
+                                        </PrivacyProvider>
                                     </WealthDigestProvider>
                                     </KiteProvider>
                                 </MSNProvider>

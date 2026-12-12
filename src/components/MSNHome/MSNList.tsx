@@ -1,5 +1,6 @@
 import React, {useMemo} from "react";
 import {MSNListResponse} from "../../utils/interfaces.ts";
+import {isMoneyMasked, MONEY_DIGITS_MASK, signedMoney} from "../WealthDigest/formatters.ts";
 import {useMSNContext} from "../../contexts/MSNContext.tsx";
 import {
     formatCurrency,
@@ -328,11 +329,12 @@ const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey
                     const dayMain = !dayDisplay.known
                         ? "—"
                         : dayDisplay.amount !== null
-                            ? `${signChar}₹${formatCurrency(Math.abs(dayDisplay.amount))}`
+                            ? (isMoneyMasked() ? `₹${MONEY_DIGITS_MASK}` : `${signChar}₹${formatCurrency(Math.abs(dayDisplay.amount))}`)
                             : dayPct || "—";
                     const daySub = !dayDisplay.known ? "no basis" : dayDisplay.amount !== null ? dayPct : "";
+                    // ak-glom (M3): no gain/loss colour while amounts are hidden.
                     const dayClass =
-                        !dayDisplay.known || dayDisplay.direction === 0
+                        !dayDisplay.known || dayDisplay.direction === 0 || (isMoneyMasked() && dayDisplay.amount !== null)
                             ? style.muted
                             : dayDisplay.direction > 0
                                 ? style.pos
@@ -343,7 +345,7 @@ const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey
                             ? "Change vs last week"
                             : "Day change";
 
-                    const pnlClass = profit > 0 ? style.pos : profit < 0 ? style.neg : "";
+                    const pnlClass = isMoneyMasked() ? "" : profit > 0 ? style.pos : profit < 0 ? style.neg : "";
 
                     return (
                         <div key={rowKey} className={`${style.rowWrap} ${open ? style.rowWrapOpen : ""}`} role="rowgroup">
@@ -411,7 +413,7 @@ const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey
                                             ₹{formatCurrency(currentValue)}
                                         </span>
                                         <span role="cell" className={`${style.num} ${style.stack} ${pnlClass}`}>
-                                            <span>{profit >= 0 ? "+" : "−"}₹{formatCurrency(Math.abs(profit))}</span>
+                                            <span>{signedMoney(profit)}</span>
                                             <span className={style.small}>
                                                 {profitPercentage >= 0 ? "+" : "−"}{Math.abs(profitPercentage).toFixed(2)}%
                                             </span>

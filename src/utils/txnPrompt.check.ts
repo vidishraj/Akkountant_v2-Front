@@ -24,24 +24,17 @@ check("…and keeps its last 4 like the drawer", masked.memo.includes("6789"), t
 check("IDs revealed → memo verbatim", txnPromptParts({...base, revealIds: true}).memo, memo);
 check("amount shown with direction", masked.amount, "₹1,200.00 debit");
 
+// ak-glom review m4: the payload carries the REAL figure even while amounts are
+// hidden (the chat DISPLAY masks it); account numbers still follow revealIds.
 const hidden = txnPromptParts({...base, amountsHidden: true});
-check("amounts hidden → no figure in the prompt", /\d/.test(hidden.amount), false);
-check("amounts hidden → direction kept", hidden.amount, "a debit (amount hidden; read it from the reference)");
-check("amounts hidden, credit", txnPromptParts({...base, dir: txnDisplay("-50"), amountsHidden: true}).amount.startsWith("a credit"), true);
-check("amounts hidden, own transfer",
-    txnPromptParts({...base, dir: txnDisplay("25000", {ownTransfer: true}), amountsHidden: true}).amount,
-    "an own-account transfer out (amount hidden; read it from the reference)");
-check("own transfer shown", txnPromptParts({...base, dir: txnDisplay("-25000", {ownTransfer: true})}).amount, "₹25,000.00 own-account transfer in");
-check("amounts hidden → figures inside the memo masked too (review m1)",
-    txnPromptParts({...base, memo: "SALARY NOV Rs 85,000 CR", amountsHidden: true}).memo.includes("85,000"), false);
-check("amounts shown → memo figures kept", txnPromptParts({...base, memo: "SALARY NOV Rs 85,000 CR", revealIds: true}).memo, "SALARY NOV Rs 85,000 CR");
+check("amounts hidden → payload still has the real figure", hidden.amount, "₹1,200.00 debit");
+check("amounts hidden → account number still masked (IDs toggle)", hidden.memo.includes("50100123456789"), false);
+check("credit direction named", txnPromptParts({...base, dir: txnDisplay("-50")}).amount, "₹50.00 credit");
+check("own transfer out", txnPromptParts({...base, dir: txnDisplay("25000", {ownTransfer: true})}).amount, "₹25,000.00 own-account transfer out");
+check("own transfer in", txnPromptParts({...base, dir: txnDisplay("-25000", {ownTransfer: true})}).amount, "₹25,000.00 own-account transfer in");
+check("memo figures kept in the payload", txnPromptParts({...base, memo: "SALARY NOV Rs 85,000 CR", revealIds: true, amountsHidden: true}).memo, "SALARY NOV Rs 85,000 CR");
 check("unknown amount", txnPromptParts({...base, dir: null}).amount, "amount unknown");
 check("empty memo", txnPromptParts({...base, memo: "   "}).memo, "no description");
-check("both toggles: neither the number nor the figure leaks",
-    (() => {
-        const p = txnPromptParts({...base, amountsHidden: true});
-        return `${p.memo} ${p.amount}`.includes("50100123456789") || `${p.memo} ${p.amount}`.includes("1,200");
-    })(), false);
 
 if (failures > 0) {
     console.log(`\n${failures} txnPrompt check(s) FAILED`);

@@ -6,6 +6,7 @@ import {containsAccountId, maskAccountIds} from "../../utils/maskAccountIds.ts";
 import {EMAIL_IFRAME_SANDBOX, hardenEmailLinks, withEmailBodyCsp} from "../../utils/emailSandbox.ts";
 import useModalA11y from "../../hooks/useModalA11y.ts";
 import style from "./InvestmentEmails.module.scss";
+import {isMoneyMasked, MONEY_DIGITS_MASK} from "../WealthDigest/formatters.ts";
 
 /**
  * Investment emails tab (all asset pages). ak-fexn:
@@ -42,7 +43,7 @@ const formatSummary = (email: InvestmentEmail): string => {
     if (investments.length > 0) {
         const first = investments[0];
         const label = first.scheme_code || first.description || summary.service_type || "";
-        const amount = first.amount ? `₹${Number(first.amount).toLocaleString("en-IN")}` : "";
+        const amount = first.amount ? `₹${isMoneyMasked() ? MONEY_DIGITS_MASK : Number(first.amount).toLocaleString("en-IN")}` : "";
         const qty = first.quantity ? `${first.quantity} units` : "";
         const parts = [label, qty, amount].filter(Boolean);
         const extra = investments.length > 1 ? ` +${investments.length - 1} more` : "";

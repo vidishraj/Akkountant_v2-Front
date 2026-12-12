@@ -1,4 +1,6 @@
 import type {ConfirmPreview, ConfirmPreviewField, OutcomeStatus} from "../../services/agentService";
+import {isMoneyMasked, MONEY_DIGITS_MASK} from "../WealthDigest/formatters.ts";
+import {maskAmountsInText} from "../../utils/maskAmounts.ts";
 
 /**
  * ak-10f2: display formatting for the ak-2ye9 confirm preview. The BE sends
@@ -10,8 +12,12 @@ import type {ConfirmPreview, ConfirmPreviewField, OutcomeStatus} from "../../ser
 // inserts): those are INR. A field WITH `currency` is formatted in it.
 const MONEY_KEYS = new Set(["amount", "employee_amount", "employer_amount"]);
 
+// ak-glom (review M2): honours the app-wide Hide amounts switch like every
+// other money render (the stored / sent values are untouched).
 const inr = (n: number, maxDigits = 2): string =>
-    `₹${n.toLocaleString("en-IN", {minimumFractionDigits: 2, maximumFractionDigits: maxDigits})}`;
+    isMoneyMasked()
+        ? `₹${MONEY_DIGITS_MASK}`
+        : `₹${n.toLocaleString("en-IN", {minimumFractionDigits: 2, maximumFractionDigits: maxDigits})}`;
 
 // ak-rj34: symbols for the invoice currencies in use; any other code is shown
 // as the code itself ("SGD 1,200.00"), never a guessed "$" or "₹".
@@ -42,16 +48,43 @@ export interface PreviewRow {
     warn?: boolean;
 }
 
+/**
+ * ak-glom (review M3): numeric fields that are NOT money. While Hide amounts
+ * is on, every OTHER numeric field is masked (record_payment's inr_amount,
+ * inr_estimate, outstanding_before/after, overpaid_by, … and any future
+ * money field), not just a fixed key list; a field with a `currency` keeps
+ * its symbol and "≈"; text values go through maskAmountsInText.
+ */
+const NON_MONEY_NUMERIC = new Set([
+    "units", "quantity", "qty", "count", "days", "months", "year", "fx_rate", "rate_fx", "percent", "pct",
+]);
+/** m3: identifiers (buy_id, file_id, customer_id, id) stay visible so a delete card is identifiable. */
+const isNonMoneyKey = (key: string): boolean => NON_MONEY_NUMERIC.has(key) || /(^|_)id$/i.test(key);
+/** m4: a money value sent as a numeric STRING ("41500.50", "1,200"). */
+const NUMERIC_STRING = /^\s*[-−]?[\d,]*\.?\d+\s*$/;
+
+function currencySym(currency: string): string {
+    const code = (currency || "").trim().toUpperCase();
+    return Object.prototype.hasOwnProperty.call(CURRENCY_SYMBOL, code) ? CURRENCY_SYMBOL[code] : `${code} `;
+}
+
 export function formatPreviewField(f: ConfirmPreviewField): PreviewRow {
     const v = f.value;
     let value: string;
+    const hidden = isMoneyMasked();
+    const hasCurrency = typeof f.currency === "string" && f.currency.trim() !== "";
     if (Array.isArray(v)) {
-        value = v.join(", ");
+        value = v.map((x) => (hidden ? maskAmountsInText(String(x)) : String(x))).join(", ");
     } else if (typeof v === "boolean") {
         value = v ? "Yes" : "No";
-    } else if (typeof v === "number" && Number.isFinite(v) && typeof f.currency === "string" && f.currency.trim()) {
+    } else if (hidden && (typeof v === "number" ? Number.isFinite(v) : typeof v === "string" && NUMERIC_STRING.test(v))
+        && (hasCurrency || !isNonMoneyKey(f.key))) {
+        value = hasCurrency
+            ? `${f.approximate ? "≈ " : ""}${currencySym(f.currency as string)}${MONEY_DIGITS_MASK}`
+            : MONEY_KEYS.has(f.key) || f.key === "nav" ? `₹${MONEY_DIGITS_MASK}` : MONEY_DIGITS_MASK;
+    } else if (typeof v === "number" && Number.isFinite(v) && hasCurrency) {
         // ak-rj34: money in the field's own currency; "≈" when converted.
-        value = `${f.approximate ? "≈ " : ""}${formatMoney(v, f.currency)}`;
+        value = `${f.approximate ? "≈ " : ""}${formatMoney(v, f.currency as string)}`;
     } else if (typeof v === "number" && Number.isFinite(v)) {
         if (MONEY_KEYS.has(f.key)) value = inr(v);
         // NAV is stored unrounded (amount ÷ units); show up to 4 dp.
@@ -61,7 +94,7 @@ export function formatPreviewField(f: ConfirmPreviewField): PreviewRow {
     } else if (f.key === "status_after" && typeof v === "string" && Object.prototype.hasOwnProperty.call(STATUS_LABEL, v)) {
         value = STATUS_LABEL[v];
     } else {
-        value = String(v ?? "");
+        value = hidden ? maskAmountsInText(String(v ?? "")) : String(v ?? "");
     }
 
     const row: PreviewRow = {key: f.key, label: f.label, value};

@@ -1,9 +1,9 @@
-import {useCallback, useEffect} from "react";
+import {Suspense, useCallback, useEffect} from "react";
 import {Outlet} from "react-router-dom";
 import style from "../Investments/Investments.module.scss";
 import {useMSNContext} from "../../contexts/MSNContext.tsx";
 import {useInvestmentSummaries} from "../../hooks/useInvestmentSummaries.ts";
-import AgentChat from "../../components/AgentChat/AgentChat.tsx";
+import AgentChat from "../../components/AgentChat/LazyAgentChat.tsx";
 
 /**
  * Shell for the /investments route tree (hq-6hos Option B, re-ported onto
@@ -47,7 +47,11 @@ const Investments = () => {
 
     return (
         <div className={style.investmentsParentContainer}>
-            <Outlet/>
+            {/* ak-glom (m1): the landing / asset pages are lazy chunks; keep the
+                Investments shell and the drawer up while one loads. */}
+            <Suspense fallback={<div className={style.outletLoading} role="status">Loading…</div>}>
+                <Outlet/>
+            </Suspense>
             <AgentChat agentType="investment" onMutation={handleAgentMutation}/>
         </div>
     );

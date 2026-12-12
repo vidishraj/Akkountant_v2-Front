@@ -37,6 +37,7 @@
 //     `Akkountant-v2/tests/test_kite_holdings_fields.py` module docstring;
 //     see there for the authority citation.
 import {MSNListResponse} from "./interfaces.ts";
+import {isMoneyMasked, MONEY_DIGITS_MASK} from "../components/WealthDigest/formatters.ts";
 
 /** Broker average-price divergence (fraction) at/above which we surface a cross-check hint. */
 export const COST_BASIS_DIVERGENCE_THRESHOLD_PCT = 1;
@@ -428,8 +429,9 @@ export const formatQuantity = (quantity: number): string =>
         ? quantity.toString()
         : quantity.toLocaleString("en-IN", {minimumFractionDigits: 2, maximumFractionDigits: 2});
 
+// ak-glom: honours the app-wide Hide amounts switch.
 export const formatCurrency = (value: number): string =>
-    value.toLocaleString("en-IN", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    isMoneyMasked() ? MONEY_DIGITS_MASK : value.toLocaleString("en-IN", {minimumFractionDigits: 2, maximumFractionDigits: 2});
 
 /** Tooltip copy for the T+1 badge — settlement is normal flow, so keep the tone neutral. */
 export const buildT1Tooltip = (row: MSNListResponse, lastPrice: number): string => {

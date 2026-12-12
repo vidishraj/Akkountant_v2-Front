@@ -11,7 +11,9 @@
 // legacy or in another currency (shown "≈"). Readers return null on a
 // malformed payload so the UI shows "—", never a guessed 0.
 
-import {formatMoney} from "./currencySymbol";
+// ak-glom: on-screen ledger / ageing text honours the app-wide Hide amounts
+// switch (displayMoney); numeric payloads (undoBody) are untouched.
+import {displayMoney} from "./currencySymbol";
 
 export interface LedgerPayment {
     id: string;
@@ -98,7 +100,7 @@ export function readLedgerSummary(raw: unknown): LedgerSummary | null {
  */
 export function balanceText(s: LedgerSummary, v: number | null, fxDependent = false): string {
     if (v === null) return "—";
-    return `${fxDependent && s.balanceApproximate ? "≈ " : ""}${formatMoney(v, s.balanceCurrency)}`;
+    return `${fxDependent && s.balanceApproximate ? "≈ " : ""}${displayMoney(v, s.balanceCurrency)}`;
 }
 
 /** Overpayment this small on an INR (≈) basis may just be exchange-rate drift. */
@@ -121,9 +123,9 @@ export function isOverpaid(s: LedgerSummary): boolean {
  * original amount shows its INR amount alone.
  */
 export function paymentAmountText(p: LedgerPayment): string {
-    const inr = p.inrAmount !== null ? `${p.approximate ? "≈ " : ""}${formatMoney(p.inrAmount, "INR")}` : null;
+    const inr = p.inrAmount !== null ? `${p.approximate ? "≈ " : ""}${displayMoney(p.inrAmount, "INR")}` : null;
     if (p.originalAmount === null || !p.originalCurrency) return inr ?? "—";
-    const orig = formatMoney(p.originalAmount, p.originalCurrency);
+    const orig = displayMoney(p.originalAmount, p.originalCurrency);
     if (p.originalCurrency === "INR" || inr === null) return orig;
     const rate = p.fxRate !== null ? ` @ ${p.fxRate.toFixed(4)}` : "";
     const src = p.fxRateSource ? ` (${p.fxRateSource})` : "";
@@ -258,8 +260,8 @@ export const ageingApprox = (a: Ageing): string => (a.approximate ? "≈ " : "")
  * known part of 0 (review m2: "≥ ₹0" says nothing).
  */
 export function ageingTotalText(a: Ageing): string {
-    if (a.totalOutstandingInr !== null) return `${ageingApprox(a)}${formatMoney(a.totalOutstandingInr, "INR")}`;
-    if (a.totalKnownInr !== null && a.totalKnownInr > 0) return `≥ ${ageingApprox(a)}${formatMoney(a.totalKnownInr, "INR")}`;
+    if (a.totalOutstandingInr !== null) return `${ageingApprox(a)}${displayMoney(a.totalOutstandingInr, "INR")}`;
+    if (a.totalKnownInr !== null && a.totalKnownInr > 0) return `≥ ${ageingApprox(a)}${displayMoney(a.totalKnownInr, "INR")}`;
     return "—";
 }
 
@@ -268,6 +270,6 @@ export function bucketNativeText(b: AgeingBucketRow): string {
     const parts = Object.entries(b.outstandingByCurrency)
         .filter(([, v]) => v !== 0)
         .sort(([a], [c]) => a.localeCompare(c))
-        .map(([cur, v]) => formatMoney(v, cur));
+        .map(([cur, v]) => displayMoney(v, cur));
     return parts.length ? parts.join(" + ") : "—";
 }

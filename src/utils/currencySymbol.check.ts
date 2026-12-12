@@ -2,6 +2,8 @@
 //   npx esbuild src/utils/currencySymbol.check.ts --bundle --platform=node --format=esm \
 //     --outfile=node_modules/.cache/currencySymbol.check.mjs && node node_modules/.cache/currencySymbol.check.mjs
 import {INVOICE_CURRENCIES, currencyDecimals, currencyOptionLabel, currencySymbol, formatMoney, formatPdfMoney, pdfCurrencySymbol} from "./currencySymbol.ts";
+import {displayMoney} from "./currencySymbol.ts";
+import {setMoneyMasked} from "../components/WealthDigest/formatters.ts";
 
 let failures = 0;
 const check = (label: string, actual: unknown, expected: unknown): void => {
@@ -42,6 +44,13 @@ check("not a number → dash, never 0", [formatMoney(null, "USD"), formatMoney(u
 check("PDF: ASCII-safe, same grouping", [formatPdfMoney(100000, "INR"), formatPdfMoney(100000, "USD"), formatPdfMoney(5, "EUR"), formatPdfMoney(1500, "JPY")], ["Rs.1,00,000.00", "$100,000.00", "EUR 5.00", "JPY 1,500"]);
 check("PDF: negative uses ASCII hyphen", formatPdfMoney(-3, "USD"), "-$3.00");
 check("PDF output is ASCII only", [formatPdfMoney(123456.78, "GBP"), formatPdfMoney(-9, "INR")].every((s) => /^[\x20-\x7e]+$/.test(s)), true);
+
+// ak-glom: displayMoney masks while Hide amounts is on; formatMoney never does.
+setMoneyMasked(true);
+check("displayMoney masked (currency kept, no sign)", [displayMoney(-1200, "USD"), displayMoney(5, "INR")], ["$••••", "₹••••"]);
+check("formatMoney stays raw for forms / PDFs / payloads", formatMoney(1200, "USD"), "$1,200.00");
+setMoneyMasked(false);
+check("displayMoney shown", displayMoney(1200, "USD"), "$1,200.00");
 
 if (failures > 0) {
     console.log(`\n${failures} currencySymbol check(s) FAILED`);

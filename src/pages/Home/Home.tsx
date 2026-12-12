@@ -22,7 +22,7 @@ import {activityDate, activityMemo, bankDisplayName, invoiceAmount, stripInlineM
 import {currentFyMonths, fyToDateDelta, monthlyAverage, readBeUnpaidTotal, toMonth, unpaidTotalInINR, unpaidView} from "../../utils/freelanceMetrics.ts";
 import {currencyService} from "../../services/currencyService.ts";
 import ReconciliationDialog from "../../components/ReconciliationDialog/ReconciliationDialog.tsx";
-import {formatCompact, formatCurrency} from "../../components/WealthDigest/formatters.ts";
+import {formatCompact, formatCurrency, moneyColor, signedMoney} from "../../components/WealthDigest/formatters.ts";
 import {aggregateDayChange, LoadedLists, MsnListKey} from "../../utils/dayChange.ts";
 import {fetchUserSecurities} from "../../services/investmentService.ts";
 import type {FreelanceDashboard, FreelanceEarning, Transaction} from "../../utils/interfaces.ts";
@@ -32,6 +32,8 @@ import {readTransferTotals, TransferTotals, transfersExcludedText} from "../../u
 import AccountsCard from "../../components/AccountsCard/AccountsCard.tsx";
 // ak-3qom: Hide amounts also covers the Wealth Digest free text.
 import {maskAmountsInText} from "../../utils/maskAmounts.ts";
+import {useAmountsHidden} from "../../contexts/PrivacyContext.tsx";
+import {NetWorthCard, ReviewHub} from "../../components/NetWorth/NetWorthCard.tsx";
 import style from "./Home.module.scss";
 import {readStatusCounts} from "../../utils/invoiceCounts";
 
@@ -162,7 +164,8 @@ const Home = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    const [hide, setHide] = useState<boolean>(false);
+    // ak-glom: app-wide, persistent (contexts/PrivacyContext); was page-local.
+    const {amountsHidden: hide, toggleAmountsHidden} = useAmountsHidden();
     const [omni, setOmni] = useState<string>("");
 
     // ── async wiring (mounts once; services cached via AxiosQueueManager) ──
@@ -323,9 +326,10 @@ const Home = () => {
                 unpaidTotalInINR(freelance.unpaidByCurrency, (c) => currencyService.getRateToINR(c)),
             )
             : null),
-        // fxVersion: re-read once fresh rates land.
+        // fxVersion: re-read once fresh rates land. hide (ak-glom M2): the
+        // view carries formatted money text.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [freelance, fxVersion],
+        [freelance, fxVersion, hide],
     );
     // FY monthly average — the dashboard's "Monthly avg" formula over the FY
     // months (BE fyStart/fyEnd, else the Indian FY containing today). The
@@ -463,7 +467,8 @@ const Home = () => {
                 amt: hide
                     ? MASK
                     : txnAmountText(t.amount, formatCurrency, {ownTransfer: own}),
-                color: dir.direction === "transfer" ? TXN_NEUTRAL_COLOR : dir.direction === "credit" ? CLR_GAIN : CLR_LOSS,
+                // ak-glom (M3): no gain/loss colour while amounts are hidden.
+                color: hide || dir.direction === "transfer" ? TXN_NEUTRAL_COLOR : dir.direction === "credit" ? CLR_GAIN : CLR_LOSS,
                 href: "/transactions",
             });
         };
@@ -567,8 +572,9 @@ const Home = () => {
                     <span className={style.spacer}/>
                     <button
                         type="button"
-                        onClick={() => setHide((v) => !v)}
+                        onClick={toggleAmountsHidden}
                         className={`btn btn-secondary ${style.hideToggle}`}
+                        title="Hides rupee amounts on every page and is remembered. Percentages and charts stay visible; exports and PDFs are not masked."
                     >
                         <i className={`ph ${hide ? "ph-eye" : "ph-eye-slash"}`}/>
                         <span>{hide ? "Show amounts" : "Hide amounts"}</span>
@@ -583,7 +589,10 @@ const Home = () => {
                             type="text"
                             value={omni}
                             onChange={(e) => setOmni(e.target.value)}
-                            onKeyDown={(e) => e.key === "Enter" && omniSubmit()}
+                            onKeyDown={(e) => {
+                                // ak-glom a11y: don't send mid IME composition (Hindi / CJK input).
+                                if (e.key === "Enter" && !e.nativeEvent.isComposing) omniSubmit();
+                            }}
                             placeholder="Ask Akkountant anything — spending, portfolio, invoices…"
                             className={style.omniInput}
                             aria-label="Ask Akkountant"
@@ -701,7 +710,7 @@ const Home = () => {
                                             {portfolioTotals.invested > 0 && portfolioTotals.profitPct !== null && portfolioTotals.profit !== null && (
                                                 <>
                                                     {" · "}
-                                                    <span style={{color: portfolioTotals.profit >= 0 ? CLR_GAIN : CLR_LOSS}}>
+                                                    <span style={{color: moneyColor(portfolioTotals.profit, CLR_GAIN, CLR_LOSS)}}>
                                                         {portfolioTotals.profit >= 0 ? "+" : ""}
                                                         {portfolioTotals.profitPct.toFixed(2)}%
                                                     </span>
@@ -820,7 +829,7 @@ const Home = () => {
                                 <>
                                     {" · "}
                                     <span
-                                        style={{color: fyDelta.pct >= 0 ? CLR_GAIN : CLR_LOSS}}
+                                        style={{color: moneyColor(fyDelta.pct, CLR_GAIN, CLR_LOSS)}}
                                         title={`Paid ${fyDelta.fromMonth} to ${fyDelta.toMonth} vs the same months last FY (completed months only)`}
                                     >
                                         {fyDelta.pct >= 0 ? "▲" : "▼"} {Math.abs(Math.round(fyDelta.pct))}%
@@ -866,11 +875,11 @@ const Home = () => {
                         <span className={style.kpiKicker}>Ledger net · all accounts</span>
                         <span
                             className={style.kpiValue}
-                            style={{color: ledgerNet >= 0 ? CLR_GAIN : CLR_LOSS}}
+                            style={{color: moneyColor(ledgerNet, CLR_GAIN, CLR_LOSS)}}
                         >
                             {hide
                                 ? MASK
-                                : `${ledgerNet >= 0 ? "+" : "−"}₹${formatCompact(Math.abs(ledgerNet))}`}
+                                : `${signedMoney(ledgerNet, {compact: true})}`}
                         </span>
                         <span className={style.kpiSub}>
                             In {money(ledgerIn, hide, true)} · Out {money(ledgerOut, hide, true)}
@@ -1010,6 +1019,9 @@ const Home = () => {
                     {/* ── right rail ── */}
                     <aside className={style.rightRail}>
                         {/* ak-ops3: real balances (BOI SB + sweep deposits), liabilities apart. */}
+                        {/* ak-glom (BE ak-lg69): net worth (complete-only) + review hub. */}
+                        <NetWorthCard/>
+                        <ReviewHub/>
                         <AccountsCard hidden={hide}/>
                         <span className={style.railKicker}>Quick start</span>
                         <div className={style.quickGrid}>

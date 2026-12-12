@@ -10,15 +10,34 @@
  */
 
 /**
+ * ak-glom: app-wide "Hide amounts". While masked, formatCurrency /
+ * formatCompact return MONEY_DIGITS_MASK instead of the figure, so every
+ * surface formatting money through them is covered at once. Set only by
+ * contexts/PrivacyContext (synchronously in its render). The *Raw variants
+ * ignore the mask, for the few places that must show the real value
+ * (e.g. an input's editable value).
+ */
+let moneyMasked = false;
+export const MONEY_DIGITS_MASK = "••••";
+export function setMoneyMasked(v: boolean): void {
+  moneyMasked = v;
+}
+export function isMoneyMasked(): boolean {
+  return moneyMasked;
+}
+
+/**
  * IN-locale currency formatting with 2 fractional digits, comma-grouped.
  * Used for tooltip "true value" reveals on the stat tiles and anywhere the
  * page wants the un-compacted number.
  */
-export const formatCurrency = (value: number): string =>
+export const formatCurrencyRaw = (value: number): string =>
   value.toLocaleString("en-IN", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
+export const formatCurrency = (value: number): string =>
+  moneyMasked ? MONEY_DIGITS_MASK : formatCurrencyRaw(value);
 
 /**
  * Compact human formatting — 12,345 → 12.3K; 1,234,567 → 12.35L (Indian
@@ -26,13 +45,43 @@ export const formatCurrency = (value: number): string =>
  * hero number doesn't lose its cents. Used on tile faces where horizontal
  * space is constrained (especially on mobile).
  */
-export const formatCompact = (value: number): string => {
+export const formatCompactRaw = (value: number): string => {
   const abs = Math.abs(value);
   if (abs >= 1_00_00_000) return (value / 1_00_00_000).toFixed(2) + "Cr";
   if (abs >= 1_00_000) return (value / 1_00_000).toFixed(2) + "L";
   if (abs >= 1_000) return (value / 1_000).toFixed(1) + "K";
   return value.toFixed(2);
 };
+export const formatCompact = (value: number): string =>
+  moneyMasked ? MONEY_DIGITS_MASK : formatCompactRaw(value);
+
+/**
+ * ak-glom (review M3): a signed rupee amount. While amounts are hidden the
+ * SIGN goes too ("₹••••", not "+₹••••"): the sign alone reveals direction.
+ * Pair with moneyColor / moneyTone, which also drop the gain/loss colour.
+ */
+export function signedMoney(value: number, opts: {compact?: boolean} = {}): string {
+  if (moneyMasked) return `₹${MONEY_DIGITS_MASK}`;
+  const body = opts.compact ? formatCompactRaw(Math.abs(value)) : formatCurrencyRaw(Math.abs(value));
+  return `${value >= 0 ? "+" : "−"}₹${body}`;
+}
+
+/** n.toFixed(digits), or the mask while hidden (for views that format with toFixed). */
+export function moneyFixed(value: number, digits = 2): string {
+  return moneyMasked ? MONEY_DIGITS_MASK : value.toFixed(digits);
+}
+
+/** Gain / loss colour for a signed amount, or undefined (inherit) while hidden. */
+export function moneyColor(value: number, gain: string, loss: string): string | undefined {
+  if (moneyMasked) return undefined;
+  return value >= 0 ? gain : loss;
+}
+
+/** "gain" / "loss" for class-based colouring, or null while hidden. */
+export function moneyTone(value: number): "gain" | "loss" | null {
+  if (moneyMasked) return null;
+  return value >= 0 ? "gain" : "loss";
+}
 
 const DAY_NAMES = [
     "Sunday", "Monday", "Tuesday", "Wednesday",

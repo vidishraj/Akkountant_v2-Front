@@ -16,7 +16,7 @@ import {assetHeroGate} from "../../utils/portfolioTotals.ts";
 // Investments landing cards show the same CAGR / Return as this page.
 import {deriveHero, getAccountAge} from "../../utils/epgHero.ts";
 import {epgReturnMetric} from "../../utils/serverInvestments.ts";
-import {formatCurrency} from "../WealthDigest/formatters.ts";
+import {formatCurrency, isMoneyMasked, moneyColor, moneyTone, signedMoney} from "../WealthDigest/formatters.ts";
 import {formatDateString} from "../../utils/util.tsx";
 import type {EPGResponse} from "../../utils/interfaces.ts";
 import style from "./EPGHome.module.scss";
@@ -118,12 +118,13 @@ function buildTiles(m: EpgTileInfo): {label: string; value: string; tone?: "posi
             {
                 label: "Pending interest",
                 value: `₹${formatCurrency(m.pendingInterest)}`,
-                tone: m.pendingInterest >= 0 ? "positive" : "negative",
+                // ak-glom m1: no gain/loss tone while amounts are hidden.
+                tone: moneyTone(m.pendingInterest) === null ? undefined : m.pendingInterest >= 0 ? "positive" : "negative",
             },
             {
                 label: "Total interest",
                 value: `₹${formatCurrency(m.totalInterest)}`,
-                tone: m.totalInterest >= 0 ? "positive" : "negative",
+                tone: moneyTone(m.totalInterest) === null ? undefined : m.totalInterest >= 0 ? "positive" : "negative",
             },
         ];
     }
@@ -264,7 +265,8 @@ const EPGHome = () => {
     const accrualInterestTotal = sumRows(listState, (r) => r.interest);
     const cols = isGold ? style.colsGold : isEPF ? style.colsEpf : style.colsPpfAccrual;
 
-    const toneOf = (v: number) => (v > 0 ? "positive" : v < 0 ? "negative" : undefined) as
+    // ak-glom (M3): no gain/loss tone while amounts are hidden.
+    const toneOf = (v: number) => (isMoneyMasked() ? undefined : v > 0 ? "positive" : v < 0 ? "negative" : undefined) as
         | "positive"
         | "negative"
         | undefined;
@@ -279,7 +281,7 @@ const EPGHome = () => {
         {
             label: "Change",
             // ak-rtwd: unknown when a gold rate is missing.
-            value: hero.profit === null ? "—" : `${hero.profit >= 0 ? "+" : "−"}₹${formatCurrency(Math.abs(hero.profit))}`,
+            value: hero.profit === null ? "—" : signedMoney(hero.profit),
             tone: hero.profit === null ? undefined : toneOf(hero.profit),
         },
         // ak-52lq: BE XIRR (ak-54l6) replaces the FE CAGR (it treated every
@@ -439,8 +441,8 @@ const EPGHome = () => {
                                                 <div key={index} className={`${style.tableRow} ${cols}`}>
                                                     <span>{fmtEpgDate(item.date)}</span>
                                                     <span className={style.num}>₹{formatCurrency(item.amount)}</span>
-                                                    <span className={style.num} style={{color: profit >= 0 ? CLR_GAIN : CLR_LOSS}}>
-                                                        {profit >= 0 ? "+" : "−"}₹{formatCurrency(Math.abs(profit))}
+                                                    <span className={style.num} style={{color: moneyColor(profit, CLR_GAIN, CLR_LOSS)}}>
+                                                        {signedMoney(profit)}
                                                     </span>
                                                 </div>
                                             );
@@ -448,7 +450,7 @@ const EPGHome = () => {
                                         <div className={style.tableTotal}>
                                             {totalLabel(listState.length, "month", "months")} interest{" "}
                                             <span className={style.totalValue}>
-                                                {accrualInterestTotal >= 0 ? "+" : "−"}₹{formatCurrency(Math.abs(accrualInterestTotal))}
+                                                {signedMoney(accrualInterestTotal)}
                                             </span>
                                         </div>
                                     </div>
@@ -482,8 +484,8 @@ const EPGHome = () => {
                                         {profit === null ? (
                                             <span className={`${style.num} ${style.tableMuted}`} title="Gold rate unavailable">—</span>
                                         ) : (
-                                            <span className={style.num} style={{color: profit >= 0 ? CLR_GAIN : CLR_LOSS}}>
-                                                {profit >= 0 ? "+" : "−"}₹{formatCurrency(Math.abs(profit))}
+                                            <span className={style.num} style={{color: moneyColor(profit, CLR_GAIN, CLR_LOSS)}}>
+                                                {signedMoney(profit)}
                                             </span>
                                         )}
                                         {isGold && <span className={style.num}>{item.quantity}g</span>}

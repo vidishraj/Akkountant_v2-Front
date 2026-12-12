@@ -2,6 +2,7 @@ import React from "react";
 import {useNavigate} from "react-router-dom";
 import style from "./AssetDetailShell.module.scss";
 import {HERO_ERROR_NOTE, HERO_LOADING_NOTE, type AssetHeroGate} from "../../utils/portfolioTotals.ts";
+import {isMoneyMasked, MONEY_DIGITS_MASK} from "../WealthDigest/formatters.ts";
 
 /**
  * ak-hbsr: shared asset-detail shell for all six asset pages (Stocks / MF /
@@ -97,6 +98,8 @@ interface AssetDetailShellProps {
 }
 
 const inrParts = (value: number): {int: string; dec: string} => {
+    // ak-glom: app-wide Hide amounts (no sign either: it reveals direction).
+    if (isMoneyMasked()) return {int: `₹${MONEY_DIGITS_MASK}`, dec: ""};
     const s = Math.abs(value).toLocaleString("en-IN", {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,

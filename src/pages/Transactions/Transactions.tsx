@@ -32,7 +32,7 @@ import FileFilterCompact from "../../components/FileFilterComponent/FileFilterCo
 import SortedBy from "../../components/SortComponent.tsx";
 import {StatementPasswordsDialog} from "../../components/StatementsDialogs/StatementsDialogs.tsx";
 import FileSummary from "../../components/FileSummaryComponent/FileSummary.tsx";
-import AgentChat from "../../components/AgentChat/AgentChat.tsx";
+import AgentChat from "../../components/AgentChat/LazyAgentChat.tsx";
 import TransactionDetailDrawer from "../../components/TransactionDetailDrawer/TransactionDetailDrawer.tsx";
 import TransferReviewDialog from "../../components/TransferReview/TransferReviewDialog.tsx";
 import {fetchPendingTransferPairs} from "../../services/transferPairService.ts";
@@ -40,7 +40,7 @@ import {maskAccountIds} from "../../utils/maskAccountIds.ts";
 import useModalA11y from "../../hooks/useModalA11y.ts";
 import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext.tsx";
 import {useMessage} from "../../contexts/MessageContext.tsx";
-import {formatCompact, formatCurrency} from "../../components/WealthDigest/formatters.ts";
+import {formatCompact, formatCurrency, signedMoney} from "../../components/WealthDigest/formatters.ts";
 import {formatLedgerDay} from "../../utils/wireDate.ts";
 import type {FileDetails, Transaction} from "../../utils/interfaces.ts";
 import style from "./Transaction.module.scss";
@@ -48,6 +48,8 @@ import React, {useRef} from "react";
 import {isOwnTransfer, TXN_NEUTRAL_COLOR, txnAmountText, txnDisplay, txnTone} from "../../utils/txnDirection.ts";
 import {readTransferTotals, transfersExcludedText} from "../../utils/transferTotals.ts";
 import AccountsCard from "../../components/AccountsCard/AccountsCard.tsx";
+import {useAmountsHidden} from "../../contexts/PrivacyContext.tsx";
+import useMenuKeyboard from "../../hooks/useMenuKeyboard.ts";
 import {fileDeletedMessage} from "../../utils/fileDeleteMessage.ts";
 
 /**
@@ -57,7 +59,7 @@ import {fileDeletedMessage} from "../../utils/fileDeleteMessage.ts";
  * (Spend-by-category / Recurring / Ingestion connected-status).
  * FE-16 (ak-inli) ledger polish: columns reordered to Bank / Description
  * (+ inline Category chip) / Date / Amount; BankChip monospace component;
- * column-level hide-amounts privacy toggle (blur + click-to-reveal);
+ * hide-amounts privacy toggle (ak-glom: now the app-wide switch, text mask);
  * detail-drawer "Links" section (Attach from Files + Link investment)
  * and "Find similar with assistant" CTA. The three new drawer actions
  * dispatch through the AgentChatBridge with pre-filled payloads — the
@@ -423,7 +425,8 @@ const AgentOmniBar: React.FC<{onSend: (payload: string) => void}> = ({onSend}) =
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
                 onKeyDown={(e) => {
-                    if (e.key === "Enter") send(q);
+                    // ak-glom a11y: don't send mid IME composition.
+                    if (e.key === "Enter" && !e.nativeEvent.isComposing) send(q);
                 }}
                 placeholder="Ask the Transactions assistant — it searches your whole ledger"
                 aria-label="Ask the Transactions assistant"
@@ -488,6 +491,11 @@ const ADD_MENU_OPTIONS: AddMenuOption[] = [
 const AddMenu: React.FC<{onPick: (payload: string) => void}> = ({onPick}) => {
     const [open, setOpen] = useState<boolean>(false);
     const wrapRef = useRef<HTMLDivElement | null>(null);
+    // ak-glom a11y: focus into the menu, arrow keys, Esc returns to the button.
+    const triggerRef = useRef<HTMLButtonElement | null>(null);
+    const panelRef = useRef<HTMLDivElement | null>(null);
+    const closeMenu = useCallback(() => setOpen(false), []);
+    useMenuKeyboard(open, panelRef, triggerRef, closeMenu);
 
     // Click-outside + Esc close. Only wired while open to keep idle
     // document listeners at zero — matches the detail-drawer pattern.
@@ -499,6 +507,7 @@ const AddMenu: React.FC<{onPick: (payload: string) => void}> = ({onPick}) => {
                 setOpen(false);
             }
         };
+        // Esc while focus is still on the trigger (the menu handles its own keys).
         const onKey = (e: KeyboardEvent) => {
             if (e.key === "Escape") setOpen(false);
         };
@@ -513,8 +522,15 @@ const AddMenu: React.FC<{onPick: (payload: string) => void}> = ({onPick}) => {
     return (
         <div className={style.addMenuWrap} ref={wrapRef}>
             <button
+                ref={triggerRef}
                 type="button"
                 onClick={() => setOpen((v) => !v)}
+                onKeyDown={(e) => {
+                    if (e.key === "ArrowDown" && !open) {
+                        e.preventDefault();
+                        setOpen(true);
+                    }
+                }}
                 className={`btn btn-primary ${style.addMenuBtn}`}
                 aria-haspopup="menu"
                 aria-expanded={open}
@@ -523,12 +539,13 @@ const AddMenu: React.FC<{onPick: (payload: string) => void}> = ({onPick}) => {
                 <span>Add</span>
             </button>
             {open && (
-                <div className={style.addMenuPanel} role="menu">
+                <div className={style.addMenuPanel} role="menu" aria-label="Add" ref={panelRef}>
                     {ADD_MENU_OPTIONS.map((opt) => (
                         <button
                             key={opt.label}
                             type="button"
                             role="menuitem"
+                            tabIndex={-1}
                             onClick={() => {
                                 setOpen(false);
                                 onPick(opt.payload);
@@ -554,11 +571,26 @@ interface ModeToggleProps {
 // (design: "Ledger or statements" tablist, Files renamed to Statements).
 const ModeToggle: React.FC<ModeToggleProps> = ({transactionMode, onSet, sub}) => (
     <div className={style.modeRow}>
-        <div className={style.modeToggle} role="tablist" aria-label="Ledger or statements">
+        {/* ak-glom a11y: roving tabindex + Left/Right/Home/End switch tabs (WAI-ARIA tabs). */}
+        <div
+            className={style.modeToggle}
+            role="tablist"
+            aria-label="Ledger or statements"
+            onKeyDown={(e) => {
+                const toLedger = e.key === "ArrowLeft" || e.key === "Home";
+                const toStatements = e.key === "ArrowRight" || e.key === "End";
+                if (!toLedger && !toStatements) return;
+                e.preventDefault();
+                onSet(toLedger);
+                const tabs = e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]');
+                tabs[toLedger ? 0 : 1]?.focus();
+            }}
+        >
             <button
                 type="button"
                 role="tab"
                 aria-selected={transactionMode}
+                tabIndex={transactionMode ? 0 : -1}
                 onClick={() => onSet(true)}
                 className={`${style.modeToggleBtn} ${transactionMode ? style.modeToggleBtnActive : ""}`}
             >
@@ -569,6 +601,7 @@ const ModeToggle: React.FC<ModeToggleProps> = ({transactionMode, onSet, sub}) =>
                 type="button"
                 role="tab"
                 aria-selected={!transactionMode}
+                tabIndex={transactionMode ? -1 : 0}
                 onClick={() => onSet(false)}
                 className={`${style.modeToggleBtn} ${!transactionMode ? style.modeToggleBtnActive : ""}`}
             >
@@ -616,7 +649,8 @@ const Transactions = () => {
     // auth gate; the toggle exists for over-the-shoulder / screen-share
     // scenarios. Click the Amount column header → blur all amount cells;
     // click again → reveal.
-    const [amountsHidden, setAmountsHidden] = useState<boolean>(false);
+    // ak-glom: app-wide, persistent (contexts/PrivacyContext); was page-local.
+    const {amountsHidden, toggleAmountsHidden} = useAmountsHidden();
     // ak-9z54: account / reference numbers in memos are masked by default
     // (design "Show account numbers"). Component state only — never persisted,
     // resets on unmount. Memo mode never masks amounts (ak-ojuw#2).
@@ -781,6 +815,18 @@ const Transactions = () => {
     // is consumed so a refresh or Back doesn't reopen the dialog.
     const [searchParams, setSearchParams] = useSearchParams();
     const statementsLink = searchParams.get("statements");
+    // ak-glom (m5): ?review=transfers opens the own-account transfer review
+    // (Home review hub deep link); consumed like ?statements.
+    const reviewLink = searchParams.get("review");
+    useEffect(() => {
+        if (reviewLink !== "transfers") return;
+        setTransactionMode(true);
+        setTransferReviewOpen(true);
+        const next = new URLSearchParams(searchParams);
+        next.delete("review");
+        setSearchParams(next, {replace: true});
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [reviewLink]);
     useEffect(() => {
         if (statementsLink !== "attention" && statementsLink !== "passwords") return;
         setTransactionMode(false);
@@ -830,6 +876,21 @@ const Transactions = () => {
 
     // ak-0dgh: the drawer owns its a11y (focus trap, Esc, backdrop).
     const closeDetail = useCallback(() => setDetailTx(null), []);
+
+    // ak-glom a11y: ArrowUp / ArrowDown / Home / End move focus between ledger rows.
+    // m2: which row holds the grid's single Tab stop (roving tabindex).
+    const [ledgerFocus, setLedgerFocus] = useState(0);
+    useEffect(() => setLedgerFocus(0), [state.page, state.limit]);
+    const onLedgerKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+        if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
+        const rows = Array.from(e.currentTarget.querySelectorAll<HTMLElement>("[data-ledger-row]"));
+        const at = rows.indexOf(document.activeElement as HTMLElement);
+        if (at < 0) return;
+        e.preventDefault();
+        const next = e.key === "Home" ? 0 : e.key === "End" ? rows.length - 1
+            : Math.max(0, Math.min(rows.length - 1, at + (e.key === "ArrowDown" ? 1 : -1)));
+        rows[next]?.focus();
+    };
 
     // ak-cqfn: mobile-sidebar a11y. Same shared hook (focus-on-open to the
     // close button, focus-restore, tab-trap). The pre-ak-cqfn surface had
@@ -933,7 +994,7 @@ const Transactions = () => {
                         className={style.heroValue}
                         style={{color: amountsHidden ? undefined : net >= 0 ? CLR_GAIN : CLR_LOSS}}
                     >
-                        {amountsHidden ? AMOUNT_MASK : `${net >= 0 ? "+" : "−"}₹${formatCompact(Math.abs(net))}`}
+                        {amountsHidden ? AMOUNT_MASK : `${signedMoney(net, {compact: true})}`}
                     </span>
                     <span className={style.heroSub}>
                         {state.transactionCount.toLocaleString("en-IN")} rows in view
@@ -990,16 +1051,15 @@ const Transactions = () => {
                     type="button"
                     onClick={() => setRevealIds((v) => !v)}
                     className={`btn btn-ghost ${style.ledgerHeadBtn}`}
-                    aria-pressed={revealIds}
                 >
                     <i className={`ph ${revealIds ? "ph-eye-slash" : "ph-eye"}`} aria-hidden="true"/>
                     {revealIds ? "Mask account numbers" : "Show account numbers"}
                 </button>
                 <button
                     type="button"
-                    onClick={() => setAmountsHidden((v) => !v)}
+                    onClick={toggleAmountsHidden}
                     className={`btn btn-ghost ${style.ledgerHeadBtn}`}
-                    aria-pressed={amountsHidden}
+                    title="Hides rupee amounts on every page and is remembered. Percentages and charts stay visible; exports and PDFs are not masked."
                 >
                     <i className={`ph ${amountsHidden ? "ph-eye" : "ph-eye-slash"}`} aria-hidden="true"/>
                     {amountsHidden ? "Show amounts" : "Hide amounts"}
@@ -1015,8 +1075,15 @@ const Transactions = () => {
                 </div>
             ) : (
                 <div className={style.txnScroll}>
-                    <div className={style.txnList} role="table" aria-label="Transactions">
-                        <div className={style.txnHeader} role="row">
+                    <div
+                        className={style.txnList}
+                        role="grid"
+                        aria-label="Transactions"
+                        // Header row + every row across all pages (rows are paged).
+                        aria-rowcount={state.transactionCount + 1}
+                        onKeyDown={onLedgerKeyDown}
+                    >
+                        <div className={style.txnHeader} role="row" aria-rowindex={1}>
                             <span role="columnheader" aria-label="Bank"/>
                             <span role="columnheader">Description</span>
                             <span role="columnheader" className={style.txnColCategory}>Category</span>
@@ -1033,30 +1100,44 @@ const Transactions = () => {
                                 </button>
                             </span>
                         </div>
-                        {state.transactions.transaction.map((txn: Transaction) => {
+                        {state.transactions.transaction.map((txn: Transaction, rowIdx: number) => {
                             // ak-gou2: amount < 0 is money IN (credit).
                             // ak-ops3: own-account transfers are neutral.
                             const own = isOwnTransfer(txn);
                             const dir = txnDisplay(txn.amount, {ownTransfer: own});
                             const tone = txnTone(dir);
                             return (
-                                <button
+                                // ak-glom a11y: a focusable grid row (was an invalid <button role="row">).
+                                // Enter / Space open the drawer; ArrowUp / ArrowDown move between rows.
+                                <div
                                     key={txn.referenceID}
-                                    type="button"
                                     role="row"
+                                    // m2: roving tabindex (one Tab stop for the grid) + its
+                                    // position among ALL rows (header = 1, then page offset).
+                                    tabIndex={rowIdx === Math.min(ledgerFocus, state.transactions.transaction.length - 1) ? 0 : -1}
+                                    onFocus={() => setLedgerFocus(rowIdx)}
+                                    aria-rowindex={state.page * state.limit + rowIdx + 2}
+                                    data-ledger-row
+                                    aria-selected={detailTx?.referenceID === txn.referenceID}
                                     className={`${style.txnRow} ${detailTx?.referenceID === txn.referenceID ? style.txnRowSelected : ""}`}
                                     onClick={() => setDetailTx(txn)}
+                                    onKeyDown={(e) => {
+                                        if (e.key === "Enter" || e.key === " ") {
+                                            e.preventDefault();
+                                            setDetailTx(txn);
+                                        }
+                                    }}
                                 >
-                                    <span role="cell" className={style.txnColBank}>
+                                    <span role="gridcell" className={style.txnColBank}>
                                         <BankMono bank={txn.bank}/>
                                     </span>
-                                    <span role="cell" className={style.txnColDesc}>
+                                    <span role="gridcell" className={style.txnColDesc}>
                                         <span className={style.txnDescText}>
                                             {memoText(txn.details) || "—"}
                                         </span>
                                         <span className={style.txnDescBank}>{bankName(txn.bank)}</span>
                                     </span>
-                                    <span role="cell" className={style.txnColCategory}>
+                                    <span role="gridcell" className={style.txnColCategory}>
                                         {txn.tag ? (
                                             <span className={style.txnCategoryTag}>{txn.tag}</span>
                                         ) : own ? (
@@ -1069,20 +1150,20 @@ const Transactions = () => {
                                             </span>
                                         )}
                                     </span>
-                                    <span role="cell" className={style.txnColDate}>
+                                    <span role="gridcell" className={style.txnColDate}>
                                         {formatLedgerDate(txn.date)}
                                     </span>
                                     <span
-                                        role="cell"
-                                        className={`${style.txnColAmount} ${amountsHidden ? style.amountHidden : ""}`}
-                                        style={{color: tone === "gain" ? CLR_GAIN : tone === "loss" ? CLR_LOSS : tone === "neutral" ? TXN_NEUTRAL_COLOR : undefined}}
-                                        aria-hidden={amountsHidden || undefined}
-                                        title={own ? "Own-account transfer · not counted in In/Out" : dir?.label}
+                                        role="gridcell"
+                                        className={style.txnColAmount}
+                                        style={{color: amountsHidden ? undefined : tone === "gain" ? CLR_GAIN : tone === "loss" ? CLR_LOSS : tone === "neutral" ? TXN_NEUTRAL_COLOR : undefined}}
+                                        title={own ? "Own-account transfer · not counted in In/Out" : amountsHidden ? undefined : dir?.label}
                                     >
                                         {own && <i className={`ph ${dir?.icon ?? "ph-arrows-left-right"} ${style.txnTransferIcon}`} aria-hidden="true"/>}
-                                        {txnAmountText(txn.amount, formatCurrency, {ownTransfer: own})}
+                                        {/* ak-glom: hidden = a text mask with no sign / colour (direction leaks); no blur. */}
+                                        {amountsHidden ? AMOUNT_MASK : txnAmountText(txn.amount, formatCurrency, {ownTransfer: own})}
                                     </span>
-                                </button>
+                                </div>
                             );
                         })}
                     </div>

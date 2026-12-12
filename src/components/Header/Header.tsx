@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useRef, useState} from "react";
+import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {fetchPersonalName} from "../../services/transactionService";
 import {Link, useLocation, useNavigate} from "react-router-dom";
 import {getAuth} from "firebase/auth";
@@ -17,6 +17,8 @@ import KiteConnectDialog from "./KiteConnectDialog";
 import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext";
 import {useAttentionItems} from "../../hooks/useAttentionItems";
 import styles from "./Header.module.scss";
+import {useAmountsHidden} from "../../contexts/PrivacyContext";
+import useMenuKeyboard from "../../hooks/useMenuKeyboard";
 import {markExplicitSignOut} from "../../services/authHold";
 
 /**
@@ -88,6 +90,11 @@ const Header = () => {
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [inboxOpen, setInboxOpen] = useState(false);
     const [avatarOpen, setAvatarOpen] = useState(false);
+    // ak-glom a11y: keyboard for the account menu (focus in, arrows, Esc back to the avatar).
+    const avatarTriggerRef = useRef<HTMLButtonElement | null>(null);
+    const avatarPanelRef = useRef<HTMLDivElement | null>(null);
+    const closeAvatarMenu = useCallback(() => setAvatarOpen(false), []);
+    useMenuKeyboard(avatarOpen, avatarPanelRef, avatarTriggerRef, closeAvatarMenu);
     // ak-3w6f: 'Change password' dialog folded into the avatar menu so the
     // in-app password-change capability preserved from the retired Settings
     // drawer. The dialog manages its own MUI backdrop + submit flow; this
@@ -219,6 +226,7 @@ const Header = () => {
     };
 
     // ak-rns8: real inbox (same builder as Home's alerts strip).
+    const {amountsHidden, toggleAmountsHidden} = useAmountsHidden();
     const {items: inboxItems, refresh: refreshInbox} = useAttentionItems(!loading && currentUser != null);
     const unreadInboxCount = inboxItems.filter((i) => !i.sample).length;
     // Active nav link style — rendered via module class toggle so :focus-visible,
@@ -345,6 +353,17 @@ const Header = () => {
                             <span className={styles.kiteAction}>Reconnect</span>
                         </button>
                     )}
+                    {/* ak-glom: the ONE app-wide, persistent "Hide amounts" switch. */}
+                    <button
+                        type="button"
+                        onClick={toggleAmountsHidden}
+                        className={`btn btn-icon ${styles.iconBtn} ${amountsHidden ? styles.iconBtnOn : ""}`}
+                        title={amountsHidden ? "Amounts hidden · show amounts" : "Hides rupee amounts on every page and is remembered. Percentages and charts stay visible; exports and PDFs are not masked."}
+                        aria-label="Hide amounts"
+                        aria-pressed={amountsHidden}
+                    >
+                        <i className={`ph ${amountsHidden ? "ph-eye-slash" : "ph-eye"}`} aria-hidden="true"/>
+                    </button>
                     <button
                         type="button"
                         onClick={openInbox}
@@ -359,11 +378,13 @@ const Header = () => {
                         )}
                     </button>
                     <button
+                        ref={avatarTriggerRef}
                         type="button"
                         onClick={openAvatar}
                         className={styles.avatar}
                         title="Signed in"
                         aria-label="Account"
+                        aria-haspopup="menu"
                         aria-expanded={avatarOpen}
                     >
                         {initials}
@@ -394,6 +415,7 @@ const Header = () => {
                             to={n.href}
                             className={`${styles.popoverLink} ${isActive(n.href) ? styles.popoverLinkActive : ""}`}
                             role="menuitem"
+                        tabIndex={-1}
                         >
                             {n.label}
                             {n.href === "/wealth-digest" && hasUnreadDigest && (
@@ -430,7 +452,7 @@ const Header = () => {
 
             {/* Avatar popover */}
             {avatarOpen && authReady && (
-                <div className={styles.popoverAvatar} role="menu" aria-label="Account">
+                <div className={styles.popoverAvatar} role="menu" aria-label="Account" ref={avatarPanelRef}>
                     <div className={styles.popoverAvatarIdentity}>
                         {/* ak-rns8: AccountMenu.dc.html header — name, then "Signed in". */}
                         <span className={styles.popoverAvatarName}>
@@ -452,6 +474,7 @@ const Header = () => {
                         }}
                         className={styles.popoverAvatarSignOut}
                         role="menuitem"
+                        tabIndex={-1}
                     >
                         <i className="ph ph-briefcase"/>
                         <span>Jobs</span>
@@ -464,6 +487,7 @@ const Header = () => {
                         }}
                         className={styles.popoverAvatarSignOut}
                         role="menuitem"
+                        tabIndex={-1}
                     >
                         <i className="ph ph-clock"/>
                         <span>Data file timestamps</span>
@@ -476,6 +500,7 @@ const Header = () => {
                         }}
                         className={styles.popoverAvatarSignOut}
                         role="menuitem"
+                        tabIndex={-1}
                     >
                         <i className="ph ph-globe-hemisphere-west"/>
                         <span>Portfolio visitors</span>
@@ -493,6 +518,7 @@ const Header = () => {
                         }}
                         className={styles.popoverAvatarSignOut}
                         role="menuitem"
+                        tabIndex={-1}
                     >
                         <i className="ph ph-key"/>
                         <span>Change password</span>
@@ -505,6 +531,7 @@ const Header = () => {
                         }}
                         className={styles.popoverAvatarSignOut}
                         role="menuitem"
+                        tabIndex={-1}
                     >
                         <i className="ph ph-sign-out"/>
                         <span>Sign out</span>

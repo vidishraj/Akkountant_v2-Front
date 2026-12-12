@@ -1,4 +1,5 @@
 import {Component, ErrorInfo, ReactNode} from 'react';
+import {handleChunkError, isChunkLoadError} from '../utils/chunkReload.ts';
 
 interface Props {
     children: ReactNode;
@@ -21,6 +22,8 @@ class ErrorBoundary extends Component<Props, State> {
 
     componentDidCatch(error: Error, errorInfo: ErrorInfo) {
         console.error('ErrorBoundary caught:', error, errorInfo);
+        // ak-glom (M5): a lazy page chunk that 404s after a deploy → reload once.
+        handleChunkError(error);
     }
 
     render() {
@@ -42,6 +45,15 @@ class ErrorBoundary extends Component<Props, State> {
                     >
                         Try Again
                     </button>
+                    {/* ak-glom (M5/m1): a chunk from an older deploy needs a full reload. */}
+                    {isChunkLoadError(this.state.error) && (
+                        <button
+                            onClick={() => window.location.reload()}
+                            style={{marginTop: '1rem', marginLeft: '0.5rem', padding: '0.5rem 1.5rem', cursor: 'pointer', borderRadius: '4px'}}
+                        >
+                            Reload page
+                        </button>
+                    )}
                 </div>
             );
         }

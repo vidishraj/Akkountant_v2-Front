@@ -5,7 +5,7 @@ import {insertEPG} from "../../services/investmentService.ts";
 import {InsertEPGRequest} from "../../utils/interfaces.ts";
 import {useMessage} from "../../contexts/MessageContext.tsx";
 import useModalA11y from "../../hooks/useModalA11y.ts";
-import {formatCurrency} from "../WealthDigest/formatters.ts";
+import {formatCurrency, isMoneyMasked, signedMoney} from "../WealthDigest/formatters.ts";
 import style from "./ObjectDetailsDialog.module.scss";
 
 /**
@@ -135,8 +135,8 @@ const ObjectDetailsDialog: React.FC<ObjectDetailsDialogProps> = ({open, onClose,
                         <div className={style.priceBlock}>
                             <span className={style.ltp}>₹{formatCurrency(ltp)}</span>
                             {(change !== null || pChange !== null) && (
-                                <span className={style.change} style={{color: up ? CLR_GAIN : CLR_LOSS}}>
-                                    {change !== null && `${change >= 0 ? "+" : "−"}₹${formatCurrency(Math.abs(change))}`}
+                                <span className={style.change} style={{color: isMoneyMasked() ? undefined : up ? CLR_GAIN : CLR_LOSS}}>
+                                    {change !== null && `${signedMoney(change)}`}
                                     {pChange !== null && ` (${pChange >= 0 ? "+" : "−"}${Math.abs(pChange).toFixed(2)}%)`}
                                     {sixMonthBasis && " vs 6 months ago"}
                                 </span>

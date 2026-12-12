@@ -1347,3 +1347,51 @@ export interface ReconciliationResolveResponse {
     resolved_at: string | null;
     resolution_note: string | null;
 }
+
+/** ak-lg69 GET /netWorth (contract v1.2). Totals are null unless complete. */
+export type NetWorthReason = "no_balance" | "no_statement" | "no_total_due" | "unexpected_sign" | "no_convention" | "non_inr" | string;
+
+export interface NetWorthLedgerPart {
+    total: number | null;   // liabilities: AMOUNT OWED (positive = owed, negative = in credit)
+    complete: boolean;
+    as_of: string | null;   // liabilities: the card statement date (counts in oldest_as_of)
+    count: number;
+    missing: number;
+    reasons?: NetWorthReason[]; // v1.2: why incomplete (empty when complete)
+}
+
+export interface NetWorthInvestmentsPart {
+    total: number | null;
+    complete: boolean;
+    as_of: string | null;
+    unpriced_types: string[];
+    fo_pnl_excluded: boolean;
+    count: number;     // v1.2: asset types actually held
+    missing: number;   // v1.2: how many of them are unpriced
+    stale?: boolean;   // v1.2: prices are stale; as_of = the oldest stale price date
+    reasons?: NetWorthReason[];
+}
+
+export interface NetWorthResponse {
+    currency: string;
+    net_worth: number | null;
+    complete: boolean;
+    oldest_as_of: string | null;
+    accounts: NetWorthLedgerPart;
+    liabilities: NetWorthLedgerPart; // positive total = owed
+    investments: NetWorthInvestmentsPart;
+}
+
+/** ak-lg69 GET /reviewCounts (contract v1). */
+export interface ReviewCountItem {
+    key: string;
+    count: number | null; // v1.2: null when that count failed
+    unit: string;
+    basis?: "screen" | "new";
+}
+
+export interface ReviewCountsResponse {
+    items: ReviewCountItem[];
+    total: number;        // sum of the non-null counts
+    complete?: boolean;   // v1.2: false when any count failed
+}

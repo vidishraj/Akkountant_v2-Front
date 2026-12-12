@@ -30,7 +30,7 @@ import {assetHeroGate, readMsnSummary, staleNote, unpricedNote} from "../../util
 import {readDayChange} from "../../utils/serverInvestments.ts";
 import StaleFeedBanner from "../DataFreshness/StaleFeedBanner.tsx";
 import KiteSyncDialog from "../KiteSync/KiteSyncDialog.tsx";
-import {formatCompact, formatCurrency} from "../WealthDigest/formatters.ts";
+import {formatCurrency, isMoneyMasked, signedMoney} from "../WealthDigest/formatters.ts";
 import type {MSNListResponse, MSNSummaryResponse} from "../../utils/interfaces.ts";
 import {HOLDINGS_SORT_OPTIONS, holdingRowKey, type HoldingsSortKey} from "./holdingsSort.ts";
 import style from "./MSNHome.module.scss";
@@ -398,8 +398,8 @@ const MSNHome = () => {
 
     if (!summary || !list || !assetKey) return <div className={style.empty}/>;
 
-    const signedInr = (v: number) => `${v >= 0 ? "+" : "−"}₹${formatCurrency(Math.abs(v))}`;
-    const toneOf = (v: number) => (v > 0 ? "positive" : v < 0 ? "negative" : undefined) as
+    // ak-glom (M3): no gain/loss tone while amounts are hidden.
+    const toneOf = (v: number) => (isMoneyMasked() ? undefined : v > 0 ? "positive" : v < 0 ? "negative" : undefined) as
         | "positive"
         | "negative"
         | undefined;
@@ -411,7 +411,7 @@ const MSNHome = () => {
         {label: "Invested", value: `₹${formatCurrency(hero.invested)}`},
         hero.profit === null
             ? {label: "Change", value: "—", tone: "muted", title: unpricedNote(hero.unpricedCount)}
-            : {label: "Change", value: signedInr(hero.profit), tone: toneOf(hero.profit)},
+            : {label: "Change", value: signedMoney(hero.profit), tone: toneOf(hero.profit)},
         hero.profitPct === null
             ? {label: "% Change", value: "—", tone: "muted", title: unpricedNote(hero.unpricedCount)}
             : {
@@ -422,7 +422,7 @@ const MSNHome = () => {
         {
             label: "Today",
             value: hero.dayChangeKnown
-                ? `${hero.dayChange >= 0 ? "+" : "−"}₹${formatCompact(Math.abs(hero.dayChange))}`
+                ? `${signedMoney(hero.dayChange, {compact: true})}`
                 : "—",
             tone: hero.dayChangeKnown ? toneOf(hero.dayChange) : "muted",
             title: hero.dayChangeKnown
@@ -437,14 +437,14 @@ const MSNHome = () => {
         if (state.realizedPnl && state.realizedPnl.tradeCount > 0) {
             metrics.push({
                 label: "Realized P&L",
-                value: signedInr(state.realizedPnl.netRealizedPnL),
+                value: signedMoney(state.realizedPnl.netRealizedPnL),
                 tone: toneOf(state.realizedPnl.netRealizedPnL),
             });
         }
         if (state.foSummary && state.foSummary.tradeCount > 0) {
             metrics.push({
                 label: "F&O P&L",
-                value: signedInr(state.foSummary.netPnL),
+                value: signedMoney(state.foSummary.netPnL),
                 tone: toneOf(state.foSummary.netPnL),
             });
         }

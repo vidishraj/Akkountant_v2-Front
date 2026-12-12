@@ -3,6 +3,7 @@
 
 import {maskAccountIds} from "./maskAccountIds.ts";
 import {bankName} from "./bankLabels.ts";
+import {isMoneyMasked, MONEY_DIGITS_MASK} from "../components/WealthDigest/formatters.ts";
 
 /** Human bank/account name for a BE bank key (shared map: utils/bankLabels). */
 export function bankDisplayName(key: string | null | undefined): string {
@@ -73,6 +74,8 @@ export function invoiceAmount(amount: number | string | null | undefined, curren
     if (raw === "") return "—";
     const n = Number(raw);
     if (!Number.isFinite(n)) return "—";
+    // ak-glom: app-wide Hide amounts (keeps the currency so the row still reads).
+    if (isMoneyMasked()) return `${(currency || "").trim().toUpperCase() || "₹"} ${MONEY_DIGITS_MASK}`;
     const plain = new Intl.NumberFormat("en-IN", {minimumFractionDigits: 2, maximumFractionDigits: 2}).format(n);
     const code = (currency || "").trim().toUpperCase();
     if (!code) return plain;

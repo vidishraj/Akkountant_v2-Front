@@ -1,7 +1,7 @@
 import React, {useMemo, useState} from "react";
 import {RealizedTrade} from "../../utils/interfaces";
 import {useMSNContext} from "../../contexts/MSNContext.tsx";
-import {formatCurrency} from "../WealthDigest/formatters.ts";
+import {formatCurrency, moneyColor, signedMoney} from "../WealthDigest/formatters.ts";
 import style from "./MSNHome.module.scss";
 
 type SortKey = "name" | "pnl" | "trades";
@@ -121,13 +121,12 @@ const RealizedPnL: React.FC = () => {
             <div className={style.scrollContainer}>
                 {sortedGroups.map((group) => {
                     const isExpanded = expandedSymbol === group.symbol;
-                    const isPositive = group.totalPnl >= 0;
                     return (
                         <React.Fragment key={group.symbol}>
                             <button
                                 type="button"
                                 className={style.historicalRow}
-                                style={{borderLeft: `3px solid ${isPositive ? CLR_GAIN : CLR_LOSS}`}}
+                                style={{borderLeft: `3px solid ${moneyColor(group.totalPnl, CLR_GAIN, CLR_LOSS) ?? "var(--color-neutral-700)"}`}}
                                 onClick={() => setExpandedSymbol(isExpanded ? null : group.symbol)}
                                 aria-expanded={isExpanded}
                             >
@@ -137,8 +136,8 @@ const RealizedPnL: React.FC = () => {
                                     {group.trades.length} trade{group.trades.length !== 1 ? "s" : ""} · Qty {group.totalQty}
                                 </span>
                                 <span className={style.historicalPnl}>
-                                    <span style={{color: isPositive ? CLR_GAIN : CLR_LOSS}}>
-                                        {isPositive ? "+" : "−"}₹{formatCurrency(Math.abs(group.totalPnl))}
+                                    <span style={{color: moneyColor(group.totalPnl, CLR_GAIN, CLR_LOSS)}}>
+                                        {signedMoney(group.totalPnl)}
                                     </span>
                                     <i className={`ph ${isExpanded ? "ph-caret-up" : "ph-caret-down"}`}/>
                                 </span>
@@ -152,8 +151,8 @@ const RealizedPnL: React.FC = () => {
                                                 ₹{formatCurrency(trade.buyPrice)} → ₹{formatCurrency(trade.sellPrice)}
                                             </span>
                                             <span>Qty: {trade.quantity}</span>
-                                            <span style={{color: trade.profit >= 0 ? CLR_GAIN : CLR_LOSS}}>
-                                                {trade.profit >= 0 ? "+" : "−"}₹{formatCurrency(Math.abs(trade.profit))}
+                                            <span style={{color: moneyColor(trade.profit, CLR_GAIN, CLR_LOSS)}}>
+                                                {signedMoney(trade.profit)}
                                             </span>
                                             <span>{trade.sellDate}</span>
                                         </div>
@@ -168,8 +167,8 @@ const RealizedPnL: React.FC = () => {
                 hero "Realized P&L" tile, so the two can't disagree. */}
             <span className={style.historyFooter}>
                 Equity P&amp;L{" "}
-                <span style={{color: data.netRealizedPnL >= 0 ? CLR_GAIN : CLR_LOSS}}>
-                    {data.netRealizedPnL >= 0 ? "+" : "−"}₹{formatCurrency(Math.abs(data.netRealizedPnL))}
+                <span style={{color: moneyColor(data.netRealizedPnL, CLR_GAIN, CLR_LOSS)}}>
+                    {signedMoney(data.netRealizedPnL)}
                 </span>{" "}
                 across {data.tradeCount.toLocaleString("en-IN")} trade{data.tradeCount !== 1 ? "s" : ""}
                 {" · "}{sortedGroups.length} symbol{sortedGroups.length !== 1 ? "s" : ""}

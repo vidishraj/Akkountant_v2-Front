@@ -1,7 +1,7 @@
 import React, {useMemo, useState} from "react";
 import {FOContract} from "../../utils/interfaces";
 import {useMSNContext} from "../../contexts/MSNContext.tsx";
-import {formatCurrency} from "../WealthDigest/formatters.ts";
+import {moneyColor, signedMoney} from "../WealthDigest/formatters.ts";
 import style from "./MSNHome.module.scss";
 
 type SortKey = "name" | "pnl" | "contracts";
@@ -120,13 +120,12 @@ const FOSection: React.FC = () => {
             <div className={style.scrollContainer}>
                 {sortedGroups.map((group) => {
                     const isExpanded = expandedUnderlying === group.underlying;
-                    const isPositive = group.totalPnl >= 0;
                     return (
                         <React.Fragment key={group.underlying}>
                             <button
                                 type="button"
                                 className={style.historicalRow}
-                                style={{borderLeft: `3px solid ${isPositive ? CLR_GAIN : CLR_LOSS}`}}
+                                style={{borderLeft: `3px solid ${moneyColor(group.totalPnl, CLR_GAIN, CLR_LOSS) ?? "var(--color-neutral-700)"}`}}
                                 onClick={() => setExpandedUnderlying(isExpanded ? null : group.underlying)}
                                 aria-expanded={isExpanded}
                             >
@@ -135,8 +134,8 @@ const FOSection: React.FC = () => {
                                     <span>{group.contractCount} contract{group.contractCount !== 1 ? "s" : ""}</span>
                                 </span>
                                 <span className={style.historicalPnl}>
-                                    <span style={{color: isPositive ? CLR_GAIN : CLR_LOSS}}>
-                                        {isPositive ? "+" : "−"}₹{formatCurrency(Math.abs(group.totalPnl))}
+                                    <span style={{color: moneyColor(group.totalPnl, CLR_GAIN, CLR_LOSS)}}>
+                                        {signedMoney(group.totalPnl)}
                                     </span>
                                     <i className={`ph ${isExpanded ? "ph-caret-up" : "ph-caret-down"}`}/>
                                 </span>
@@ -162,8 +161,8 @@ const FOSection: React.FC = () => {
                                             </span>
                                             <span>{contract.expiry_date}</span>
                                             <span>Qty: {contract.buy_qty}</span>
-                                            <span style={{color: contract.pnl >= 0 ? CLR_GAIN : CLR_LOSS}}>
-                                                {contract.pnl >= 0 ? "+" : "−"}₹{formatCurrency(Math.abs(contract.pnl))}
+                                            <span style={{color: moneyColor(contract.pnl, CLR_GAIN, CLR_LOSS)}}>
+                                                {signedMoney(contract.pnl)}
                                             </span>
                                         </div>
                                     ))}
@@ -177,8 +176,8 @@ const FOSection: React.FC = () => {
                 "F&O P&L" tile. */}
             <span className={style.historyFooter}>
                 F&amp;O P&amp;L{" "}
-                <span style={{color: data.netPnL >= 0 ? CLR_GAIN : CLR_LOSS}}>
-                    {data.netPnL >= 0 ? "+" : "−"}₹{formatCurrency(Math.abs(data.netPnL))}
+                <span style={{color: moneyColor(data.netPnL, CLR_GAIN, CLR_LOSS)}}>
+                    {signedMoney(data.netPnL)}
                 </span>{" "}
                 across {data.tradeCount.toLocaleString("en-IN")} trade{data.tradeCount !== 1 ? "s" : ""}
             </span>

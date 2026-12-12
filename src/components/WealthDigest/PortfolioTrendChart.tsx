@@ -2,6 +2,7 @@ import React, {useMemo} from "react";
 import {PortfolioTrendPoint} from "../../services/wealthDigestService";
 import {useAllAssetTrend} from "../../hooks/useAllAssetTrend";
 import {formatCompact} from "./formatters";
+import {useAmountsHidden} from "../../contexts/PrivacyContext";
 import style from "./WealthDigest.module.scss";
 import {TREND_EMPTY_HINT, TREND_GAP_NOTE} from "../../utils/snapshotTrend";
 
@@ -123,7 +124,9 @@ const PortfolioTrendChart: React.FC<PortfolioTrendChartProps> = ({days = 90}) =>
     const points: PortfolioTrendPoint[] | null = useAllAssetTrend(days);
     const loading = points === null;
 
-    const paths = useMemo(() => (points ? buildTrendPaths(points) : null), [points]);
+    // ak-glom (M2): the axis labels are formatted money → re-run on the switch.
+    const {amountsHidden} = useAmountsHidden();
+    const paths = useMemo(() => (points ? buildTrendPaths(points) : null), [points, amountsHidden]);
 
     return (
         <div className={style.widgetCard}>

@@ -51,9 +51,9 @@ const MASK_RE = MONEY_MASK.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // "€₹ ••••"-style leftovers and back-to-back masks collapse to one mask.
 const COLLAPSE = new RegExp(`(?:${MARKERS}\\s*)?${MASK_RE}(?:\\s*${MASK_RE})*`, "g");
 
-export function maskAmountsInText(text: string | null | undefined): string {
+export function maskAmountsInText(text: string | null | undefined, maxLen: number = MAX): string {
     if (!text) return text ?? "";
-    let out = text.length > MAX ? `${text.slice(0, MAX)}…` : text;
+    let out = text.length > maxLen ? `${text.slice(0, maxLen)}…` : text;
     for (const re of RULES) out = out.replace(re, MONEY_MASK);
     return out.replace(COLLAPSE, MONEY_MASK);
 }

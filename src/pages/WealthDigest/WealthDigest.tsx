@@ -46,6 +46,8 @@ import {
 import {
   formatCompact,
   formatCurrency,
+  moneyTone,
+  signedMoney,
 } from "../../components/WealthDigest/formatters.ts";
 import wdStyle from "../../components/WealthDigest/WealthDigest.module.scss";
 
@@ -621,21 +623,22 @@ const WealthDigest = () => {
           label="Today"
           value={
             today.known
-              ? `${signed(today.amount)}₹${formatCompact(Math.abs(today.amount))}`
+              ? signedMoney(today.amount, { compact: true })
               : "—"
           }
+          // ak-glom (M1/M3): no sign or gain/loss tone while amounts are hidden.
           valueTone={
             !today.known
               ? "muted"
-              : today.amount > 0
-                ? "positive"
-                : today.amount < 0
-                  ? "negative"
-                  : undefined
+              : moneyTone(today.amount) === null || today.amount === 0
+                ? undefined
+                : today.amount > 0
+                  ? "positive"
+                  : "negative"
           }
           title={
             today.known
-              ? `${signed(today.amount)}₹${formatCurrency(Math.abs(today.amount))}`
+              ? signedMoney(today.amount)
               : serverDay.present
                 ? "Unknown, not flat: some holdings have no previous price yet"
                 : "Day change"

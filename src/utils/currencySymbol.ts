@@ -1,3 +1,4 @@
+import {isMoneyMasked, MONEY_DIGITS_MASK} from "../components/WealthDigest/formatters.ts";
 // ak-ds0q (audit ak-5pas): one place for invoice currency symbols.
 //
 // The BE supports USD, EUR, GBP, INR, CAD, AUD and JPY (models CurrencyEnum),
@@ -63,6 +64,16 @@ export function formatMoney(amount: number | null | undefined, code: string | nu
     if (typeof amount !== "number" || !Number.isFinite(amount)) return "—";
     const c = norm(code);
     return `${amount < 0 ? "−" : ""}${currencySymbol(c)}${groupedDigits(amount, c)}`;
+}
+
+/**
+ * ak-glom: formatMoney for ON-SCREEN views that honour the app-wide Hide
+ * amounts switch ("$••••", no sign). formatMoney itself stays raw: the invoice
+ * form, PDF preview and payloads must show the real figure.
+ */
+export function displayMoney(amount: number | null | undefined, code: string | null | undefined): string {
+    if (typeof amount !== "number" || !Number.isFinite(amount)) return "—";
+    return isMoneyMasked() ? `${currencySymbol(norm(code))}${MONEY_DIGITS_MASK}` : formatMoney(amount, code);
 }
 
 /** Same, ASCII-safe for jsPDF Helvetica ("Rs. 1,00,000.00", "EUR 5.00", "-$3.00"). */

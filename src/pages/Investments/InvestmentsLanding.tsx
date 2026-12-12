@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useMemo, useState} from "react";
+import {useAmountsHidden} from "../../contexts/PrivacyContext.tsx";
 import {useNavigate} from "react-router-dom";
 import {useMSNContext} from "../../contexts/MSNContext.tsx";
 import {useInvestmentSummaries} from "../../hooks/useInvestmentSummaries.ts";
@@ -17,7 +18,7 @@ import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext.tsx";
 import FileUploadDialog, {type UploadAsset} from "../../components/FileUploadComponent/FileUpload.tsx";
 import RatesModal from "../../components/RatesModal.tsx";
 import {deriveHero, type EpgAssetKey} from "../../utils/epgHero.ts";
-import {formatCompact, formatCurrency} from "../../components/WealthDigest/formatters.ts";
+import {formatCompact, formatCurrency, moneyColor, signedMoney} from "../../components/WealthDigest/formatters.ts";
 import KiteMonitoring from "../../components/KiteMonitoring/KiteMonitoring.tsx";
 import OrderDrillDownModal from "../../components/OrderDrillDownModal/OrderDrillDownModal.tsx";
 import ReconciliationDialog from "../../components/ReconciliationDialog/ReconciliationDialog.tsx";
@@ -466,9 +467,11 @@ const InvestmentsLanding = () => {
         });
     }, [trend, rangeDays]);
 
+    // ak-glom (M2): the axis labels are formatted money → re-run on the switch.
+    const {amountsHidden} = useAmountsHidden();
     const trendPaths = useMemo(
         () => buildTrendPaths(trendSlice),
-        [trendSlice],
+        [trendSlice, amountsHidden],
     );
     const trendCold = trend !== null && trendSlice.length < 2;
     // ak-m49e (N4): the chosen range reaches back further than history is
@@ -715,11 +718,11 @@ const InvestmentsLanding = () => {
                             <span className={style.heroMetricLabel}>Today</span>
                             <span
                                 className={style.heroMetricValue}
-                                style={{color: dayChangeKnown ? (dayChange >= 0 ? CLR_GAIN : CLR_LOSS) : "var(--color-neutral-500)"}}
+                                style={{color: dayChangeKnown ? (moneyColor(dayChange, CLR_GAIN, CLR_LOSS) ?? "var(--color-neutral-500)") : "var(--color-neutral-500)"}}
                                 title={dayTitle}
                             >
                                 {dayChangeKnown
-                                    ? `${dayChange >= 0 ? "+" : "−"}₹${formatCompact(Math.abs(dayChange))}`
+                                    ? signedMoney(dayChange, {compact: true})
                                     : "—"}
                                 {dayChangeKnown && serverDay.present && serverDay.percent !== null && (
                                     <span className={style.heroMetricPct}>
@@ -738,9 +741,9 @@ const InvestmentsLanding = () => {
                             {portfolioTotals && portfolioTotals.profit !== null && portfolioTotals.profitPct !== null ? (
                                 <span
                                     className={style.heroMetricValue}
-                                    style={{color: portfolioTotals.profit >= 0 ? CLR_GAIN : CLR_LOSS}}
+                                    style={{color: moneyColor(portfolioTotals.profit, CLR_GAIN, CLR_LOSS)}}
                                 >
-                                    {portfolioTotals.profit >= 0 ? "+" : "−"}₹{formatCurrency(Math.abs(portfolioTotals.profit))}
+                                    {signedMoney(portfolioTotals.profit)}
                                     <span className={style.heroMetricPct}>
                                         {" "}{portfolioTotals.profit >= 0 ? "+" : "−"}{Math.abs(portfolioTotals.profitPct).toFixed(2)}%
                                     </span>
@@ -1030,8 +1033,8 @@ const InvestmentsLanding = () => {
                                 {realized?.tradeCount ?? 0}
                             </span>
                         </span>
-                        <span style={{color: (realized?.netRealizedPnL ?? 0) >= 0 ? CLR_GAIN : CLR_LOSS}}>
-                            {(realized?.netRealizedPnL ?? 0) >= 0 ? "+" : "−"}₹{formatCurrency(Math.abs(realized?.netRealizedPnL ?? 0))}
+                        <span style={{color: moneyColor(realized?.netRealizedPnL ?? 0, CLR_GAIN, CLR_LOSS)}}>
+                            {signedMoney(realized?.netRealizedPnL ?? 0)}
                         </span>
                     </div>
                     <div className={style.statusLine}>
@@ -1041,8 +1044,8 @@ const InvestmentsLanding = () => {
                                 {fo?.tradeCount ?? 0}
                             </span>
                         </span>
-                        <span style={{color: (fo?.netPnL ?? 0) >= 0 ? CLR_GAIN : CLR_LOSS}}>
-                            {(fo?.netPnL ?? 0) >= 0 ? "+" : "−"}₹{formatCurrency(Math.abs(fo?.netPnL ?? 0))}
+                        <span style={{color: moneyColor(fo?.netPnL ?? 0, CLR_GAIN, CLR_LOSS)}}>
+                            {signedMoney(fo?.netPnL ?? 0)}
                         </span>
                     </div>
                 </div>
@@ -1366,9 +1369,9 @@ const InvestmentsLanding = () => {
                                     <span className={style.assetCardCellLabel}>Change</span>
                                     <span
                                         className={style.assetCardCellValue}
-                                        style={c.change === null ? undefined : {color: c.change >= 0 ? CLR_GAIN : CLR_LOSS}}
+                                        style={c.change === null ? undefined : {color: moneyColor(c.change, CLR_GAIN, CLR_LOSS)}}
                                     >
-                                        {c.change === null ? "—" : `${c.change >= 0 ? "+" : "−"}₹${formatCompact(Math.abs(c.change))}`}
+                                        {c.change === null ? "—" : signedMoney(c.change, {compact: true})}
                                     </span>
                                 </div>
                                 <div className={style.assetCardCell}>

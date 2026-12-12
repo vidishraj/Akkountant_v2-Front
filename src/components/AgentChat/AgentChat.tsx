@@ -1,4 +1,6 @@
 import { Fragment, useState, useRef, useEffect, useCallback } from "react";
+import { useAmountsHidden } from "../../contexts/PrivacyContext";
+import { maskAmountsInText } from "../../utils/maskAmounts";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
@@ -330,6 +332,11 @@ const transformServerMessages = (
   });
 
 const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
+  // ak-glom (review M2): Hide amounts masks rupee amounts in what the chat
+  // DISPLAYS (replies, the live stream, steps, your own bubbles). Stored and
+  // sent text is untouched. Chat text isn't truncated (large maxLen).
+  const { amountsHidden } = useAmountsHidden();
+  const shown = (t: string): string => (amountsHidden ? maskAmountsInText(t, 200_000) : t);
   const [isOpen, setIsOpen] = useState(false);
   const [isWide, setIsWide] = useState<boolean>(
     () => typeof window !== "undefined" && !!window.matchMedia?.(DOCK_QUERY).matches,
@@ -1122,7 +1129,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
             role="status"
           >
             <i className={OUTCOME_ICON[o.status]} aria-hidden />
-            <span>{o.message || (o.recorded ? "Recorded." : "Nothing recorded.")}</span>
+            <span>{o.message ? shown(o.message) : (o.recorded ? "Recorded." : "Nothing recorded.")}</span>
           </div>
         )}
         {o && o.revoked === false && (
@@ -1291,7 +1298,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
                     ? styles.historyChipActive
                     : ""
                 }`}
-                title={`${conv.title} (${conv.msg_count} msgs)`}
+                title={`${shown(conv.title)} (${conv.msg_count} msgs)`}
               >
                 <button
                   type="button"
@@ -1299,14 +1306,14 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
                   onClick={() => switchConversation(conv.id)}
                   disabled={isLoading}
                 >
-                  {conv.title}
+                  {shown(conv.title)}
                 </button>
                 <button
                   type="button"
                   className={styles.chipDelete}
                   onClick={() => void handleDeleteConversation(conv.id)}
                   disabled={isLoading}
-                  aria-label={`Delete conversation ${conv.title}`}
+                  aria-label={`Delete conversation ${shown(conv.title)}`}
                 >
                   <i className="ph ph-x" aria-hidden />
                 </button>
@@ -1415,7 +1422,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
                     {msg.steps.map((st, si) => (
                       <li key={si} className={styles.step}>
                         <i className="ph ph-check-circle" aria-hidden />
-                        {st}
+                        {shown(st)}
                       </li>
                     ))}
                   </ul>
@@ -1423,10 +1430,10 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
                 {typeof msg.content === "string" ? (
                   msg.role === "assistant" ? (
                     <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                      {msg.content}
+                      {shown(msg.content)}
                     </ReactMarkdown>
                   ) : (
-                    msg.content
+                    shown(msg.content)
                   )
                 ) : (
                   // Block-array content — walk the interleaved text +
@@ -1436,10 +1443,10 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
                     block.type === "text" ? (
                       msg.role === "assistant" ? (
                         <ReactMarkdown key={bi} remarkPlugins={[remarkGfm]}>
-                          {block.text}
+                          {shown(block.text)}
                         </ReactMarkdown>
                       ) : (
-                        <span key={bi}>{block.text}</span>
+                        <span key={bi}>{shown(block.text)}</span>
                       )
                     ) : (
                       <FileAttachmentCard key={bi} attachment={block} />
@@ -1477,7 +1484,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
             {streamedText && (
               <div className={styles.streamingIndicator}>
                 <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                  {streamedText}
+                  {shown(streamedText)}
                 </ReactMarkdown>
               </div>
             )}
@@ -1570,7 +1577,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
                   ) : (
                     /* Legacy / older BE: single-string card (ak-2ye9 fallback). */
                     <div className={styles.confirmMessage}>
-                      {confirmDialog.message}
+                      {shown(confirmDialog.message)}
                     </div>
                   )}
                   {!confirmDialog.confirmId && (

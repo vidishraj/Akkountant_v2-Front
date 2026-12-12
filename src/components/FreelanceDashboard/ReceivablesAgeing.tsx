@@ -1,6 +1,6 @@
 import {useEffect, useState} from "react";
 import {fetchReceivablesAgeing} from "../../services/freelanceService";
-import {formatMoney} from "../../utils/currencySymbol";
+import {displayMoney} from "../../utils/currencySymbol"; // ak-glom: masked while Hide amounts is on
 import {AGEING_LABEL, ageingApprox, ageingTotalText, bucketNativeText, readAgeing, type Ageing} from "../../utils/invoiceLedger";
 import {dayLabel} from "../../utils/freelanceDashboardView";
 import ownStyles from "./FreelanceDashboard.module.scss";
@@ -67,7 +67,7 @@ const ReceivablesAgeing = ({refreshKey = 0}: {refreshKey?: number}) => {
                                     <th scope="row">{AGEING_LABEL[b.bucket]}</th>
                                     <td className={ownStyles.right}>{b.count}</td>
                                     <td className={ownStyles.right} title={bucketNativeText(b)}>
-                                        {b.count === 0 ? "—" : b.outstandingInr === null ? "—" : `${ageingApprox(data)}${formatMoney(b.outstandingInr, "INR")}`}
+                                        {b.count === 0 ? "—" : b.outstandingInr === null ? "—" : `${ageingApprox(data)}${displayMoney(b.outstandingInr, "INR")}`}
                                         {b.count > 0 && <span className={ownStyles.ageNative}>{bucketNativeText(b)}</span>}
                                     </td>
                                 </tr>
@@ -85,7 +85,7 @@ const ReceivablesAgeing = ({refreshKey = 0}: {refreshKey?: number}) => {
                                         <span className={ownStyles.clientName}>{c.customer}</span>
                                         <span className={ownStyles.curCount}>
                                             {c.oldestDaysPastDue !== null && c.oldestDaysPastDue > 0 ? `${c.oldestDaysPastDue} d` : "not due"}
-                                            {" · "}{c.outstandingInr === null ? "—" : `${ageingApprox(data)}${formatMoney(c.outstandingInr, "INR")}`}
+                                            {" · "}{c.outstandingInr === null ? "—" : `${ageingApprox(data)}${displayMoney(c.outstandingInr, "INR")}`}
                                         </span>
                                     </div>
                                 ))}

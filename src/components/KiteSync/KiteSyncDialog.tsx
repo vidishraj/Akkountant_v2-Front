@@ -1,4 +1,5 @@
 import React, {useCallback, useEffect, useId, useLayoutEffect, useRef, useState} from "react";
+import {isMoneyMasked, MONEY_DIGITS_MASK} from "../WealthDigest/formatters.ts";
 import {createPortal} from "react-dom";
 import useModalA11y from "../../hooks/useModalA11y";
 import {applyKiteSync, previewKiteSync} from "../../services/investmentService.ts";
@@ -32,8 +33,9 @@ interface Props {
 }
 
 const fmtQty = (n: number) => n.toLocaleString("en-IN", {maximumFractionDigits: 4});
+// ak-glom m2: the average cost is money → masked while Hide amounts is on.
 const fmtAvg = (n: number | null) =>
-    n === null ? "" : ` @ ₹${n.toLocaleString("en-IN", {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+    n === null ? "" : ` @ ₹${isMoneyMasked() ? MONEY_DIGITS_MASK : n.toLocaleString("en-IN", {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
 
 const ChangeRow: React.FC<{c: KiteChange}> = ({c}) => (
     <li className={style.row}>

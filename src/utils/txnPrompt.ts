@@ -3,11 +3,11 @@
 // so it must honour the page's privacy toggles:
 // - "Show account numbers" off → the memo goes out masked (maskAccountIds,
 //   memo mode), exactly as the drawer shows it;
-// - "Hide amounts" on → no figure, only the direction (and any amount in
-//   the memo masked); the assistant can read the amount from the reference ID.
+// - Amounts (ak-glom review m4): the payload carries the REAL figure so the
+//   assistant can act on it; "Hide amounts" masks it where the chat DISPLAYS
+//   the bubble (AgentChat shown()). Callers pass the raw formatter.
 
 import {maskAccountIds} from "./maskAccountIds.ts";
-import {maskAmountsInText} from "./maskAmounts.ts";
 import type {TxnDisplay} from "./txnDirection.ts";
 
 const MEMO_MASK = {memo: true, keepFirst4: true} as const;
@@ -35,12 +35,10 @@ function directionWords(dir: TxnDisplay): string {
 
 export function txnPromptParts({memo, dir, revealIds, amountsHidden, format}: TxnPromptInput): TxnPromptParts {
     const trimmed = memo.trim();
-    const idSafe = !trimmed ? "" : revealIds ? trimmed : maskAccountIds(trimmed, MEMO_MASK);
-    // Review m1: memos can carry a figure ("SALARY NOV ₹85,000") → masked too while amounts are hidden.
-    const safeMemo = !idSafe ? "no description" : amountsHidden ? maskAmountsInText(idSafe) : idSafe;
-    let amount: string;
-    if (!dir) amount = "amount unknown";
-    else if (amountsHidden) amount = `${dir.direction === "transfer" ? "an" : "a"} ${directionWords(dir)} (amount hidden; read it from the reference)`;
-    else amount = `₹${format(dir.magnitude)} ${directionWords(dir)}`;
+    const safeMemo = !trimmed ? "no description" : revealIds ? trimmed : maskAccountIds(trimmed, MEMO_MASK);
+    // `amountsHidden` is accepted for call-site compatibility but no longer
+    // changes the payload (m4): the display masks it instead.
+    void amountsHidden;
+    const amount = !dir ? "amount unknown" : `₹${format(dir.magnitude)} ${directionWords(dir)}`;
     return {memo: safeMemo, amount};
 }

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {EMAIL_IFRAME_SANDBOX, hardenEmailLinks, withEmailBodyCsp} from "../../utils/emailSandbox.ts";
+import {isMoneyMasked, MONEY_DIGITS_MASK} from "../WealthDigest/formatters.ts";
 import { createPortal } from 'react-dom';
 import { Customer, InvoiceData, CustomerEmailLink } from '../../utils/interfaces';
 import { fetchAllInvoices, fetchCustomerEmails, unlinkEmailFromCustomer } from '../../services/freelanceService';
@@ -8,7 +9,7 @@ import useModalA11y from '../../hooks/useModalA11y';
 import EmailLinkModal from './EmailLinkModal';
 import { initials, invoiceStatusPill } from '../../utils/freelanceDashboardView';
 import styles from './CustomerManager.module.scss';
-import { formatMoney } from '../../utils/currencySymbol';
+import { displayMoney } from '../../utils/currencySymbol';
 
 interface CustomerDetailModalProps {
     customer: Customer | null;
@@ -182,8 +183,9 @@ const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({ customer, ope
             : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
     };
 
-    // ak-ds0q review M2: the shared formatter (lakh grouping for INR only).
-    const formatCurrency = (amount: number, currency: string) => formatMoney(amount, currency);
+    // ak-ds0q review M2: the shared formatter (lakh grouping for INR only);
+    // ak-glom (M2): the display variant, masked while Hide amounts is on.
+    const formatCurrency = (amount: number, currency: string) => displayMoney(amount, currency);
 
     // ak-mm8r: Nocturne dialog per Freelance.dc.html › dlg cust (720px):
     // header (initials, name, Edit, Delete, close), contact grid, stat tiles,
@@ -239,7 +241,7 @@ const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({ customer, ope
 
                 <div className={styles.cdStats}>
                     {([
-                        ['Total Earnings', `\u20B9${customer.totalEarnings.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`],
+                        ['Total Earnings', `\u20B9${isMoneyMasked() ? MONEY_DIGITS_MASK : customer.totalEarnings.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`],
                         ['Projects', String(customer.projectCount)],
                         ['Invoices', String(totalInvoices)],
                         ['Last Invoice', fmtDay(customer.lastInvoiceDate)],

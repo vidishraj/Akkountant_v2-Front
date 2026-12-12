@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useMemo, useState} from "react";
 import {useKite} from "../contexts/KiteContext";
+import {useAmountsHidden} from "../contexts/PrivacyContext";
 import {useWealthDigest} from "../contexts/WealthDigestContext";
 import {fetchFreelanceDashboard} from "../services/freelanceService";
 import {refreshReconIssuesCount, useReconIssuesCount} from "../services/reconCountStore";
@@ -48,6 +49,7 @@ export function useAttentionItems(enabled: boolean): {items: AttentionItem[]; re
         refresh();
     }, [refresh]);
 
+    const {amountsHidden} = useAmountsHidden();
     const items = useMemo(
         () => (enabled
             ? buildAttentionItems({
@@ -62,7 +64,8 @@ export function useAttentionItems(enabled: boolean): {items: AttentionItem[]; re
                 detail: false,
             })
             : []),
-        [enabled, digest, kiteState.isAuthenticated, overdue, overdueCount, reconCount, statementAttention, freshness],
+        // amountsHidden (ak-glom M2): items carry formatted invoice amounts.
+        [enabled, digest, kiteState.isAuthenticated, overdue, overdueCount, reconCount, statementAttention, freshness, amountsHidden],
     );
 
     return {items, refresh};

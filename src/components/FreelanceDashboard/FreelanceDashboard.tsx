@@ -55,6 +55,8 @@ import styles from "../../pages/Freelance/Freelance.module.scss";
 import ownStyles from "./FreelanceDashboard.module.scss";
 import ReceivablesAgeing from "./ReceivablesAgeing";
 import {formatPdfMoney} from "../../utils/currencySymbol";
+import {isMoneyMasked, MONEY_DIGITS_MASK} from "../WealthDigest/formatters.ts";
+import {useAmountsHidden} from "../../contexts/PrivacyContext";
 
 interface FreelanceDashboardProps {
     refreshTrigger?: number;
@@ -168,6 +170,7 @@ function buildEarningsTrendPaths(points: MonthlyPoint[], w = 600, h = 220): {
 
     // Y axis: 4 ticks (0, 1/3, 2/3, max). Compact ₹ formatting.
     const fmtCompact = (v: number): string => {
+        if (isMoneyMasked()) return `₹${MONEY_DIGITS_MASK}`; // ak-glom
         if (v >= 1_00_00_000) return `₹${(v / 1_00_00_000).toFixed(1)}Cr`;
         if (v >= 1_00_000) return `₹${(v / 1_00_000).toFixed(1)}L`;
         if (v >= 1_000) return `₹${(v / 1_000).toFixed(0)}K`;
@@ -285,7 +288,12 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
         if (next.start && next.end && next.start <= next.end) setRange(next);
     };
 
-    const formatCurrency = (amount: number, currency: string = "INR") => {
+    // ak-glom (review M4): formatMoney is the REAL figure, for payloads (the
+    // assistant's follow-up email must carry the amount); formatCurrency is
+    // the displayed one, masked while Hide amounts is on.
+    const formatCurrency = (amount: number, currency: string = "INR") =>
+        isMoneyMasked() ? `${currency === "INR" ? "₹" : `${currency} `}${MONEY_DIGITS_MASK}` : formatMoney(amount, currency);
+    const formatMoney = (amount: number, currency: string = "INR") => {
         const locale = currency === "INR" ? "en-IN" : "en-US";
         try {
             return new Intl.NumberFormat(locale, {style: "currency", currency}).format(amount);
@@ -306,6 +314,8 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
     // Re-read the strict rates once a live fetch lands (they live in the
     // service, not React state).
     const [fxVersion, setFxVersion] = useState(0);
+    // ak-glom (M2): memos that build money text re-run when the switch flips.
+    const {amountsHidden} = useAmountsHidden();
 
     // ak-f9kg: shared with Home's "Owed to you" (utils/freelanceMetrics).
     // ak-0wny: the BE's unpaidTotalInr is authoritative when sent; the FE
@@ -316,7 +326,7 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
             unpaidTotalInINR(dashboardData?.unpaidByCurrency, (c) => currencyService.getRateToINR(c)),
         ),
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [dashboardData, fxVersion],
+        [dashboardData, fxVersion, amountsHidden],
     );
     const unpaidTotal = unpaidTotalInfo.total;
 
@@ -709,7 +719,7 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
                                 type="button"
                                 className={`btn btn-primary ${ownStyles.btn13}`}
                                 onClick={() => dispatchAgent(
-                                    `Draft a polite follow-up email to ${overdue.clientName} about overdue invoice ${overdue.invoiceNumber} (issued ${overdueIssued ?? overdue.date}, amount ${formatCurrency(overdue.amount, overdueCur)}). I will review and send it from my email client.`,
+                                    `Draft a polite follow-up email to ${overdue.clientName} about overdue invoice ${overdue.invoiceNumber} (issued ${overdueIssued ?? overdue.date}, amount ${formatMoney(overdue.amount, overdueCur)}). I will review and send it from my email client.`,
                                 )}
                             >
                                 <i className="ph ph-sparkle" aria-hidden="true"/>

@@ -2,19 +2,11 @@ import './App.css'
 import Login from "./pages/Login.tsx";
 import {Route, Routes} from 'react-router-dom';
 import {setupAxiosInterceptors} from "./services/AxiosConfig.tsx";
-import Home from "./pages/Home/Home.tsx";
-import Transactions from "./pages/Transactions/Transactions.tsx";
 import PrivateRoute from "./utils/PrivateRoute.tsx";
-import Investments from './pages/Investments/Investments.tsx';
-import InvestmentsLanding from './pages/Investments/InvestmentsLanding.tsx';
-import InvestmentDetail from './pages/Investments/InvestmentDetail.tsx';
-import Freelance from './pages/Freelance/Freelance.tsx';
-import Files from './pages/Files/Files.tsx';
-import WealthDigest from './pages/WealthDigest/WealthDigest.tsx';
 
 import {useLoading} from "./contexts/LoadingContext.tsx";
 import {getAuth, onAuthStateChanged} from "firebase/auth";
-import {useEffect} from "react";
+import {lazy, Suspense, useEffect} from "react";
 import {generateKiteSession} from "./services/investmentService.ts";
 import {useMessage} from "./contexts/MessageContext.tsx";
 import {useKite} from "./contexts/KiteContext.tsx";
@@ -22,8 +14,24 @@ import {useNavigate} from "react-router-dom";
 import Hero from './pages/Hero/Hero.tsx';
 import NotFound from "./pages/NotFound/NotFound.tsx";
 import AppLoading from "./components/AppLoading/AppLoading.tsx";
+import {useAmountsHidden} from "./contexts/PrivacyContext.tsx";
+
+// ak-glom: every signed-in page is its own chunk (the main bundle was 3.1 MB
+// because all pages, pdf-lib, the signer and the chat drawer shipped up
+// front). The public Hero / Login / NotFound stay in the entry chunk.
+const Home = lazy(() => import("./pages/Home/Home.tsx"));
+const Transactions = lazy(() => import("./pages/Transactions/Transactions.tsx"));
+const Investments = lazy(() => import("./pages/Investments/Investments.tsx"));
+const InvestmentsLanding = lazy(() => import("./pages/Investments/InvestmentsLanding.tsx"));
+const InvestmentDetail = lazy(() => import("./pages/Investments/InvestmentDetail.tsx"));
+const Freelance = lazy(() => import("./pages/Freelance/Freelance.tsx"));
+const Files = lazy(() => import("./pages/Files/Files.tsx"));
+const WealthDigest = lazy(() => import("./pages/WealthDigest/WealthDigest.tsx"));
 
 function App() {
+    // ak-glom (review M1): subscribe so a Hide-amounts toggle re-renders the
+    // routed page tree IN PLACE (state, forms and the assistant are kept).
+    useAmountsHidden();
 
     setupAxiosInterceptors();
     const {loading, setLoading} = useLoading();
@@ -111,6 +119,7 @@ function App() {
     if (loading) return <AppLoading/>;
 
     return (
+        <Suspense fallback={<AppLoading/>}>
         <Routes>
             {
                 <>
@@ -130,6 +139,7 @@ function App() {
                 </>
             }
         </Routes>
+        </Suspense>
     )
 }
 

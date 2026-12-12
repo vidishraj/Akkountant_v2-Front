@@ -3,7 +3,7 @@ import useModalA11y from "../../hooks/useModalA11y.ts";
 import {useMessage} from "../../contexts/MessageContext.tsx";
 import {bankName} from "../../utils/bankLabels.ts";
 import {formatLedgerDay} from "../../utils/wireDate.ts";
-import {formatCurrency} from "../WealthDigest/formatters.ts";
+import {formatCurrency, formatCurrencyRaw} from "../WealthDigest/formatters.ts";
 import {
     fetchTransactionCategories,
     setTransactionCategory,
@@ -219,7 +219,8 @@ const TransactionDetailDrawer: React.FC<Props> = ({txn, onClose, onAgent, onChan
     // ak-3qom: the prompt becomes the user's chat bubble, so it honours both
     // privacy toggles (masked memo unless IDs are revealed; no figure while
     // amounts are hidden; the assistant reads the row by its reference).
-    const prompt = txnPromptParts({memo, dir, revealIds, amountsHidden, format: formatCurrency});
+    // m4: the payload gets the REAL figure (raw formatter); the chat masks it on display.
+    const prompt = txnPromptParts({memo, dir, revealIds, amountsHidden, format: formatCurrencyRaw});
 
     return (
         <>

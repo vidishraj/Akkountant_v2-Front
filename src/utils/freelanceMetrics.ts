@@ -1,3 +1,4 @@
+import {isMoneyMasked, MONEY_DIGITS_MASK} from "../components/WealthDigest/formatters.ts";
 // ak-f9kg: freelance money metrics shared by the Freelance dashboard and the
 // Home KPI tiles, so the two surfaces agree by construction. Pure.
 //
@@ -201,7 +202,7 @@ export function unpaidView(be: BeUnpaidTotal | undefined, fe: InrTotal | null): 
                 total: null,
                 approx: false,
                 note: `Unknown: no exchange rate for ${cur || "a currency"}` +
-                    (be.knownTotal > 0 ? ` (the rest comes to ₹${be.knownTotal.toLocaleString("en-IN", {maximumFractionDigits: 2})})` : ""),
+                    (be.knownTotal > 0 ? ` (the rest comes to ₹${isMoneyMasked() ? MONEY_DIGITS_MASK : be.knownTotal.toLocaleString("en-IN", {maximumFractionDigits: 2})})` : ""),
                 source: "backend",
             };
         }

@@ -6,7 +6,7 @@ import InvoiceSigner from "../../components/InvoiceSigner/InvoiceSigner";
 import DocumentSigner from "../../components/DocumentSigner/DocumentSigner";
 import InvoiceExporter from "../../components/InvoiceExporter/InvoiceExporter";
 import CustomerManager from "../../components/CustomerManager/CustomerManager";
-import AgentChat from "../../components/AgentChat/AgentChat";
+import AgentChat from "../../components/AgentChat/LazyAgentChat.tsx";
 import {FreelanceDashboard as DashboardData, InvoiceData} from "../../utils/interfaces";
 import {fetchFreelanceDashboard} from "../../services/freelanceService";
 import styles from "./Freelance.module.scss";

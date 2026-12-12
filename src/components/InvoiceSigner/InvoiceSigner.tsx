@@ -1,4 +1,5 @@
 import React, {useEffect, useRef, useState} from "react";
+import {moneyFixed} from "../WealthDigest/formatters.ts";
 import {
     fetchAllInvoices,
     fetchUserSignatures,
@@ -286,7 +287,7 @@ const InvoiceSigner = () => {
                         <option value="">Select an invoice to sign...</option>
                         {invoices.map((invoice) => (
                             <option key={invoice.invoiceNumber} value={invoice.invoiceNumber}>
-                                {invoice.invoiceNumber} · {invoice.to.name} · {invoice.currency} {invoice.total.toFixed(2)}
+                                {invoice.invoiceNumber} · {invoice.to.name} · {invoice.currency} {moneyFixed(invoice.total)}
                             </option>
                         ))}
                     </select>
@@ -294,7 +295,7 @@ const InvoiceSigner = () => {
                         <div className={ownStyles.summary}>
                             <span><span className={ownStyles.k}>Project</span> {selectedInvoiceData.projectName || '—'}</span>
                             <span><span className={ownStyles.k}>Client</span> {selectedInvoiceData.to.name}</span>
-                            <span><span className={ownStyles.k}>Total</span> {selectedInvoiceData.currency} {selectedInvoiceData.total.toFixed(2)}</span>
+                            <span><span className={ownStyles.k}>Total</span> {selectedInvoiceData.currency} {moneyFixed(selectedInvoiceData.total)}</span>
                             <span><span className={ownStyles.k}>Status</span> {selectedInvoiceData.status || 'draft'}</span>
                         </div>
                     )}

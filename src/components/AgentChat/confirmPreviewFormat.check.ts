@@ -4,6 +4,7 @@
 //     --outfile=node_modules/.cache/confirmPreviewFormat.check.mjs && node node_modules/.cache/confirmPreviewFormat.check.mjs
 import { formatMoney, formatPreviewField, opVerb } from "./confirmPreviewFormat.ts";
 import type { ConfirmPreviewField } from "../../services/agentService.ts";
+import { setMoneyMasked } from "../WealthDigest/formatters.ts";
 
 let failures = 0;
 const check = (label: string, actual: unknown, expected: unknown): void => {
@@ -63,6 +64,22 @@ check("no overpaid_by → no caution on other money rows", formatPreviewField(ca
 
 check("verb for op payment", opVerb({ op: "payment", op_label: "Record payment", fields: [] }, false), "record");
 check("other verbs unchanged", [opVerb({ op: "insert", op_label: "", fields: [] }, false), opVerb(undefined, true)], ["insert", "delete"]);
+
+// ── ak-glom (review M3): Hide amounts masks every money field on the card ──
+setMoneyMasked(true);
+check("hidden: no digit survives in any money field of the record_payment card",
+  card.filter((f) => typeof f.value === "number").map((f) => /\d/.test(val(f))), card.filter((f) => typeof f.value === "number").map(() => false));
+check("hidden: the field's currency and ≈ stay", [val(card[1]), val(card[4])], ["$••••", "≈ ₹••••"]);
+check("hidden: legacy INR money keys masked", val({ key: "employee_amount", label: "Employee", value: 1800 }), "₹••••");
+check("hidden: a future money field without a currency is still masked", /\d/.test(val({ key: "some_future_total", label: "Total", value: 4200 })), false);
+check("hidden: units / quantity stay", [val({ key: "units", label: "Units", value: 12.5 }), val({ key: "quantity", label: "Qty", value: 3 })], ["12.5", "3"]);
+check("hidden: amounts inside text masked", val({ key: "note", label: "Note", value: "≈ ₹41,500 at today's rate" }), "≈ ₹ •••• at today's rate");
+check("hidden: plain text untouched", val({ key: "invoice_number", label: "Invoice", value: "INV-2026-014" }), "INV-2026-014");
+check("m3: ids stay identifiable", [val({ key: "buy_id", label: "Buy", value: 1234 }), val({ key: "file_id", label: "File", value: 77 }), val({ key: "id", label: "Id", value: 9 })], ["1234", "77", "9"]);
+check("m4: money sent as a numeric string is masked", [val({ key: "amount", label: "Amount", value: "41500.50" }), val({ key: "inr_amount", label: "INR", value: "1,200" })], ["₹••••", "••••"]);
+check("m4: a non-numeric string is not treated as money", val({ key: "amount_note", label: "Note", value: "pending" }), "pending");
+setMoneyMasked(false);
+check("shown again: real figures", val(card[1]), "$1,000.00");
 
 if (failures > 0) {
   console.log(`\n${failures} confirmPreviewFormat check(s) FAILED`);

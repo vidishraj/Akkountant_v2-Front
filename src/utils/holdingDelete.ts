@@ -9,6 +9,8 @@
 // the holding plus its transactions, sales and trade links.
 // Pure helpers only; the calls live in services/investmentService.
 
+import {isMoneyMasked, MONEY_DIGITS_MASK} from "../components/WealthDigest/formatters.ts";
+
 export interface HoldingDeletePreview {
     buyId: string | number;
     asset_type: string;
@@ -85,7 +87,8 @@ export function deleteRowBody(
     const txns = txnCountLabel(p.txn_count);
     const cost = costLabel(p.value_at_cost);
     const what = txns ? `the holding and its ${txns}` : "the holding and its transactions";
-    const costNote = cost ? ` (${cost} at cost)` : "";
+    // ak-glom (M2): the cost basis is masked while Hide amounts is on.
+    const costNote = cost ? ` (${isMoneyMasked() ? `₹${MONEY_DIGITS_MASK}` : cost} at cost)` : "";
     const body = `This removes ${what}${costNote} from Akkountant. Your broker account is not touched. It can't be undone.`;
     return kiteUnchecked(p, serviceType) ? `${body} ${KITE_UNCHECKED_NOTE}` : body;
 }
