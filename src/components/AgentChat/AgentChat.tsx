@@ -188,6 +188,8 @@ const TOOL_LABELS: Record<string, string> = {
   get_invoice_by_number: "Fetching invoice",
   update_invoice: "Updating invoice",
   delete_invoice: "Deleting invoice",
+  // ak-rj34 (BE ak-e1xj): gated write, confirm card op "payment".
+  record_payment: "Recording payment",
   create_customer: "Creating customer",
   get_customers: "Fetching customers",
   update_customer: "Updating customer",

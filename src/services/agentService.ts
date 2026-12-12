@@ -89,6 +89,13 @@ export interface ConfirmPreviewField {
   derived?: boolean;
   /** date: the insert's parser can't read it — the write will reject it. */
   unparsed?: boolean;
+  /**
+   * ak-rj34 (BE ak-e1xj): ISO 4217 code. A money field ALWAYS carries it, a
+   * non-money field never does; the value is then a JSON number (2 dp).
+   */
+  currency?: string;
+  /** ak-rj34: converted at today's rate, not a booked figure → shown "≈". */
+  approximate?: boolean;
 }
 
 export type ConfirmOp = "insert" | "delete" | "delete_all" | "update" | "sync" | "scan";
