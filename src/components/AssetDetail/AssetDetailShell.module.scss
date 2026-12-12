@@ -249,3 +249,10 @@
   font-size: 12px;
   color: var(--color-neutral-500);
 }
+
+/* ak-4wg4: Retry beside the hero's "Couldn't load" note. */
+.heroRetry {
+  font-size: 12px;
+  padding-block: 0;
+  min-height: 0;
+}

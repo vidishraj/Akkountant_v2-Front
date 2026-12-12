@@ -27,7 +27,7 @@ import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext.tsx";
 import AssetDetailShell, {type AssetAction, type HeroMetric} from "../AssetDetail/AssetDetailShell.tsx";
 import {confirmHoldingDelete, fetchSecurityScheme, previewHoldingDelete} from "../../services/investmentService.ts";
 import {getRowDayChangeAmount} from "../../utils/holdings.ts";
-import {readMsnSummary, staleNote, unpricedNote} from "../../utils/portfolioTotals.ts";
+import {assetHeroGate, readMsnSummary, staleNote, unpricedNote} from "../../utils/portfolioTotals.ts";
 import {formatCompact, formatCurrency} from "../WealthDigest/formatters.ts";
 import type {MSNListResponse, MSNSummaryResponse} from "../../utils/interfaces.ts";
 import {HOLDINGS_SORT_OPTIONS, holdingRowKey, type HoldingsSortKey} from "./holdingsSort.ts";
@@ -627,11 +627,18 @@ const MSNHome = () => {
         }
     };
 
+    // ak-4wg4: zeros until the summary lands (or after it fails) → "—".
+    const heroGate = assetHeroGate(state.summaryStatus[assetKey]);
+
     return (
         <>
             <AssetDetailShell
                 asset={assetKey}
-                kicker={assetKey === "stocks" ? `Stocks · ${hero.count} holding${hero.count === 1 ? "" : "s"}` : assetTitle}
+                heroGate={heroGate}
+                onHeroRetry={handleRefresh}
+                kicker={assetKey === "stocks" && heroGate === "ready"
+                    ? `Stocks · ${hero.count} holding${hero.count === 1 ? "" : "s"}`
+                    : assetTitle}
                 heroValue={hero.currentValue}
                 heroTitle={hero.currentValue === null ? unpricedNote(hero.unpricedCount) : `₹${formatCurrency(hero.currentValue)}`}
                 heroNote={hero.currentValue === null

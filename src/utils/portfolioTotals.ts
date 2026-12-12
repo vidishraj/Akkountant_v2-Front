@@ -228,3 +228,18 @@ export function portfolioTotalsIfReady(
 ): PortfolioTotals | null {
     return summariesReadiness(status) === "ready" ? computePortfolioTotals(summaries) : null;
 }
+
+/**
+ * ak-4wg4: one asset page's hero. The context seeds every summary with
+ * zeros, so until the first fetch lands (or after it fails) the page must
+ * show "—" and a note, never "₹0.00" / "+0.00%" / "No deposits yet".
+ */
+export type AssetHeroGate = "ready" | "loading" | "error";
+
+export function assetHeroGate(s: SummaryStatus | undefined): AssetHeroGate {
+    if (s !== undefined && hasSummaryData(s)) return "ready";
+    return s === "error" ? "error" : "loading";
+}
+
+export const HERO_LOADING_NOTE = "Loading…";
+export const HERO_ERROR_NOTE = "Couldn't load these numbers.";

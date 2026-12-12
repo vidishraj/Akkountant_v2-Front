@@ -16,6 +16,7 @@ import {
     summariesReadiness,
     summariesStale,
     SummaryStatusMap,
+    assetHeroGate,
 } from "./portfolioTotals.ts";
 
 let failures = 0;
@@ -127,6 +128,14 @@ check("unpriced note without a count", unpricedNote(0), "price unavailable for s
 check("stale note (IST time)", staleNote("2026-12-03T10:00:00Z"), "prices as of 3 Dec, 15:30");
 check("stale note (date only)", staleNote("2026-12-03"), "prices as of 3 Dec");
 check("stale note without a time", staleNote(null), "prices may be stale");
+
+// ak-4wg4: an asset page shows its numbers only once its summary has data.
+check("hero gate: idle → loading (seeded zeros hidden)", assetHeroGate("idle"), "loading");
+check("hero gate: loading → loading", assetHeroGate("loading"), "loading");
+check("hero gate: loaded → ready", assetHeroGate("loaded"), "ready");
+check("hero gate: stale → ready (keeps last numbers)", assetHeroGate("stale"), "ready");
+check("hero gate: error (nothing loaded) → error", assetHeroGate("error"), "error");
+check("hero gate: undefined → loading", assetHeroGate(undefined), "loading");
 
 if (failures > 0) {
     console.log(`\n${failures} check(s) failed`);

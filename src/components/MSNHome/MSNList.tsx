@@ -21,6 +21,7 @@ import {
     type PledgeInfo,
     getRowStale,
     isRowUnpriced,
+    npsRowPricing,
 } from "../../utils/holdings.ts";
 import type {RowDayChangeDisplay} from "../../utils/holdings.ts";
 import {staleNote} from "../../utils/portfolioTotals.ts";
@@ -110,7 +111,7 @@ interface ComputedStock {
  * to plain divs with Nocturne tokens. Zero semantic drift.
  */
 const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey, onToggle, onAsk, onDelete, deletingKey, kiteUnverifiableKey, onDeleteUnchecked}) => {
-    const {state} = useMSNContext();
+    const {state, fetchAndSetUserSecurities} = useMSNContext();
 
     const computedList = useMemo(() => {
         if (!Array.isArray(list)) return [];
@@ -129,20 +130,23 @@ const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey
                 pChange = info.pChange;
                 buyPrice = stock.buyPrice;
                 buyQuant = stock.buyQuant;
-            } else if (state.selectedCard.nps && stock.info.lastWeek && info.name) {
-                buyCode = info.name;
-                lastPrice = Number(stock.info.nav);
-                const previousClose = Number(stock.info.lastWeek);
+            } else if (state.selectedCard.nps) {
+                // ak-4wg4: value from the NAV alone; lastWeek only feeds the 1W %.
+                const nps = npsRowPricing(info);
+                if (nps.name) buyCode = nps.name;
+                lastPrice = nps.price ?? 0;
                 buyQuant = stock.buyQuant;
                 buyPrice = stock.buyPrice;
-                pChange = Number(((lastPrice - previousClose) / previousClose * 100).toFixed(2));
+                // NaN = unknown: the day-change helpers ignore it and show "—".
+                pChange = nps.weekChangePercent ?? NaN;
             }
             // Backend sets `info.error` (e.g. "API_FAILED") when the live price feed errored.
             // In that case lastPrice is unreliable (often 0) and any P&L derived from it would be misleading
             // (e.g. -100% loss against buyValue). Surface this to the renderer instead of computing fake numbers.
             // ak-rrrr (BE ak-0qi7): also unpriced:true or a null price → unknown, never ₹0.
             const rawPrice = state.selectedCard.nps ? info?.nav : info?.lastPrice;
-            const priceUnavailable = isRowUnpriced(stock, rawPrice);
+            const priceUnavailable = isRowUnpriced(stock, rawPrice)
+                || (state.selectedCard.nps && npsRowPricing(info).price === null);
             const staleInfo = getRowStale(stock);
 
             // Value + P&L: CONSUME the BE-emitted fold-in fields for Kite-enriched
@@ -249,6 +253,17 @@ const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey
         return (
             <div className={style.emptyPanel}>
                 <span className={style.emptySub}>Loading holdings…</span>
+            </div>
+        );
+    }
+    // ak-4wg4 review: a failed fetch is not "no holdings".
+    if (list.length === 0 && state.loadingState?.[ctxKey]?.listError) {
+        return (
+            <div className={style.emptyPanel} role="alert">
+                <span className={style.emptyPrimary}>Couldn't load holdings</span>
+                <button type="button" className="btn btn-secondary" onClick={() => void fetchAndSetUserSecurities(true)}>
+                    Retry
+                </button>
             </div>
         );
     }

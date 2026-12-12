@@ -4,6 +4,7 @@ import {useMessage} from "../../contexts/MessageContext.tsx";
 import {useMSNContext} from "../../contexts/MSNContext.tsx";
 import axios from "../../services/AxiosConfig.tsx";
 import {uploadFile} from "../../services/investmentService.ts";
+import {requestCacheId} from "../../utils/requestCacheId.ts";
 import styles from "./FileUpload.module.scss";
 
 /**
@@ -66,7 +67,7 @@ interface FileUploadProps {
 }
 
 const FileUploadDialog: React.FC<FileUploadProps> = ({open, onClose, asset}) => {
-    const {fetchAndSetSummary, fetchAndSetRealizedPnL, fetchAndSetFOSummary, AllInfoForEpf} = useMSNContext();
+    const {fetchAndSetSummary, fetchAndSetUserSecurities, fetchAndSetRealizedPnL, fetchAndSetFOSummary, AllInfoForEpf} = useMSNContext();
     const {setPayload} = useMessage();
     const [file, setFile] = useState<File | undefined>();
     const [phase, setPhase] = useState<Phase>("idle");
@@ -133,7 +134,9 @@ const FileUploadDialog: React.FC<FileUploadProps> = ({open, onClose, asset}) => 
             setResult(message);
             setPhase("done");
             setPayload({type: "success", message});
-            axios.storage.remove(`fetchUserSecurities-{\\"serviceType\\":\\"${service}\\"}`);
+            // ak-4wg4 review M1: the hand-built key had literal backslashes and
+            // never matched; use the same id the service caches under.
+            void axios.storage.remove(requestCacheId("fetchUserSecurities", {serviceType: service}));
             if (asset === "epf") {
                 // The EPF page renders from the complete-EPG payload, not the
                 // MSN summary, and EPF has no MSN list slot: a user-securities
@@ -141,6 +144,8 @@ const FileUploadDialog: React.FC<FileUploadProps> = ({open, onClose, asset}) => 
                 AllInfoForEpf(service, true);
             } else {
                 fetchAndSetSummary(service, true);
+                // The holdings list changed too ("Totals refresh automatically").
+                void fetchAndSetUserSecurities(true);
                 if (asset === "stocks") {
                     fetchAndSetRealizedPnL(true);
                     fetchAndSetFOSummary(true);

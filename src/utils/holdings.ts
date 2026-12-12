@@ -443,3 +443,27 @@ export const buildT1Tooltip = (row: MSNListResponse, lastPrice: number): string 
         `Kite's broker-blended cost basis covers the full position (ak-yz9c fold-in).`
     );
 };
+
+/**
+ * ak-4wg4: NPS row pricing. Value and P&L need only the current NAV; only
+ * the 1W % needs last week's NAV. Before, a row missing `lastWeek` (or
+ * `name`) kept price 0 and rendered ₹0 value / −100% P&L.
+ *  - nav missing or ≤ 0 → price null (caller marks the row unpriced: "—")
+ *  - lastWeek missing or ≤ 0 → weekChangePercent null (1W shows "—")
+ */
+export interface NpsRowPricing {
+    name: string | null;
+    price: number | null;
+    weekChangePercent: number | null;
+}
+
+export const npsRowPricing = (info: {nav?: unknown; lastWeek?: unknown; name?: unknown} | null | undefined): NpsRowPricing => {
+    const nav = isPresentNumber(info?.nav) ? Number(info?.nav) : NaN;
+    const price = nav > 0 ? nav : null;
+    const week = isPresentNumber(info?.lastWeek) ? Number(info?.lastWeek) : NaN;
+    const weekChangePercent = price !== null && week > 0
+        ? Number((((price - week) / week) * 100).toFixed(2))
+        : null;
+    const name = typeof info?.name === "string" && info.name.trim() ? info.name : null;
+    return {name, price, weekChangePercent};
+};

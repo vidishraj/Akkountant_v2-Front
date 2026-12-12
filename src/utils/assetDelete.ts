@@ -54,3 +54,31 @@ export function deleteAllSpecFor(assetKey: InvestmentAssetKey): DeleteAllSpec {
         confirm: serviceType,
     };
 }
+
+// ak-4wg4: reading the delete-all response. Since ak-53hk the BE returns
+// {asset_type, deleted: {holdings, <child table>: n, ...}} with no
+// `message`; the old check `data.message.startsWith(...)` threw on that,
+// so a successful delete showed "Error deleting all" and never refreshed.
+
+/** Any 2xx is a success. Body is either the ak-53hk shape or the legacy {message}. */
+export function deleteAllSucceeded(status: number, data: unknown): boolean {
+    if (!(status >= 200 && status < 300)) return false;
+    const d = (data ?? {}) as {error?: unknown; Error?: unknown};
+    // Some legacy handlers answer 200 {Error: "..."}; treat both spellings as failure.
+    const present = (v: unknown) => v !== undefined && v !== null && v !== "" && v !== false;
+    return !present(d.error) && !present(d.Error);
+}
+
+/** Holdings removed, when the BE says (ak-53hk `deleted.holdings`). */
+export function deletedHoldingsCount(data: unknown): number | null {
+    const n = (data as {deleted?: {holdings?: unknown}} | null | undefined)?.deleted?.holdings;
+    return typeof n === "number" && Number.isInteger(n) && n >= 0 ? n : null;
+}
+
+/** "Deleted 3 Stocks holdings." / "There were no NPS holdings to delete." / generic. */
+export function deleteAllSuccessText(displayName: string, data: unknown): string {
+    const n = deletedHoldingsCount(data);
+    if (n === null) return `Deleted all ${displayName}.`;
+    if (n === 0) return `There were no ${displayName} holdings to delete.`;
+    return `Deleted ${n} ${displayName} holding${n === 1 ? "" : "s"}.`;
+}

@@ -10,6 +10,7 @@ import {useMessage} from "../../contexts/MessageContext.tsx";
 import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext.tsx";
 import AssetDetailShell, {type AssetAction, type HeroMetric} from "../AssetDetail/AssetDetailShell.tsx";
 import {sumRows, totalLabel} from "../../utils/epgTotals.ts";
+import {assetHeroGate} from "../../utils/portfolioTotals.ts";
 // ak-m49e: hero math moved (byte-identical) to a shared util so the
 // Investments landing cards show the same CAGR / Return as this page.
 import {deriveHero, getAccountAge} from "../../utils/epgHero.ts";
@@ -131,7 +132,7 @@ function buildTiles(m: EpgTileInfo): {label: string; value: string; tone?: "posi
 }
 
 const EPGHome = () => {
-    const {state, fetchAndSetUserSecurities, deleteComplete, getServiceType, AllInfoForEpf} = useMSNContext();
+    const {state, deleteComplete, getServiceType, AllInfoForEpf} = useMSNContext();
     const {setPayload} = useMessage();
     const {setCommand} = useAgentChatBridge();
 
@@ -179,10 +180,9 @@ const EPGHome = () => {
         [assetKey, summary],
     );
 
-    useEffect(() => {
-        fetchAndSetUserSecurities();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    // ak-4wg4: no fetchAndSetUserSecurities() here. Its list key falls back
+    // to "nps" for EPF/PPF/Gold, so it wrote these deposits into lists.nps
+    // (polluting NPS and the Today/movers sums); the page never used it.
 
     // Reset tab when switching between EPG assets.
     useEffect(() => {
@@ -328,11 +328,17 @@ const EPGHome = () => {
     });
 
     const tiles = buildTiles(metricsInfo);
+    // ak-4wg4: the context seeds zeros, so until fetchCompleteEPG lands (or
+    // after it fails) show "—" / a loading line, never ₹0 / "No deposits yet".
+    const heroGate = assetHeroGate(state.summaryStatus[assetKey]);
+    const retry = () => void AllInfoForEpf(getServiceType(), true);
 
     return (
         <>
             <AssetDetailShell
                 asset={assetKey}
+                heroGate={heroGate}
+                onHeroRetry={retry}
                 kicker={label}
                 heroValue={hero.currentValue}
                 heroTitle={`₹${formatCurrency(hero.currentValue)}`}
@@ -359,7 +365,16 @@ const EPGHome = () => {
                 activeView={view}
                 onViewChange={(k) => setView(k as "deposits" | "emails")}
             >
-                {view === "deposits" ? (
+                {view === "deposits" && heroGate !== "ready" ? (
+                    <div className={style.emptyPanel} aria-busy={heroGate === "loading" || undefined}>
+                        <span className={style.emptyPrimary}>
+                            {heroGate === "loading" ? `Loading ${rowNoun[1]}…` : `Couldn't load ${rowNoun[1]}`}
+                        </span>
+                        {heroGate === "error" && (
+                            <button type="button" className="btn btn-secondary" onClick={retry}>Retry</button>
+                        )}
+                    </div>
+                ) : view === "deposits" ? (
                     isPPF ? (
                         <>
                             {/* ak-tvmj: ONE Deposits table of the actual deposits

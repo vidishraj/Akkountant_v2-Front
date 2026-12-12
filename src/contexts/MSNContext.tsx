@@ -15,7 +15,12 @@ import {
 } from "../services/investmentService";
 import {FOSummaryResponse, RealizedPnLResponse} from "../utils/interfaces";
 import {useMessage} from "./MessageContext";
-import {DeleteAllSpec, MARKET_LINKED_KEYS} from "../utils/assetDelete";
+import {
+    DeleteAllSpec,
+    MARKET_LINKED_KEYS,
+    deleteAllSucceeded,
+    deleteAllSuccessText,
+} from "../utils/assetDelete";
 import {
     initialSummaryStatus,
     statusOnFetchError,
@@ -66,6 +71,8 @@ interface MSNLoader {
     summary: boolean;
     list: boolean;
     transactions: boolean;
+    /** ak-4wg4: the last holdings-list fetch failed (list shows "Couldn't load"). */
+    listError?: boolean;
 }
 
 interface LoadingState {
@@ -102,7 +109,7 @@ type MSNAction =
     | { type: 'ResetCardSelector' }
     | { type: 'MSNSummarySetter'; payload: any }
     | { type: 'MSNTransactionSetter'; payload: any }
-    | { type: 'MSNListSetter'; payload: ListContext }
+    | { type: 'MSNListSetter'; payload: Partial<ListContext> }
     | { type: 'MSNLoaderSetter'; payload: any }
     | { type: 'RealizedPnLSetter'; payload: RealizedPnLResponse | null }
     | { type: 'FOSummarySetter'; payload: FOSummaryResponse | null }
@@ -188,11 +195,20 @@ const msnReducer = (state: MSNState, action: MSNAction): MSNState => {
         case 'MSNSummarySetter':
             return {...state, summaries: {...state.summaries, ...action.payload}};
         case 'MSNListSetter':
-            return {...state, lists: action.payload};
+            // ak-4wg4: merge per key; callers send only their own list, so a
+            // stale `state.lists` captured in a closure can't wipe another.
+            return {...state, lists: {...state.lists, ...action.payload}};
         case 'MSNTransactionSetter':
             return {...state, transactions: {...state.transactions, ...action.payload}};
-        case 'MSNLoaderSetter':
-            return {...state, loadingState: {...state.loadingState, ...action.payload}};
+        case 'MSNLoaderSetter': {
+            // ak-4wg4: merge one level deep ({[asset]: {list: true}}) against
+            // the CURRENT state, never a closure copy.
+            const next = {...state.loadingState} as Record<string, MSNLoader>;
+            for (const [k, v] of Object.entries(action.payload as Record<string, Partial<MSNLoader>>)) {
+                next[k] = {...(next[k] ?? initialLoadingState), ...v};
+            }
+            return {...state, loadingState: next as unknown as LoadingState};
+        }
         case 'RealizedPnLSetter':
             return {...state, realizedPnl: action.payload};
         case 'FOSummarySetter':
@@ -224,18 +240,18 @@ const msnReducer = (state: MSNState, action: MSNAction): MSNState => {
 interface MSNContextType {
     state: MSNState;
     dispatch: React.Dispatch<MSNAction>;
-    fetchAndSetSummary: (serviceType: string, clearCache: boolean) => void;
+    fetchAndSetSummary: (serviceType: string, clearCache: boolean) => Promise<void>;
     fetchAndSetSearchItems: () => Promise<MSNListResponse[]>;
-    fetchAndSetUserSecurities: (clearCache?: boolean) => void;
+    fetchAndSetUserSecurities: (clearCache?: boolean) => Promise<void>;
 
-    deleteComplete: (spec: DeleteAllSpec) => void;
-    AllInfoForEpf: (serviceType: string, clearCache: boolean) => void;
+    deleteComplete: (spec: DeleteAllSpec) => Promise<void>;
+    AllInfoForEpf: (serviceType: string, clearCache: boolean) => Promise<void>;
     getServiceType: () => string;
     getContextKey: () => any;
-    fetchTransactions: (serviceType: string, clearCache: boolean) => void;
+    fetchTransactions: (serviceType: string, clearCache: boolean) => Promise<void>;
     globalInvestmentRefresh: () => void;
-    fetchAndSetFOSummary: (clearCache?: boolean) => void;
-    fetchAndSetRealizedPnL: (clearCache?: boolean) => void;
+    fetchAndSetFOSummary: (clearCache?: boolean) => Promise<void>;
+    fetchAndSetRealizedPnL: (clearCache?: boolean) => Promise<void>;
 
 }
 
@@ -285,16 +301,13 @@ export const MSNProvider: React.FC<MSNProviderProps> = ({children}) => {
     const contextKey = getContextKey();
     const {setPayload} = useMessage();
 
-    const fetchAndSetSummary = (serviceType: string, clearCache: boolean): void => {
+    const fetchAndSetSummary = (serviceType: string, clearCache: boolean): Promise<void> => {
         const context = getContextFromService(serviceType);
-        dispatch({
-            type: "MSNLoaderSetter",
-            payload: {[context]: {...state.loadingState[context], summary: true}}
-        });
+        dispatch({type: "MSNLoaderSetter", payload: {[context]: {summary: true}}});
 
         dispatch({type: "SummaryFetchStart", key: context as SummaryKey});
 
-        fetchSummary(serviceType, clearCache)
+        return fetchSummary(serviceType, clearCache)
             .then((response) => {
                 dispatch({
                     type: "MSNSummarySetter",
@@ -311,28 +324,23 @@ export const MSNProvider: React.FC<MSNProviderProps> = ({children}) => {
                 console.error(`Error fetching ${serviceType} summary:`, err);
             })
             .finally(() => {
-                dispatch({
-                    type: "MSNLoaderSetter",
-                    payload: {[context]: {...state.loadingState[context], summary: false}}
-                });
+                dispatch({type: "MSNLoaderSetter", payload: {[context]: {summary: false}}});
             });
     };
 
-    const fetchAndSetUserSecurities = (clearCache = false): void => {
-        dispatch({
-            type: "MSNLoaderSetter",
-            payload: {...state.loadingState, [contextKey]: {...state.loadingState[contextKey], list: true}}
-        });
+    const fetchAndSetUserSecurities = (clearCache = false): Promise<void> => {
+        // Pin the key + service at call time (ak-4wg4 stale-closure fix).
+        const key = contextKey;
+        const svc = serviceType;
+        dispatch({type: "MSNLoaderSetter", payload: {[key]: {list: true, listError: false}}});
 
-        fetchUserSecurities(serviceType, clearCache)
+        return fetchUserSecurities(svc, clearCache)
             .then((response) => {
                 const data = Array.isArray(response.data) ? response.data : [];
-                dispatch({
-                    type: "MSNListSetter",
-                    payload: {...state.lists, [contextKey]: data},
-                });
+                dispatch({type: "MSNListSetter", payload: {[key]: data}});
             })
             .catch((error) => {
+                dispatch({type: "MSNLoaderSetter", payload: {[key]: {listError: true}}});
                 setPayload({
                     type: "error",
                     message: `Error fetching list for ${serviceType}. Please try again!`
@@ -340,10 +348,7 @@ export const MSNProvider: React.FC<MSNProviderProps> = ({children}) => {
                 console.error(`Error fetching user securities for ${serviceType}:`, error);
             })
             .finally(() => {
-                dispatch({
-                    type: "MSNLoaderSetter",
-                    payload: {...state.loadingState, [contextKey]: {...state.loadingState[contextKey], list: false}}
-                });
+                dispatch({type: "MSNLoaderSetter", payload: {[key]: {list: false}}});
             });
     };
 
@@ -375,38 +380,52 @@ export const MSNProvider: React.FC<MSNProviderProps> = ({children}) => {
 
     // ak-k9d8: acts ONLY on the spec the confirm dialog showed — never
     // re-derives the asset from selectedCard / getServiceType().
+    // ak-4wg4: success = any 2xx (the ak-53hk body is {asset_type, deleted},
+    // no `message`); then refetch bypassing the cache. Returns the promise so
+    // callers can await it.
     const deleteComplete = async (spec: DeleteAllSpec): Promise<void> => {
-        deleteAll(spec.serviceType, spec.confirm)
-            .then((response) => {
-                if (response.status === 200 && response.data.message.startsWith("Successfully deleted all")) {
-                    setPayload({
-                        type: "success",
-                        message: `Successfully deleted all ${spec.displayName}.`
-                    });
-                    if (MARKET_LINKED_KEYS.includes(spec.assetKey)) {
-                        fetchAndSetUserSecurities(true);
-                        fetchAndSetSummary(spec.serviceType, true);
-                    } else {
-                        AllInfoForEpf(spec.serviceType, true);
-                    }
-                }
-            })
-            .catch(() => {
-                setPayload({
-                    type: "error",
-                    message: `Error deleting all ${spec.displayName}. Please try again!`
-                });
+        let ok = false;
+        let data: unknown = null;
+        try {
+            const response = await deleteAll(spec.serviceType, spec.confirm);
+            ok = deleteAllSucceeded(response.status, response.data);
+            data = response.data;
+        } catch {
+            ok = false;
+        }
+        if (!ok) {
+            setPayload({
+                type: "error",
+                message: `Error deleting all ${spec.displayName}. Please try again!`
             });
+            return;
+        }
+        setPayload({type: "success", message: deleteAllSuccessText(spec.displayName, data)});
+        // Each fetcher catches + toasts its own failure, so these never reject.
+        if (MARKET_LINKED_KEYS.includes(spec.assetKey)) {
+            const refetches: Promise<void>[] = [
+                fetchAndSetUserSecurities(true),
+                fetchAndSetSummary(spec.serviceType, true),
+            ];
+            if (spec.assetKey === "stocks") {
+                // Delete all removes the sales + F&O-linked rows too.
+                refetches.push(
+                    fetchAndSetRealizedPnL(true),
+                    fetchAndSetFOSummary(true),
+                    fetchTransactions(spec.serviceType, true),
+                );
+            }
+            await Promise.all(refetches);
+        } else {
+            await AllInfoForEpf(spec.serviceType, true);
+        }
     };
 
     const AllInfoForEpf = async (serviceTy: string, clearCache: boolean): Promise<void> => {
         const serviceType = getContextFromService(serviceTy);
-        dispatch({
-            type: "MSNLoaderSetter",
-            payload: {[serviceType]: {...state.loadingState[serviceType], summary: true}}
-        });
+        dispatch({type: "MSNLoaderSetter", payload: {[serviceType]: {summary: true}}});
         dispatch({type: "SummaryFetchStart", key: serviceType as SummaryKey});
-        fetchCompleteEPG(serviceTy, clearCache)
+        return fetchCompleteEPG(serviceTy, clearCache)
             .then((response) => {
                 if (response.status === 200) {
                     dispatch({
@@ -427,18 +446,19 @@ export const MSNProvider: React.FC<MSNProviderProps> = ({children}) => {
             }).finally(() => {
             dispatch({
                 type: "MSNLoaderSetter",
-                payload: {[serviceType]: {...state.loadingState[serviceType], summary: false}}
+                payload: {[serviceType]: {summary: false}}
             });
         });
     };
     const fetchTransactions = async (serviceTy: string, clearCache: boolean): Promise<void> => {
         const serviceType = getContextFromService(serviceTy);
-        fetchSecurityTransactions(serviceTy, clearCache)
+        const key = contextKey;
+        return fetchSecurityTransactions(serviceTy, clearCache)
             .then((response) => {
                 if (response.status === 200) {
                     dispatch({
                         type: "MSNTransactionSetter",
-                        payload: {[contextKey]: response.data}
+                        payload: {[key]: response.data}
                     });
                 }
             })
@@ -450,8 +470,8 @@ export const MSNProvider: React.FC<MSNProviderProps> = ({children}) => {
             });
     };
 
-    const fetchAndSetFOSummary = (clearCache = false): void => {
-        fetchFOSummary(clearCache)
+    const fetchAndSetFOSummary = (clearCache = false): Promise<void> => {
+        return fetchFOSummary(clearCache)
             .then((response) => {
                 dispatch({
                     type: "MSNSummarySetter",
@@ -471,8 +491,8 @@ export const MSNProvider: React.FC<MSNProviderProps> = ({children}) => {
             });
     };
 
-    const fetchAndSetRealizedPnL = (clearCache = false): void => {
-        fetchRealizedPnL("Stocks", clearCache)
+    const fetchAndSetRealizedPnL = (clearCache = false): Promise<void> => {
+        return fetchRealizedPnL("Stocks", clearCache)
             .then((response) => {
                 dispatch({
                     type: "RealizedPnLSetter",

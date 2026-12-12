@@ -1,6 +1,7 @@
 import React from "react";
 import {useNavigate} from "react-router-dom";
 import style from "./AssetDetailShell.module.scss";
+import {HERO_ERROR_NOTE, HERO_LOADING_NOTE, type AssetHeroGate} from "../../utils/portfolioTotals.ts";
 
 /**
  * ak-hbsr: shared asset-detail shell for all six asset pages (Stocks / MF /
@@ -83,6 +84,15 @@ interface AssetDetailShellProps {
      * under the hero; when absent the layout is unchanged.
      */
     rail?: React.ReactNode;
+    /**
+     * ak-4wg4: whether the page's summary has loaded. While "loading" or
+     * "error" the hero value and every metric render "—" and `belowHero` is hidden
+     * (the context seeds zeros, which must never read as ₹0.00).
+     * Absent = "ready".
+     */
+    heroGate?: AssetHeroGate;
+    /** Retry for heroGate "error". */
+    onHeroRetry?: () => void;
     children: React.ReactNode;
 }
 
@@ -113,10 +123,29 @@ const AssetDetailShell: React.FC<AssetDetailShellProps> = ({
     onBack,
     backLabel = "Investments",
     rail,
+    heroGate = "ready",
+    onHeroRetry,
     children,
 }) => {
     const navigate = useNavigate();
-    const hero = heroValue === null ? null : inrParts(heroValue);
+    const ready = heroGate === "ready";
+    const hero = !ready || heroValue === null ? null : inrParts(heroValue);
+    const shownMetrics: HeroMetric[] = ready
+        ? metrics
+        : metrics.map((m) => ({label: m.label, value: "—", tone: "muted"}));
+    const shownNote: React.ReactNode = ready ? heroNote : heroGate === "loading" ? HERO_LOADING_NOTE : (
+        <span role="alert">
+            {HERO_ERROR_NOTE}
+            {onHeroRetry && (
+                <>
+                    {" "}
+                    <button type="button" className={`btn btn-ghost ${style.heroRetry}`} onClick={onHeroRetry}>
+                        Retry
+                    </button>
+                </>
+            )}
+        </span>
+    );
 
     // View nav + content, defined once; wrapped beside the rail when present
     // (ak-v6xr), rendered as-is otherwise.
@@ -181,7 +210,7 @@ const AssetDetailShell: React.FC<AssetDetailShellProps> = ({
             <section className={style.hero}>
                 <div className={style.heroMain}>
                     <span className={style.kicker}>{kicker}</span>
-                    <span className={style.heroValue} title={heroTitle}>
+                    <span className={style.heroValue} title={ready ? heroTitle : undefined} aria-busy={heroGate === "loading" || undefined}>
                         {hero ? (
                             <>
                                 {hero.int}
@@ -189,10 +218,10 @@ const AssetDetailShell: React.FC<AssetDetailShellProps> = ({
                             </>
                         ) : "—"}
                     </span>
-                    {heroNote && <span className={style.heroNote}>{heroNote}</span>}
+                    {shownNote && <span className={style.heroNote}>{shownNote}</span>}
                 </div>
                 <div className={style.metrics}>
-                    {metrics.map((m) => (
+                    {shownMetrics.map((m) => (
                         <div key={m.label} className={style.metric}>
                             <span className={style.metricLabel}>{m.label}</span>
                             <span
@@ -225,7 +254,7 @@ const AssetDetailShell: React.FC<AssetDetailShellProps> = ({
                 </div>
             </section>
 
-            {belowHero}
+            {ready && belowHero}
 
             {rail ? (
                 <div className={style.withRail}>

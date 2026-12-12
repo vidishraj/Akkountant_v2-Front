@@ -23,6 +23,7 @@ import {
     isPresentNumber,
     isKiteUnpriced,
     isRowUnpriced,
+    npsRowPricing,
 } from "./holdings.ts";
 import {MSNListResponse, MSNRateResponse} from "./interfaces.ts";
 import {normalizePortfolioTrendPoints} from "../services/wealthDigestNormalizers.ts";
@@ -526,6 +527,26 @@ check("jv24: no price at all → value 0 and row unpriced", [getRowCurrentValue(
 check("jv24: legacy row keeps settled qty", getRowCurrentValue(row({t1_qty: 10}), 2450.5), 2450.5 * 100);
 check("jv24: priced Kite row still consumes BE current_value", getRowCurrentValue(row({total_qty: 110, invested: 1, current_value: 123}), 2450.5), 123);
 check("jv24: kite_unpriced absent → false", isKiteUnpriced(row()), false);
+
+// ak-4wg4: NPS row pricing — value needs only the NAV; 1W needs lastWeek.
+check("nps: nav + lastWeek → price + 1W %", npsRowPricing({nav: "11", lastWeek: "10", name: "Scheme E"}),
+    {name: "Scheme E", price: 11, weekChangePercent: 10});
+check("nps: no lastWeek → still priced, 1W unknown", npsRowPricing({nav: 11, name: "Scheme E"}),
+    {name: "Scheme E", price: 11, weekChangePercent: null});
+check("nps: no name → priced, name null", npsRowPricing({nav: 11, lastWeek: 11}),
+    {name: null, price: 11, weekChangePercent: 0});
+check("nps: nav 0 → unpriced (never ₹0 value / −100%)", npsRowPricing({nav: 0, lastWeek: 10}).price, null);
+check("nps: nav missing → unpriced", npsRowPricing({lastWeek: 10}), {name: null, price: null, weekChangePercent: null});
+check("nps: lastWeek 0 → 1W unknown (no ÷0)", npsRowPricing({nav: 11, lastWeek: 0}).weekChangePercent, null);
+check("nps: null info", npsRowPricing(null), {name: null, price: null, weekChangePercent: null});
+{
+    // The F2 row: lastWeek missing used to give value 0 and P&L −100%.
+    const r = row({buyQuant: 100, buyPrice: 10, serviceType: "NPS", info: {nav: 12} as unknown as MSNRateResponse});
+    const price = npsRowPricing(r.info).price ?? 0;
+    check("nps F2 row: value = nav × units", getRowCurrentValue(r, price), 1200);
+    check("nps F2 row: P&L = +200, not −1000", getRowUnrealizedPnL(r, price), 200);
+    check("nps F2 row: unknown 1W → no day change (NaN fallback ignored)", getDayChange(r, NaN), null);
+}
 
 if (failures > 0) {
     console.log(`\n${failures} holdings check(s) FAILED`);

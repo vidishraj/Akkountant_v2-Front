@@ -35,6 +35,7 @@ import {
 import {queueRequest} from './AxiosQueueManager.tsx';
 import {CacheAxiosResponse} from 'axios-cache-interceptor';
 import type {AxiosResponse} from 'axios';
+import {requestCacheId} from '../utils/requestCacheId.ts';
 import {holdingDeleteBody, type HoldingDeletePreview, type HoldingDeleteResult} from '../utils/holdingDelete.ts';
 
 /**
@@ -61,7 +62,7 @@ function withCacheCleared(options: Record<string, any> = {}): Record<string, any
 function withRequestId(endpoint: string, options: Record<string, any>): Record<string, any> {
     return {
         ...options,
-        id: `${endpoint}-${JSON.stringify(options.params || {})}`,
+        id: requestCacheId(endpoint, options.params),
     };
 }
 

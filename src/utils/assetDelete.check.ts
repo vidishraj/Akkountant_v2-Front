@@ -6,6 +6,9 @@ import {
     ASSET_DISPLAY_NAME,
     ASSET_SERVICE_TYPE,
     deleteAllSpecFor,
+    deleteAllSucceeded,
+    deleteAllSuccessText,
+    deletedHoldingsCount,
     InvestmentAssetKey,
 } from "./assetDelete.ts";
 
@@ -46,6 +49,22 @@ check("display names are distinct", new Set(KEYS.map((k) => ASSET_DISPLAY_NAME[k
 check("typing 'Stocks' targets Stocks, not Mutual_Funds",
     KEYS.filter((k) => deleteAllSpecFor(k).displayName === "Stocks").map((k) => deleteAllSpecFor(k).serviceType),
     ["Stocks"]);
+
+// ak-4wg4: the ak-53hk body {asset_type, deleted} has no `message`.
+const beBody = {asset_type: "Stocks", deleted: {holdings: 3, SecurityTransactions: 7}};
+check("ak-53hk body + 200 → success", deleteAllSucceeded(200, beBody), true);
+check("legacy {message} + 200 → success", deleteAllSucceeded(200, {message: "Successfully deleted all"}), true);
+check("empty 204 → success", deleteAllSucceeded(204, undefined), true);
+check("200 with {error} → failure", deleteAllSucceeded(200, {error: "nope"}), false);
+check("200 with {Error} → failure", deleteAllSucceeded(200, {Error: "Something went wrong"}), false);
+check("200 with error: null → success", deleteAllSucceeded(200, {error: null, deleted: {holdings: 1}}), true);
+check("422 → failure", deleteAllSucceeded(422, {error_code: "type_not_supported"}), false);
+check("holdings count read", deletedHoldingsCount(beBody), 3);
+check("holdings count missing → null", [deletedHoldingsCount({}), deletedHoldingsCount(null), deletedHoldingsCount({deleted: {holdings: "3"}})], [null, null, null]);
+check("success text, n holdings", deleteAllSuccessText("Stocks", beBody), "Deleted 3 Stocks holdings.");
+check("success text, 1 holding", deleteAllSuccessText("NPS", {deleted: {holdings: 1}}), "Deleted 1 NPS holding.");
+check("success text, nothing there", deleteAllSuccessText("Gold", {deleted: {holdings: 0}}), "There were no Gold holdings to delete.");
+check("success text, legacy body", deleteAllSuccessText("EPF", {message: "x"}), "Deleted all EPF.");
 
 if (failures > 0) {
     console.log(`\n${failures} assetDelete check(s) FAILED`);
