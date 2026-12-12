@@ -11,6 +11,7 @@ import {
 } from "../../services/transactionService.ts";
 import type {Transaction} from "../../utils/interfaces.ts";
 import {containsAccountId, maskAccountIds} from "../../utils/maskAccountIds.ts";
+import {txnPromptParts} from "../../utils/txnPrompt.ts";
 import {isOwnTransfer, TXN_NEUTRAL_COLOR, txnAmountText, txnDisplay, txnTone} from "../../utils/txnDirection.ts";
 import TransferSection from "../TransferReview/TransferSection.tsx";
 import styles from "./TransactionDetailDrawer.module.scss";
@@ -215,11 +216,10 @@ const TransactionDetailDrawer: React.FC<Props> = ({txn, onClose, onAgent, onChan
         && (!ruleOn || patternOk);
 
     // Direction named so the assistant does not have to guess the sign rule.
-    const amountForPrompt = !dir
-        ? "amount unknown"
-        : dir.direction === "transfer"
-            ? `₹${formatCurrency(dir.magnitude)} own-account transfer ${dir.transferSide === "in" ? "in" : "out"}`
-            : `₹${formatCurrency(dir.magnitude)} ${dir.label.toLowerCase()}`;
+    // ak-3qom: the prompt becomes the user's chat bubble, so it honours both
+    // privacy toggles (masked memo unless IDs are revealed; no figure while
+    // amounts are hidden; the assistant reads the row by its reference).
+    const prompt = txnPromptParts({memo, dir, revealIds, amountsHidden, format: formatCurrency});
 
     return (
         <>
@@ -389,7 +389,7 @@ const TransactionDetailDrawer: React.FC<Props> = ({txn, onClose, onAgent, onChan
                             type="button"
                             className={styles.linkBtn}
                             onClick={() => {
-                                onAgent(`Attach a file from my Files vault to transaction ${ref} (${memo || "no description"}, ${amountForPrompt}).`);
+                                onAgent(`Attach a file from my Files vault to transaction ${ref} (${prompt.memo}, ${prompt.amount}).`);
                                 close();
                             }}
                         >
@@ -401,7 +401,7 @@ const TransactionDetailDrawer: React.FC<Props> = ({txn, onClose, onAgent, onChan
                             type="button"
                             className={styles.linkBtn}
                             onClick={() => {
-                                onAgent(`Link transaction ${ref} (${memo || "no description"}, ${amountForPrompt}) to an investment holding.`);
+                                onAgent(`Link transaction ${ref} (${prompt.memo}, ${prompt.amount}) to an investment holding.`);
                                 close();
                             }}
                         >
@@ -458,7 +458,7 @@ const TransactionDetailDrawer: React.FC<Props> = ({txn, onClose, onAgent, onChan
                         type="button"
                         className={`btn btn-ghost ${styles.smallBtn} ${styles.findBtn}`}
                         onClick={() => {
-                            onAgent(`Find similar transactions to ${ref}: "${memo}" on ${fmtDate(txn.date)} for ${amountForPrompt}.`);
+                            onAgent(`Find similar transactions to ${ref}: "${prompt.memo}" on ${fmtDate(txn.date)} for ${prompt.amount}.`);
                             close();
                         }}
                     >

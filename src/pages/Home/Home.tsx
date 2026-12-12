@@ -4,9 +4,8 @@ import {
     makeDriveTokenRequest,
     makeTokenRequest,
 } from "../../services/GoogleApiUtils.tsx";
-import {useMSNContext} from "../../contexts/MSNContext.tsx";
 import {useInvestmentSummaries} from "../../hooks/useInvestmentSummaries.ts";
-import {MSN_SUMMARY_KEYS, staleNote, unpricedNote} from "../../utils/portfolioTotals.ts";
+import {staleNote, unpricedNote} from "../../utils/portfolioTotals.ts";
 import {buildAttentionItems, digestStaleSinceLabel as formatDigestStaleSince} from "../../utils/attentionItems.ts";
 import {useKite} from "../../contexts/KiteContext.tsx";
 import {useWealthDigest} from "../../contexts/WealthDigestContext.tsx";
@@ -23,12 +22,15 @@ import {currentFyMonths, fyToDateDelta, monthlyAverage, readBeUnpaidTotal, toMon
 import {currencyService} from "../../services/currencyService.ts";
 import ReconciliationDialog from "../../components/ReconciliationDialog/ReconciliationDialog.tsx";
 import {formatCompact, formatCurrency} from "../../components/WealthDigest/formatters.ts";
-import {getRowDayChangeAmount} from "../../utils/holdings.ts";
-import type {FreelanceDashboard, FreelanceEarning, MSNListResponse, Transaction} from "../../utils/interfaces.ts";
+import {aggregateDayChange, LoadedLists, MsnListKey} from "../../utils/dayChange.ts";
+import {fetchUserSecurities} from "../../services/investmentService.ts";
+import type {FreelanceDashboard, FreelanceEarning, Transaction} from "../../utils/interfaces.ts";
 import type {AgentType} from "../../services/agentService.ts";
 import {isOwnTransfer, TXN_NEUTRAL_COLOR, txnAmountText, txnDisplay} from "../../utils/txnDirection.ts";
 import {readTransferTotals, TransferTotals, transfersExcludedText} from "../../utils/transferTotals.ts";
 import AccountsCard from "../../components/AccountsCard/AccountsCard.tsx";
+// ak-3qom: Hide amounts also covers the Wealth Digest free text.
+import {maskAmountsInText} from "../../utils/maskAmounts.ts";
 import style from "./Home.module.scss";
 
 /**
@@ -121,61 +123,8 @@ function sparklinePath(values: number[]): string | null {
     return `M${coords.join("L")}`;
 }
 
-/**
- * Aggregates day change by consuming the authoritative per-row
- * `getRowDayChangeAmount` helper (utils/holdings.ts) across the MSN holdings
- * lists. (ak-s74k: the currentValue / invested / profit totals moved to the
- * shared `useInvestmentSummaries` hook + utils/portfolioTotals.)
- *
- * **ak-7mru CRITICAL (reviewer-caught)**: a previous revision summed
- * `MSNSummaryResponse.changeAmount` into both `profit` AND `dayChange`. But
- * `changeAmount` is total unrealized P&L in MSNSummary semantics (see
- * MSNContext.tsx and interfaces.ts — there is NO day-change field on the
- * summary), so using it as a day delta rendered lifetime P&L in the hero's
- * "Today" line. Fixed by:
- *   - `profit` keeps `changeAmount` as its sole source (correct — lifetime P&L).
- *   - `dayChange` + `dayChangeKnown` derive from per-row MSN holdings via
- *     `getRowDayChangeAmount` (the BE-authoritative ₹-amount — carries the
- *     ak-4o41 `day_change_known` gate AND the broker > market-feed source
- *     precedence). EPG assets (epf/ppf/gold) don't have a day-change concept
- *     and don't contribute.
- *
- * `dayChangeKnown` rules (strict — "unknown, not flat" per rule §23#3):
- *   - no MSN holdings loaded yet                          → false, render '—'
- *   - any single MSN row returns `null` from the helper   → false, render '—'
- *     (we don't know the portfolio-level total; one row of ambiguity poisons
- *     the aggregate — the honest render is '—', NEVER substitute lifetime P&L)
- *   - every MSN row returned a finite ₹ value             → true, sum them
- */
-function deriveDayChange(
-    lists: Record<string, MSNListResponse[] | undefined>,
-): {
-    dayChange: number;
-    dayChangeKnown: boolean;
-} {
-    // Day change — consume authoritative per-row helper. Any unknown row
-    // poisons the aggregate per the §23#3 "unknown, not flat" rule.
-    let dayChange = 0;
-    let anyMsnHoldings = false;
-    let anyUnknown = false;
-    MSN_SUMMARY_KEYS.forEach((k) => {
-        const list = lists[k];
-        if (!Array.isArray(list) || list.length === 0) return;
-        list.forEach((row) => {
-            anyMsnHoldings = true;
-            const amt = getRowDayChangeAmount(row);
-            if (amt === null) {
-                anyUnknown = true;
-                return;
-            }
-            dayChange += amt;
-        });
-    });
-    const dayChangeKnown = anyMsnHoldings && !anyUnknown;
-    if (!dayChangeKnown) dayChange = 0; // callers must gate on the flag; zero out to avoid leak
-
-    return {dayChange, dayChangeKnown};
-}
+// ak-3qom: the MSN holdings lists behind the "Today" day change.
+const DAY_CHANGE_SERVICES: Record<MsnListKey, string> = {mf: "Mutual_Funds", stocks: "Stocks", nps: "NPS"};
 
 const MASK = "₹ ••••";
 const money = (v: number, hide: boolean, compact = false): string => {
@@ -188,7 +137,6 @@ const money = (v: number, hide: boolean, compact = false): string => {
 const Home = () => {
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
-    const {state: msnState} = useMSNContext();
     const {state: kiteState} = useKite();
     const {digest} = useWealthDigest();
     const {setCommand} = useAgentChatBridge();
@@ -325,10 +273,28 @@ const Home = () => {
         stale: portfolioStale,
         retry: retryPortfolio,
     } = useInvestmentSummaries();
-    const {dayChange, dayChangeKnown} = useMemo(
-        () => deriveDayChange(msnState.lists as Record<string, MSNListResponse[] | undefined>),
-        [msnState.lists],
-    );
+    // ak-3qom (audit P0-4): "Today" needs ALL three MSN holdings lists. The
+    // MSN context only holds the list of the asset page last visited, so Home
+    // fetches mf / stocks / nps itself (plain cached GETs: a list Investments
+    // already loaded is a cache hit). Until every list has loaded, or if any
+    // fails, the day change is unknown and renders "—" (utils/dayChange).
+    const [dayLists, setDayLists] = useState<LoadedLists>({});
+    useEffect(() => {
+        let live = true;
+        (Object.entries(DAY_CHANGE_SERVICES) as [MsnListKey, string][]).forEach(([key, serviceType]) => {
+            fetchUserSecurities(serviceType)
+                .then((res) => {
+                    if (live) setDayLists((prev) => ({...prev, [key]: Array.isArray(res.data) ? res.data : []}));
+                })
+                .catch(() => {
+                    if (live) setDayLists((prev) => ({...prev, [key]: null}));
+                });
+        });
+        return () => {
+            live = false;
+        };
+    }, []);
+    const {dayChange, dayChangeKnown} = useMemo(() => aggregateDayChange(dayLists), [dayLists]);
     const spark = useMemo(() => sparklinePath((trend || []).map((p) => p.value)), [trend]);
     const trendIsSample = spark === null; // dashed 'Sample trend' chip mirrors design
 
@@ -785,14 +751,15 @@ const Home = () => {
                                     Today{" "}
                                     {dayChangeKnown ? (
                                         <span
-                                            style={{color: dayChange >= 0 ? CLR_GAIN : CLR_LOSS}}
+                                            style={{color: hide ? undefined : dayChange >= 0 ? CLR_GAIN : CLR_LOSS}}
                                         >
-                                            {dayChange >= 0 ? "+" : "−"}
+                                            {/* ak-3qom: no sign / colour while hidden (direction leaks). */}
+                                            {hide ? "" : dayChange >= 0 ? "+" : "−"}
                                             {money(Math.abs(dayChange), hide)}
                                         </span>
                                     ) : (
                                         <span
-                                            title="No day basis yet — unknown, not flat"
+                                            title="Unknown until every holdings list (MF, stocks, NPS) has loaded with a day basis — not flat"
                                             className={style.kpiUnknown}
                                         >
                                             —
@@ -925,7 +892,7 @@ const Home = () => {
                             {pulseLede ? (
                                 <p className={style.digestPulse}>
                                     <span className={style.digestPulseLabel}>Portfolio pulse.</span>{" "}
-                                    {pulseLede}
+                                    {hide ? maskAmountsInText(pulseLede) : pulseLede}
                                 </p>
                             ) : (
                                 <p className={style.digestPulseEmpty}>
@@ -944,10 +911,10 @@ const Home = () => {
                                         )}
                                     </span>
                                     <span className={style.digestCardTitle}>
-                                        {topAction?.title || "No action pending"}
+                                        {topAction?.title ? (hide ? maskAmountsInText(topAction.title) : topAction.title) : "No action pending"}
                                     </span>
                                     {topAction?.detail && (
-                                        <span className={style.digestCardDetail}>{topAction.detail}</span>
+                                        <span className={style.digestCardDetail}>{hide ? maskAmountsInText(topAction.detail) : topAction.detail}</span>
                                     )}
                                 </div>
                                 <div className={style.digestCard}>
@@ -960,10 +927,10 @@ const Home = () => {
                                         )}
                                     </span>
                                     <span className={style.digestCardTitle}>
-                                        {topWatch?.title || "Nothing to watch"}
+                                        {topWatch?.title ? (hide ? maskAmountsInText(topWatch.title) : topWatch.title) : "Nothing to watch"}
                                     </span>
                                     {topWatch?.detail && (
-                                        <span className={style.digestCardDetail}>{topWatch.detail}</span>
+                                        <span className={style.digestCardDetail}>{hide ? maskAmountsInText(topWatch.detail) : topWatch.detail}</span>
                                     )}
                                 </div>
                             </div>

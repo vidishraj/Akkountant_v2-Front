@@ -1,0 +1,59 @@
+// ak-3qom: "Hide amounts" for free text (Wealth Digest lede / action and
+// watch-item titles + details, assistant prompt memos). Replaces money
+// amounts with a mask; leaves percentages, dates, years and small counts
+// alone so the sentence still reads.
+//
+// Masked (each WITH its sign, which would reveal direction):
+// 1. a currency marker + a number: ₹ Rs Rs. INR USD EUR GBP $ € £ ¥ C$ A$ US$,
+//    any spacing, the sign before or after the marker, comma OR space
+//    grouping, a bare decimal (".50"), a K/L/Cr/lakh/crore/mn/bn suffix and
+//    an Indian "/-": "₹29,72,531.65", "Rs. 1.2L", "−₹450", "₹ 1 200",
+//    "C$12.50", "Rs. 500/-", "₹.50";
+// 2. a number + a currency word: "1200 rupees", "5,000 USD", "45 INR";
+// 3. any number with a size suffix, currency or not: "1.2L", "1.2 lakh",
+//    "5 crore", "12.5K", "3 mn";
+// 4. a comma-grouped number: "29,72,531.65", "-1,23,456.00", "1,200";
+// 5. a bare number of 5+ digits: "spent 45000" (4-digit years stay).
+// Never masked: "4.1%", "1,200%", "2026", "Oct 31", "12 holdings", "3x", and
+// digits inside an identifier ("INV-00123", "HDFC0001234").
+//
+// Pure + deterministic; never logs. Input over MAX chars is truncated
+// first, like maskAccountIds, so the work is bounded.
+
+export const MONEY_MASK = "₹ ••••";
+const MAX = 2000;
+
+const SIGN = "[-−+]?";
+// Start of a numeric token: not inside a word, number, path or identifier.
+const NB = "(?<![\\w.,/₹$€£¥-])";
+const SUFFIX_WORDS = "(?:crores?|lakhs?|cr|l|k|mn|bn)";
+const SUFFIX = `(?:\\s?${SUFFIX_WORDS}\\b)?`;
+const NOT_PCT = "(?![\\d,]|\\.\\d|\\s?%)";
+const MARKERS = "(?:₹|\\bRs\\.?|\\bINR|\\bUSD|\\bEUR|\\bGBP|US\\$|\\bC\\$|\\bA\\$|\\$|€|£|¥)";
+// After a marker: grouped with commas or single spaces, or plain, or ".50".
+const CUR_NUM = "(?:\\d{1,3}(?:[ ,]\\d{2,3})+(?![\\d,])|\\d+)(?:\\.\\d+)?|\\.\\d+";
+const NUM = "\\d[\\d,]*(?:\\.\\d+)?";
+
+const RULES: RegExp[] = [
+    // 1. currency marker + number (sign before or after the marker)
+    new RegExp(`${SIGN}${MARKERS}\\s*${SIGN}\\s*(?:${CUR_NUM})${SUFFIX}(?:\\/-)?`, "gi"),
+    // 2. number + currency word
+    new RegExp(`${NB}${SIGN}${NUM}\\s?(?:rupees?|rs\\.?|inr|usd|eur|gbp)\\b`, "gi"),
+    // 3. number + size suffix
+    new RegExp(`${NB}${SIGN}${NUM}\\s?${SUFFIX_WORDS}\\b`, "gi"),
+    // 4. comma-grouped number
+    new RegExp(`${NB}${SIGN}\\d{1,3}(?:,\\d{2,3})+(?:\\.\\d+)?${NOT_PCT}`, "gi"),
+    // 5. bare 5+ digit number
+    new RegExp(`${NB}${SIGN}\\d{5,}(?:\\.\\d+)?${NOT_PCT}`, "gi"),
+];
+
+const MASK_RE = MONEY_MASK.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+// "€₹ ••••"-style leftovers and back-to-back masks collapse to one mask.
+const COLLAPSE = new RegExp(`(?:${MARKERS}\\s*)?${MASK_RE}(?:\\s*${MASK_RE})*`, "g");
+
+export function maskAmountsInText(text: string | null | undefined): string {
+    if (!text) return text ?? "";
+    let out = text.length > MAX ? `${text.slice(0, MAX)}…` : text;
+    for (const re of RULES) out = out.replace(re, MONEY_MASK);
+    return out.replace(COLLAPSE, MONEY_MASK);
+}

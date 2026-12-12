@@ -117,6 +117,8 @@ import {fileDeletedMessage} from "../../utils/fileDeleteMessage.ts";
 // ak-9z54: ledger memo masking — memo mode + design "8402••••1746" format.
 const MEMO_MASK = {memo: true, keepFirst4: true} as const;
 
+// ak-3qom: shown in place of any amount while "Hide amounts" is on.
+const AMOUNT_MASK = "₹ ••••";
 const CLR_GAIN = "oklch(0.80 0.13 155)";
 const CLR_LOSS = "oklch(0.74 0.15 25)";
 
@@ -904,31 +906,34 @@ const Transactions = () => {
             />
 
             <section className={style.hero}>
+                {/* ak-3qom: "Hide amounts" replaces the totals with a mask (not a
+                    blur: the figures must not stay in the DOM / a11y tree), and
+                    drops the sign and gain/loss colour so direction doesn't leak. */}
                 <div className={style.heroTile}>
                     <span className={style.heroLabel}>Credit · in{doubleCountTag}</span>
-                    <span className={style.heroValue} style={{color: CLR_GAIN}}>
-                        +₹{formatCompact(Math.abs(credit))}
+                    <span className={style.heroValue} style={{color: amountsHidden ? undefined : CLR_GAIN}}>
+                        {amountsHidden ? AMOUNT_MASK : `+₹${formatCompact(Math.abs(credit))}`}
                     </span>
-                    <span className={style.heroSub} title={`₹${formatCurrency(Math.abs(credit))}`}>
-                        ₹{formatCurrency(Math.abs(credit))}
+                    <span className={style.heroSub} title={amountsHidden ? undefined : `₹${formatCurrency(Math.abs(credit))}`}>
+                        {amountsHidden ? AMOUNT_MASK : `₹${formatCurrency(Math.abs(credit))}`}
                     </span>
                 </div>
                 <div className={style.heroTile}>
                     <span className={style.heroLabel}>Debit · out{doubleCountTag}</span>
-                    <span className={style.heroValue} style={{color: CLR_LOSS}}>
-                        −₹{formatCompact(Math.abs(debit))}
+                    <span className={style.heroValue} style={{color: amountsHidden ? undefined : CLR_LOSS}}>
+                        {amountsHidden ? AMOUNT_MASK : `−₹${formatCompact(Math.abs(debit))}`}
                     </span>
-                    <span className={style.heroSub} title={`₹${formatCurrency(Math.abs(debit))}`}>
-                        ₹{formatCurrency(Math.abs(debit))}
+                    <span className={style.heroSub} title={amountsHidden ? undefined : `₹${formatCurrency(Math.abs(debit))}`}>
+                        {amountsHidden ? AMOUNT_MASK : `₹${formatCurrency(Math.abs(debit))}`}
                     </span>
                 </div>
                 <div className={`${style.heroTile} ${style.heroTileNet}`}>
                     <span className={style.heroLabel}>Net · in − out{doubleCountTag}</span>
                     <span
                         className={style.heroValue}
-                        style={{color: net >= 0 ? CLR_GAIN : CLR_LOSS}}
+                        style={{color: amountsHidden ? undefined : net >= 0 ? CLR_GAIN : CLR_LOSS}}
                     >
-                        {net >= 0 ? "+" : "−"}₹{formatCompact(Math.abs(net))}
+                        {amountsHidden ? AMOUNT_MASK : `${net >= 0 ? "+" : "−"}₹${formatCompact(Math.abs(net))}`}
                     </span>
                     <span className={style.heroSub}>
                         {state.transactionCount.toLocaleString("en-IN")} rows in view
@@ -945,7 +950,8 @@ const Transactions = () => {
                             className={style.heroScopeNote}
                             title="Money moved between your own accounts (e.g. BOI sweep deposits) is neither spend nor income"
                         >
-                            <i className="ph ph-arrows-left-right" aria-hidden="true"/> {transfersNote}
+                            <i className="ph ph-arrows-left-right" aria-hidden="true"/>{" "}
+                            {amountsHidden ? "Own transfers excluded · amounts hidden" : transfersNote}
                         </span>
                     )}
                     {mayDoubleCount && (
