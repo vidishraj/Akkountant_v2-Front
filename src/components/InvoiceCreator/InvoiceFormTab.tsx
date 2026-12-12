@@ -17,6 +17,7 @@ import CustomerDropdown from './CustomerDropdown';
 import TemplateDropdown from './TemplateDropdown';
 import {fillFromLastInvoice, latestInvoice, recalcInvoice} from '../../utils/invoiceFill';
 import formStyles from './InvoiceForm.module.scss';
+import {INVOICE_CURRENCIES, currencyOptionLabel, currencySymbol} from '../../utils/currencySymbol';
 
 interface InvoiceFormTabProps {
     onInvoiceDataChange: (data: InvoiceData | null) => void;
@@ -584,10 +585,8 @@ const InvoiceFormTab = ({
         }
     };
 
-    const getCurrencySymbol = (currency: string) => {
-        const symbols: Record<string, string> = {USD: '$', INR: '₹', GBP: '£', EUR: '€', AUD: 'A$'};
-        return symbols[currency] || '$';
-    };
+    // ak-ds0q: shared map (CAD/JPY included; unknown code shown as the code).
+    const getCurrencySymbol = (currency: string) => currencySymbol(currency);
 
     const isFieldError = (field: string) => errors.some(e => e.toLowerCase().includes(field.toLowerCase()));
 
@@ -775,11 +774,9 @@ const InvoiceFormTab = ({
                             <div className="field">
                                 <label htmlFor="inv-cur">Currency</label>
                                 <select id="inv-cur" className="input" value={formData.currency} onChange={e => updateField('currency', e.target.value)}>
-                                    <option value="USD">USD ($)</option>
-                                    <option value="INR">INR (₹)</option>
-                                    <option value="GBP">GBP (£)</option>
-                                    <option value="EUR">EUR (€)</option>
-                                    <option value="AUD">AUD (A$)</option>
+                                    {INVOICE_CURRENCIES.map((c) => (
+                                        <option key={c} value={c}>{currencyOptionLabel(c)}</option>
+                                    ))}
                                 </select>
                             </div>
                             <div className="field">

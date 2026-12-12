@@ -13,6 +13,7 @@ import useModalA11y from "../../hooks/useModalA11y";
 import ownStyles from "./InvoiceManager.module.scss";
 import RecordPaymentDialog, {PaymentTarget} from "../RecordPayment/RecordPaymentDialog";
 import {prefillAmount} from "../../utils/recordPayment";
+import {INVOICE_CURRENCIES, currencySymbol} from "../../utils/currencySymbol";
 
 /**
  * ak-9aqn (ak-zyli N1 follow-up) InvoiceManager Nocturne rewrite + §4 PII.
@@ -86,10 +87,6 @@ import {prefillAmount} from "../../utils/recordPayment";
  * service calls stay byte-for-byte. Only the render surface changes.
  */
 
-const CURRENCY_SYMBOLS: Record<string, string> = {
-    USD: "$", INR: "₹", GBP: "£", EUR: "€", AUD: "A$",
-};
-
 const STATUS_LABELS: Record<string, string> = {
     draft: "DRAFT",
     sent: "SENT",
@@ -106,8 +103,9 @@ const STATUS_CHIP_CLASS: Record<string, string> = {
     overdue: ownStyles.chipOverdue,
 };
 
+// ak-ds0q: shared map (CAD/JPY included; unknown code shown as the code).
 function getCurrencySymbol(currency?: string): string {
-    return CURRENCY_SYMBOLS[currency || "USD"] || "$";
+    return currencySymbol(currency);
 }
 
 interface InvoiceManagerProps {
@@ -560,11 +558,9 @@ const InvoiceManager = ({
                     <label htmlFor="mi-cur">Currency</label>
                     <select id="mi-cur" className="input" value={currencyFilter} onChange={(e) => setCurrencyFilter(e.target.value)}>
                         <option value="all">All</option>
-                        <option value="INR">INR</option>
-                        <option value="USD">USD</option>
-                        <option value="EUR">EUR</option>
-                        <option value="GBP">GBP</option>
-                        <option value="AUD">AUD</option>
+                        {INVOICE_CURRENCIES.map((c) => (
+                            <option key={c} value={c}>{c}</option>
+                        ))}
                     </select>
                 </div>
                 <button type="button" className={`btn btn-ghost ${ownStyles.btn125}`} onClick={() => setMoreFilters((v) => !v)} aria-expanded={moreFilters}>

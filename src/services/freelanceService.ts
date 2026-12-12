@@ -31,6 +31,7 @@ import {
 import {jsPDF} from 'jspdf';
 import type {PaymentRequest} from '../utils/recordPayment';
 import {invoiceWirePayload} from '../utils/invoicePayload';
+import {pdfCurrencySymbol} from '../utils/currencySymbol';
 
 /**
  * Helper to add request ID for tracking or cache invalidation.
@@ -201,15 +202,9 @@ function generatePDFCore(invoiceData: InvoiceData, signatureData?: SignatureData
     const primaryColor = [123, 104, 238]; // #7B68EE
     const textColor = [51, 51, 51]; // #333
 
-    // Currency symbols (use ASCII-safe alternatives for jsPDF's default Helvetica font)
-    const currencySymbols: Record<string, string> = {
-        'USD': '$',
-        'INR': 'Rs.',
-        'GBP': 'GBP ',
-        'EUR': 'EUR ',
-        'AUD': 'A$'
-    };
-    const currencySymbol = currencySymbols[invoiceData.currency] || '$';
+    // ASCII-safe symbols for jsPDF's default Helvetica font (ak-ds0q: shared
+    // map incl. CAD/JPY; an unknown code is printed as the code, not "$").
+    const currencySymbol = pdfCurrencySymbol(invoiceData.currency);
 
     // Page dimensions
     const pageWidth = doc.internal.pageSize.getWidth();
