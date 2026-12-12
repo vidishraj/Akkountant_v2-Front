@@ -6,6 +6,7 @@
 // invariant. Fixture values are synthetic.
 import {
     computePortfolioTotals,
+    readEpgSummary,
     readMsnSummary,
     staleNote,
     unpricedNote,
@@ -18,6 +19,8 @@ import {
     SummaryStatusMap,
     assetHeroGate,
 } from "./portfolioTotals.ts";
+import {deriveHero} from "./epgHero.ts";
+import type {EPGResponse} from "./interfaces.ts";
 
 let failures = 0;
 
@@ -136,6 +139,41 @@ check("hero gate: loaded → ready", assetHeroGate("loaded"), "ready");
 check("hero gate: stale → ready (keeps last numbers)", assetHeroGate("stale"), "ready");
 check("hero gate: error (nothing loaded) → error", assetHeroGate("error"), "error");
 check("hero gate: undefined → loading", assetHeroGate(undefined), "loading");
+
+// ── ak-rtwd (BE ak-z5md): gold with a missing rate ──────────────────────────
+// Shape as GoldService.fetchComplete sends it: net/netProfit null together,
+// unpricedCount > 0, rateMissing true, `invested` (cost) never null.
+const unpricedGold = {net: null, netProfit: null, invested: "150.00", unpricedCount: 2, rateMissing: true, deposits: [{}, {}, {}]};
+const g = readEpgSummary(unpricedGold, "gold");
+check("unpriced gold: value / change unknown, never 0", [g.currentValue, g.change, g.changePct], [null, null, null]);
+check("unpriced gold: cost from BE invested", g.invested, 150);
+check("unpriced gold: holdings count", g.unpricedCount, 2);
+const tG = computePortfolioTotals({...loadedSummaries, gold: unpricedGold});
+const tBase = computePortfolioTotals(loadedSummaries);
+check("unpriced gold → totals partial", tG.partial, true);
+check("unpriced gold → its value is EXCLUDED (lower bound)", round2(tG.currentValue), round2(tBase.currentValue - 200));
+check("unpriced gold → its COST is kept in invested", round2(tG.invested), round2(tBase.invested - (200 - 20) + 150));
+check("unpriced gold → P&L unknown", [tG.profit, tG.profitPct], [null, null]);
+check("unpriced gold → holdings counted for the note", tG.unpricedHoldings, 2);
+check("old behaviour gone: gold did NOT drop out of invested", tG.invested > tBase.invested - 180, true);
+
+// Only the flags (or a present-but-null value) mean unknown.
+check("rateMissing alone → unknown", readEpgSummary({net: "200.00", netProfit: "20.00", rateMissing: true, invested: 180}, "gold").currentValue, null);
+check("null netProfit with a net → unknown", readEpgSummary({net: "200.00", netProfit: null}, "gold").currentValue, null);
+check("non-finite net → unknown", readEpgSummary({net: "abc", netProfit: "1"}, "epf").currentValue, null);
+check("EPF with no deposits ({}) is empty, not unknown", [readEpgSummary({}, "epf").empty, readEpgSummary({}, "epf").currentValue], [true, 0]);
+check("empty EPF does not make totals partial", computePortfolioTotals({...loadedSummaries, epf: {}}).partial, false);
+check("priced gold unchanged (net − netProfit)", [readEpgSummary({net: "200.00", netProfit: "20.00", unpricedCount: 0, rateMissing: false, invested: "180.00"}, "gold").invested,
+    readEpgSummary({net: "200.00", netProfit: "20.00"}, "gold").currentValue], [180, 200]);
+check("PPF keeps unaccounted interest", [readEpgSummary(loadedSummaries.ppf, "ppf").currentValue, readEpgSummary(loadedSummaries.ppf, "ppf").invested], [404, 364]);
+check("older unpriced payload without invested → cost 0, still partial", [readEpgSummary({net: null, netProfit: null, unpricedCount: 1}, "gold").invested,
+    computePortfolioTotals({...loadedSummaries, gold: {net: null, netProfit: null, unpricedCount: 1}}).partial], [0, true]);
+
+// Shared hero (EPGHome + Investments landing card).
+const hG = deriveHero("gold", unpricedGold as unknown as EPGResponse);
+check("hero: unpriced gold value/profit/return unknown, cost known", [hG.currentValue, hG.profit, hG.changePercent, hG.invested, hG.unpricedCount, hG.hasData], [null, null, null, 150, 2, true]);
+const hP = deriveHero("gold", {net: "200.00", netProfit: "20.00"} as unknown as EPGResponse);
+check("hero: priced gold unchanged", [hP.currentValue, hP.invested, hP.profit, round2(hP.changePercent ?? 0)], [200, 180, 20, 11.11]);
 
 if (failures > 0) {
     console.log(`\n${failures} check(s) failed`);

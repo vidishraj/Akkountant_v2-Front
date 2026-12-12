@@ -2,7 +2,7 @@ import {useCallback, useEffect, useMemo, useState} from "react";
 import {useNavigate} from "react-router-dom";
 import {useMSNContext} from "../../contexts/MSNContext.tsx";
 import {useInvestmentSummaries} from "../../hooks/useInvestmentSummaries.ts";
-import {hasSummaryData, readMsnSummary, staleNote, unpricedNote} from "../../utils/portfolioTotals.ts";
+import {hasSummaryData, readEpgSummary, readMsnSummary, staleNote, unpricedNote} from "../../utils/portfolioTotals.ts";
 import {useKite} from "../../contexts/KiteContext.tsx";
 import {PortfolioTrendPoint} from "../../services/wealthDigestService.ts";
 import {useAllAssetTrend} from "../../hooks/useAllAssetTrend.ts";
@@ -139,20 +139,14 @@ function deriveAssetCard(
             unpricedCount: v.unpricedCount, staleCount: v.staleCount, priceAsOf: v.priceAsOf,
         };
     }
-    // EPG
-    const net = Number(s.net) || 0;
-    const netProfit = Number(s.netProfit) || 0;
-    const unaccounted = Number(s.unAccountedProfit || 0);
+    // EPG. ak-rtwd (BE ak-z5md): unpriced gold → value / change unknown
+    // (never ₹0); its cost (BE `invested`) still shows.
+    const v = readEpgSummary(s, key);
     const count = Array.isArray(s.deposits) ? s.deposits.length : 0;
-    let currentValue = net;
-    let invested = net - netProfit;
-    if (key === "ppf") {
-        currentValue = net + unaccounted;
-        invested = net - (netProfit - unaccounted);
-    }
-    const change = netProfit;
-    const changePct = invested !== 0 ? (change / invested) * 100 : 0;
-    return {currentValue, invested, change, changePct, count, ...none};
+    return {
+        currentValue: v.currentValue, invested: v.invested, change: v.change, changePct: v.changePct, count,
+        ...none, unpricedCount: v.unpricedCount,
+    };
 }
 
 /**
@@ -491,8 +485,9 @@ const InvestmentsLanding = () => {
         let total = 0;
         // ak-s74k: percentages of a partial set would be wrong — wait for all six.
         if (portfolioReadiness !== "ready") return {items, total};
-        // ak-rrrr: an unpriced type makes the split unknown → no slices.
-        if (MSN_SUMMARY_KEYS.some((k) => state.summaries[k] && readMsnSummary(state.summaries[k]).currentValue === null)) {
+        // ak-rrrr / ak-rtwd: an unpriced type (MSN or gold) makes the split unknown → no slices.
+        if (MSN_SUMMARY_KEYS.some((k) => state.summaries[k] && readMsnSummary(state.summaries[k]).currentValue === null)
+            || EPG_SUMMARY_KEYS.some((k) => state.summaries[k] && readEpgSummary(state.summaries[k], k).currentValue === null)) {
             return {items, total};
         }
         MSN_SUMMARY_KEYS.forEach((k) => {
@@ -503,11 +498,8 @@ const InvestmentsLanding = () => {
             }
         });
         EPG_SUMMARY_KEYS.forEach((k) => {
-            const s = state.summaries[k] as
-                | {net?: number | string; unAccountedProfit?: number | string}
-                | undefined;
-            let cv = Number(s?.net) || 0;
-            if (k === "ppf") cv = (Number(s?.net) || 0) + (Number(s?.unAccountedProfit) || 0);
+            // ak-rtwd: same reader as the totals (PPF adds unaccounted interest).
+            const cv = state.summaries[k] ? readEpgSummary(state.summaries[k], k).currentValue ?? 0 : 0;
             if (cv > 0) {
                 items.push({key: k, label: ASSET_LABEL[k], value: cv, pct: 0, color: ASSET_COLOR[k]});
                 total += cv;
@@ -1435,9 +1427,18 @@ const InvestmentsLanding = () => {
                                 {renderCardActions(c.key, c.label)}
                             </div>
                             <div className={style.assetCardEpgBody}>
-                                <span className={style.assetCardValue}>
+                                <span
+                                    className={style.assetCardValue}
+                                    title={c.loaded && c.currentValue === null ? `Gold rate unavailable for ${c.unpricedCount} holding${c.unpricedCount === 1 ? "" : "s"}` : undefined}
+                                >
                                     {c.loaded && c.currentValue !== null ? `₹${formatCompact(c.currentValue)}` : "—"}
                                 </span>
+                                {/* ak-rtwd: unpriced gold → value unknown, cost still known. */}
+                                {c.loaded && c.currentValue === null && (
+                                    <span className={style.assetCardNote}>
+                                        rate unavailable · invested ₹{formatCompact(c.invested)}
+                                    </span>
+                                )}
                                 {c.loaded && hero.hasData && (
                                 <span
                                     className={style.assetCardEpgPct}

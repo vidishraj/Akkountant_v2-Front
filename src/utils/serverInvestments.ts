@@ -248,7 +248,7 @@ export function kiteAppliedText(body: unknown): string {
 export function epgReturnMetric(
     asset: "epf" | "ppf" | "gold",
     epg: unknown,
-    fallbackPercent: number,
+    fallbackPercent: number | null,
 ): {label: string; percent: number | null; title: string} {
     const x = readXirr(epg);
     if (x.present) return {label: "XIRR", percent: x.xirr, title: xirrTitle(x)};

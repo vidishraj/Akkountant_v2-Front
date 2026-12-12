@@ -2,6 +2,7 @@
 // from components/EPGHomeComponent/EPGHome.tsx (FE-5 ak-20zo) so the asset
 // page and the Investments landing cards share ONE formula.
 import type {EPGResponse} from "./interfaces.ts";
+import {readEpgSummary} from "./portfolioTotals.ts";
 
 export type EpgAssetKey = "epf" | "ppf" | "gold";
 type AssetKey = EpgAssetKey;
@@ -32,13 +33,24 @@ export function deriveHero(
     assetKey: AssetKey,
     summary: EPGResponse | undefined,
 ): {
-    currentValue: number;
+    /** ak-rtwd: null = unknown (gold with a missing rate, BE ak-z5md). */
+    currentValue: number | null;
     invested: number;
-    profit: number;
-    changePercent: number;
+    profit: number | null;
+    changePercent: number | null;
     hasData: boolean;
+    /** Holdings with no rate (gold only); 0 otherwise. */
+    unpricedCount: number;
 } {
-    if (!summary) return {currentValue: 0, invested: 0, profit: 0, changePercent: 0, hasData: false};
+    if (!summary) return {currentValue: 0, invested: 0, profit: 0, changePercent: 0, hasData: false, unpricedCount: 0};
+    // ak-rtwd: gold whose rate is missing has net/netProfit null (BE ak-z5md).
+    // Value, profit and return are unknown; the cost (BE `invested`) is known.
+    if (assetKey === "gold") {
+        const v = readEpgSummary(summary, "gold");
+        if (v.currentValue === null) {
+            return {currentValue: null, invested: v.invested, profit: null, changePercent: null, hasData: true, unpricedCount: v.unpricedCount};
+        }
+    }
     const net = Number(summary.net) || 0;
     const netProfit = Number(summary.netProfit) || 0;
     const deposits = summary.deposits || [];
@@ -56,14 +68,14 @@ export function deriveHero(
                 changePercent = (netProfit / invested) * 100;
             }
         }
-        return {currentValue, invested, profit: netProfit, changePercent, hasData: net !== 0};
+        return {currentValue, invested, profit: netProfit, changePercent, hasData: net !== 0, unpricedCount: 0};
     }
 
     if (assetKey === "gold") {
         const invested = net - netProfit;
         const currentValue = net;
         const changePercent = invested !== 0 ? (netProfit / invested) * 100 : 0;
-        return {currentValue, invested, profit: netProfit, changePercent, hasData: net !== 0};
+        return {currentValue, invested, profit: netProfit, changePercent, hasData: net !== 0, unpricedCount: 0};
     }
 
     // PPF
@@ -80,6 +92,6 @@ export function deriveHero(
             changePercent = (netProfit / invested) * 100;
         }
     }
-    return {currentValue, invested, profit: netProfit, changePercent, hasData: net !== 0};
+    return {currentValue, invested, profit: netProfit, changePercent, hasData: net !== 0, unpricedCount: 0};
 }
 

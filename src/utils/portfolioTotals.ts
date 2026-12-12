@@ -127,6 +127,65 @@ export function readMsnSummary(raw: unknown): MsnSummaryView {
     };
 }
 
+// ── ak-rtwd: null-aware EPG summary (BE ak-z5md contract) ───────────────────
+// Gold: when any holding has no rate, net and netProfit are null TOGETHER
+// (unpricedCount > 0, rateMissing true); `invested` (Σ purchase cost, all
+// holdings) is never null. EPF/PPF never send the flags. The old code did
+// Number(net) || 0 and skipped the type at 0, so unpriced gold silently
+// dropped out of every total, cost included. Never coerce null to 0.
+export interface EpgSummaryView {
+    /** Cost basis. Priced: the existing derivation (net − netProfit; PPF adds back unaccounted). Unpriced: BE `invested`. */
+    invested: number;
+    /** null = unknown (unpriced). PPF includes unAccountedProfit. */
+    currentValue: number | null;
+    /** = netProfit; null when unknown. */
+    change: number | null;
+    changePct: number | null;
+    /** Holdings with no rate (≥ 1 whenever the value is unknown). */
+    unpricedCount: number;
+    /** Priced and net 0: nothing held, skipped by totals (pre-existing rule). */
+    empty: boolean;
+}
+
+export function readEpgSummary(raw: unknown, key: string): EpgSummaryView {
+    const s = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    const net = numOrNull(s.net);
+    const netProfit = numOrNull(s.netProfit);
+    const unaccounted = numOrNull(s.unAccountedProfit) ?? 0;
+    const flagged = count(s.unpricedCount);
+    const absent = (k: string) => !(k in s) || s[k] === undefined;
+    // EPF with no deposits returns {} (BE EPFService.fetchComplete): nothing
+    // held, not unknown. Only the gold flags, or a value that IS present but
+    // null / non-finite, make the value unknown.
+    if (flagged === 0 && s.rateMissing !== true && absent("net") && absent("netProfit")) {
+        return {invested: 0, currentValue: 0, change: 0, changePct: 0, unpricedCount: 0, empty: true};
+    }
+    const unknown = net === null || netProfit === null || flagged > 0 || s.rateMissing === true;
+    if (unknown) {
+        // The never-null BE cost keeps the money in Invested; an older payload
+        // without it contributes 0 cost (and the total is still marked partial).
+        return {
+            invested: numOrNull(s.invested) ?? 0,
+            currentValue: null,
+            change: null,
+            changePct: null,
+            unpricedCount: Math.max(flagged, 1),
+            empty: false,
+        };
+    }
+    const isPpf = key === "ppf";
+    const invested = isPpf ? net - (netProfit - unaccounted) : net - netProfit;
+    const currentValue = isPpf ? net + unaccounted : net;
+    return {
+        invested,
+        currentValue,
+        change: netProfit,
+        changePct: invested !== 0 ? (netProfit / invested) * 100 : 0,
+        unpricedCount: 0,
+        empty: net === 0,
+    };
+}
+
 /** "price unavailable for 1 holding" / "… for 3 holdings" ("for some holdings" when 0). */
 export function unpricedNote(n: number): string {
     if (n <= 0) return "price unavailable for some holdings";
@@ -160,7 +219,9 @@ const olderOf = (a: string | null, b: string | null): string | null => {
  * - EPG (epf/gold): invested = net − netProfit, current = net.
  * - PPF: invested = net − (netProfit − unAccountedProfit),
  *   current = net + unAccountedProfit.
- * - EPG profit = netProfit. EPG assets skipped when net is 0.
+ * - EPG profit = netProfit. EPG assets skipped when net is 0 (priced).
+ * - ak-rtwd: an unpriced EPG type (gold with no rate) adds its BE cost
+ *   (`invested`) and marks the totals partial; its value is unknown.
  * - F&O is settled, not a holding → excluded.
  *
  * Callers MUST gate on readiness; this function cannot tell "not loaded"
@@ -193,22 +254,19 @@ export function computePortfolioTotals(summaries: Record<string, unknown>): Port
     });
 
     EPG_SUMMARY_KEYS.forEach((k) => {
-        const s = summaries[k] as
-            | {net?: number | string; netProfit?: number | string; unAccountedProfit?: number | string}
-            | undefined;
-        if (!s) return;
-        const net = Number(s.net) || 0;
-        const netProfit = Number(s.netProfit) || 0;
-        const unaccounted = Number(s.unAccountedProfit || 0);
-        if (net === 0) return;
-        if (k === "ppf") {
-            invested += net - (netProfit - unaccounted);
-            currentValue += net + unaccounted;
-        } else {
-            invested += net - netProfit;
-            currentValue += net;
+        if (!summaries[k]) return;
+        const v = readEpgSummary(summaries[k], k);
+        if (v.empty) return;
+        invested += v.invested;
+        // ak-rtwd (BE ak-z5md): unpriced gold adds its COST but an unknown
+        // (≥ 0) value, exactly like an unpriced MSN type. Never ₹0.
+        if (v.currentValue === null) {
+            partial = true;
+            unpricedHoldings += v.unpricedCount;
+            return;
         }
-        profit += netProfit;
+        currentValue += v.currentValue;
+        profit += v.change ?? 0;
     });
 
     if (partial) {

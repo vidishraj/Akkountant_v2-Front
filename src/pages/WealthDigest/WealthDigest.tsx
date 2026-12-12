@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMSNContext } from "../../contexts/MSNContext.tsx";
 import { useInvestmentSummaries } from "../../hooks/useInvestmentSummaries.ts";
-import { readMsnSummary, staleNote, unpricedNote } from "../../utils/portfolioTotals.ts";
+import { readEpgSummary, readMsnSummary, staleNote, unpricedNote } from "../../utils/portfolioTotals.ts";
 import { useWealthDigest } from "../../contexts/WealthDigestContext.tsx";
 import { useAgentChatBridge } from "../../contexts/AgentChatBridgeContext.tsx";
 import { useKite } from "../../contexts/KiteContext.tsx";
@@ -222,6 +222,8 @@ function deriveAllocation(
   // ak-rrrr: an unpriced type makes the split unknown; shares over a lower-
   // bound total would be wrong, so show the donut's empty state instead.
   if (MSN_KEYS.some((k) => summaries[k] && readMsnSummary(summaries[k]).currentValue === null)) return [];
+  // ak-rtwd (BE ak-z5md): unpriced gold too.
+  if (EPG_KEYS.some((k) => summaries[k] && readEpgSummary(summaries[k], k).currentValue === null)) return [];
   MSN_KEYS.forEach((k) => {
     const cv = readMsnSummary(summaries[k]).currentValue ?? 0;
     if (cv > 0) {
@@ -236,10 +238,8 @@ function deriveAllocation(
   EPG_KEYS.forEach((k) => {
     const s = summaries[k];
     if (!s) return;
-    const cv =
-      k === "ppf"
-        ? Number(s.net) + Number(s.unAccountedProfit || 0)
-        : Number(s.net) || 0;
+    // ak-rtwd: same reader as the totals (PPF adds unaccounted interest).
+    const cv = readEpgSummary(s, k).currentValue ?? 0;
     if (cv > 0) {
       out.push({
         key: k,

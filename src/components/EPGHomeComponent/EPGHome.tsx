@@ -60,7 +60,8 @@ interface EpgListRow {
     date: string;
     description?: string;
     amount: number;
-    interest: number;
+    /** ak-rtwd: null when the gold rate is missing (BE ak-z5md row `priced: false`). */
+    interest: number | null;
     quantity?: number;
     goldType?: string;
 }
@@ -167,7 +168,10 @@ const EPGHome = () => {
         return transactions.map((item: any) => ({
             date: item.date,
             amount: item.amount,
-            interest: item.interest,
+            // ak-rtwd: unpriced gold rows carry value/interest null → "—", never ₹0.
+            interest: item.priced === false || item.interest === null || item.interest === undefined
+                ? null
+                : Number(item.interest),
             description: isEPF || isGold ? item.description : undefined,
             quantity: isGold ? item.quant : undefined,
             goldType: isGold ? item.goldType : undefined,
@@ -266,14 +270,17 @@ const EPGHome = () => {
         | undefined;
 
     const returnMetric = epgReturnMetric(assetKey, summary, hero.changePercent);
+    // ak-rtwd (BE ak-z5md): the gold rate is missing for some holdings.
+    const goldRateNote = `Gold rate unavailable for ${hero.unpricedCount} holding${hero.unpricedCount === 1 ? "" : "s"}; value and profit unknown`;
     // Hero metrics — design: Invested · Change · XIRR (was CAGR / Return).
     // §23 rule #3: EPG has no intraday day change, so no Today metric.
     const metrics: HeroMetric[] = [
         {label: "Invested", value: `₹${formatCurrency(hero.invested)}`},
         {
             label: "Change",
-            value: `${hero.profit >= 0 ? "+" : "−"}₹${formatCurrency(Math.abs(hero.profit))}`,
-            tone: toneOf(hero.profit),
+            // ak-rtwd: unknown when a gold rate is missing.
+            value: hero.profit === null ? "—" : `${hero.profit >= 0 ? "+" : "−"}₹${formatCurrency(Math.abs(hero.profit))}`,
+            tone: hero.profit === null ? undefined : toneOf(hero.profit),
         },
         // ak-52lq: BE XIRR (ak-54l6) replaces the FE CAGR (it treated every
         // deposit as made on day one); the old figure is only a fallback.
@@ -349,7 +356,8 @@ const EPGHome = () => {
                 onHeroRetry={retry}
                 kicker={label}
                 heroValue={hero.currentValue}
-                heroTitle={`₹${formatCurrency(hero.currentValue)}`}
+                heroTitle={hero.currentValue === null ? goldRateNote : `₹${formatCurrency(hero.currentValue)}`}
+                heroNote={hero.currentValue === null ? goldRateNote : undefined}
                 metrics={metrics}
                 actions={actions}
                 belowHero={
@@ -465,15 +473,19 @@ const EPGHome = () => {
                                 {isGold && <span className={style.num}>Type</span>}
                             </div>
                             {listState.map((item, index) => {
-                                const profit = Number(item.interest);
+                                const profit = item.interest;
                                 return (
                                     <div key={index} className={`${style.tableRow} ${cols}`}>
                                         <span>{fmtEpgDate(item.date)}</span>
                                         <span className={style.tableMuted}>{item.description || "—"}</span>
                                         <span className={style.num}>₹{formatCurrency(item.amount)}</span>
-                                        <span className={style.num} style={{color: profit >= 0 ? CLR_GAIN : CLR_LOSS}}>
-                                            {profit >= 0 ? "+" : "−"}₹{formatCurrency(Math.abs(profit))}
-                                        </span>
+                                        {profit === null ? (
+                                            <span className={`${style.num} ${style.tableMuted}`} title="Gold rate unavailable">—</span>
+                                        ) : (
+                                            <span className={style.num} style={{color: profit >= 0 ? CLR_GAIN : CLR_LOSS}}>
+                                                {profit >= 0 ? "+" : "−"}₹{formatCurrency(Math.abs(profit))}
+                                            </span>
+                                        )}
                                         {isGold && <span className={style.num}>{item.quantity}g</span>}
                                         {isGold && <span className={style.num}>{item.goldType}K</span>}
                                     </div>
