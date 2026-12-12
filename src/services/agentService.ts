@@ -1,6 +1,7 @@
 import { fetchEventSource } from "@microsoft/fetch-event-source";
 import { API_BASE_URL, getFirebaseAuthHeader } from "./AxiosConfig.tsx";
 import { reportIfSessionUnauthorized } from "./sessionExpiry.ts";
+import { createTurnSettler } from "./streamSettle";
 
 export type AgentType = "investment" | "transaction" | "freelance";
 
@@ -417,6 +418,8 @@ export async function streamAgentChat(
   cancelledCalls?: string[],
 ): Promise<void> {
   const authHeader = await getFirebaseAuth();
+  // ak-ds0q: one terminal callback per turn; a silent close becomes an error.
+  const settle = createTurnSettler(callbacks.onDone, callbacks.onError);
 
   try {
     await fetchEventSource(`${API_BASE_URL}agent/chat`, {
@@ -453,7 +456,7 @@ export async function streamAgentChat(
         if (response.status === 401) reportIfSessionUnauthorized(401);
         if (!response.ok) {
           const errorText = await response.text().catch(() => "");
-          callbacks.onError(`Server error: ${response.status} - ${errorText}`);
+          settle.error(`Server error: ${response.status} - ${errorText}`);
           // Throwing here aborts the polyfill (no retry, no onmessage calls).
           throw new ServerResponseError(`HTTP ${response.status}`);
         }
@@ -524,10 +527,10 @@ export async function streamAgentChat(
             );
             break;
           case "done":
-            callbacks.onDone(event.mutations || []);
+            settle.done(event.mutations || []);
             break;
           case "error":
-            callbacks.onError(event.message || "Unknown error");
+            settle.error(event.message || "Unknown error");
             break;
           case "ingest_notice":
             callbacks.onIngestNotice?.({
@@ -567,13 +570,16 @@ export async function streamAgentChat(
           // Already surfaced via onopen; just rethrow to abort.
           throw err;
         }
-        callbacks.onError(err instanceof Error ? err.message : String(err));
+        settle.error(err instanceof Error ? err.message : String(err));
         throw err;
       },
     });
   } catch {
-    // Every failure path already reported via callbacks.onError. Swallow so
+    // Every failure path already reported via settle.error. Swallow so
     // the caller's try/catch doesn't stack a second "Connection error: ..."
     // message on top of the one we already surfaced.
   }
+  // The body ended without "done"/"error" (clean close, proxy idle timeout):
+  // end the turn so the chat leaves its loading state.
+  settle.finish();
 }

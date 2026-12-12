@@ -1,0 +1,38 @@
+// Checks for services/streamSettle.ts (ak-ds0q). No test runner:
+//   npx esbuild src/services/streamSettle.check.ts --bundle --platform=node --format=esm \
+//     --outfile=node_modules/.cache/streamSettle.check.mjs && node node_modules/.cache/streamSettle.check.mjs
+import {createTurnSettler, STREAM_CLOSED_EARLY} from "./streamSettle.ts";
+
+let failures = 0;
+const check = (label: string, actual: unknown, expected: unknown): void => {
+    if (JSON.stringify(actual) === JSON.stringify(expected)) {
+        console.log(`ok   ${label}`);
+        return;
+    }
+    failures += 1;
+    console.log(`FAIL ${label}: got ${JSON.stringify(actual)}, want ${JSON.stringify(expected)}`);
+};
+
+const run = (steps: (s: ReturnType<typeof createTurnSettler>) => void) => {
+    const log: string[] = [];
+    const s = createTurnSettler((m) => log.push(`done:${m.join(",")}`), (e) => log.push(`error:${e}`));
+    steps(s);
+    s.finish(); // always called after the stream ends
+    return log;
+};
+
+check("normal turn: done once, finish adds nothing", run((s) => s.done(["invoices"])), ["done:invoices"]);
+check("server error: error once", run((s) => s.error("boom")), ["error:boom"]);
+check("silent close (no done/error) → one 'closed early' error", run(() => {}), [`error:${STREAM_CLOSED_EARLY}`]);
+check("done then a late transport error → error dropped", run((s) => { s.done([]); s.error("reset"); }), ["done:"]);
+check("error then done → done dropped", run((s) => { s.error("x"); s.done(["a"]); }), ["error:x"]);
+check("two done events → reported once", run((s) => { s.done(["a"]); s.done(["b"]); }), ["done:a"]);
+const s = createTurnSettler(() => {}, () => {});
+check("settled flag", [s.settled, (s.done([]), s.settled)], [false, true]);
+check("message is user-facing and says to retry", STREAM_CLOSED_EARLY.includes("try again"), true);
+
+if (failures > 0) {
+    console.log(`\n${failures} streamSettle check(s) FAILED`);
+    process.exit(1);
+}
+console.log("\nAll streamSettle checks passed");

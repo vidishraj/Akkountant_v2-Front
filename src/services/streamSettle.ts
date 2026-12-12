@@ -1,0 +1,46 @@
+// ak-ds0q (audit ak-5pas): exactly ONE terminal callback per chat turn.
+//
+// The SSE polyfill resolves quietly when the server (or a proxy idle timeout)
+// closes the body. If that happens before a "done" or "error" event, nothing
+// told the chat the turn was over, so it stayed "loading" until a reload.
+// This guard wraps onDone/onError: the first terminal call wins, later ones
+// are dropped, and `finish()` (called after the stream ends, however it
+// ended) reports an error if neither arrived.
+
+export const STREAM_CLOSED_EARLY =
+    "The connection closed before the reply finished. Nothing more will arrive for this message; please try again.";
+
+export interface TurnSettler {
+    done: (mutations: string[]) => void;
+    error: (message: string) => void;
+    /** Call once the stream has ended; reports STREAM_CLOSED_EARLY if unsettled. */
+    finish: () => void;
+    readonly settled: boolean;
+}
+
+export function createTurnSettler(
+    onDone: (mutations: string[]) => void,
+    onError: (message: string) => void,
+): TurnSettler {
+    let settled = false;
+    return {
+        done(mutations) {
+            if (settled) return;
+            settled = true;
+            onDone(mutations);
+        },
+        error(message) {
+            if (settled) return;
+            settled = true;
+            onError(message);
+        },
+        finish() {
+            if (settled) return;
+            settled = true;
+            onError(STREAM_CLOSED_EARLY);
+        },
+        get settled() {
+            return settled;
+        },
+    };
+}
