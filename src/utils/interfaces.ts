@@ -92,9 +92,21 @@ export interface AccountBalance {
     label: string | null;
     parent_account_id: number | null; // deposit → its savings account
     is_liability: boolean;
-    balance: number | null;           // null = no evidence yet
-    as_of: string | null;             // ISO date
-    basis: "statement_closing" | "derived_sweeps" | null;
+    // ak-r4p7 (BE ak-lbze2): liabilities are the AMOUNT OWED (positive = owed,
+    // negative = in credit); never-used accounts are 0 with basis never_used.
+    balance: number | null;           // null = no evidence yet (see `reason`)
+    as_of: string | null;             // ISO date (null for never_used)
+    basis: "statement_closing" | "derived_sweeps" | "never_used" | "loan_owed" | "card_total_due" | string | null;
+    /** Why `balance` is null: no_statement | no_total_due | no_balance | unexpected_sign | no_convention | non_inr. */
+    reason?: string | null;
+    /** BE ak-lbze2: set when the account is EXCLUDED from totals (forex card): no_statement | no_balance | non_inr_no_rate. */
+    excluded_reason?: string | null;
+    /** BE ak-lbze2: a converted forex row — `balance` is the INR value at TODAY's rate. */
+    native_balance?: number | null;
+    native_currency?: string | null;
+    fx_rate?: number | null;
+    fx_rate_source?: string | null;
+    fx_rate_as_of?: string | null;
     check: AccountBalanceCheck | null; // deposit accounts: latest TD-closing check
 }
 
@@ -108,6 +120,8 @@ export interface AccountBalancesResponse {
     total_complete?: boolean;
     /** The single date shared by every asset balance; null if they differ or total_balance is null. */
     as_of?: string | null;
+    /** BE ak-lbze2: accounts left out of the totals (always present on that BE). */
+    excluded?: ExcludedAccount[];
 }
 
 export interface FileDetails {
@@ -1376,7 +1390,17 @@ export interface ReconciliationResolveResponse {
 /** ak-lg69 GET /netWorth (contract v1.2). Totals are null unless complete. */
 export type NetWorthReason = "no_balance" | "no_statement" | "no_total_due" | "unexpected_sign" | "no_convention" | "non_inr" | string;
 
+/** ak-r4p7 (BE ak-lbze2): an account left out of the totals (forex card without a usable balance). */
+export interface ExcludedAccount {
+    account_id: number;
+    label: string | null;
+    /** no_statement | no_balance | non_inr_no_rate */
+    reason: string | null;
+}
+
 export interface NetWorthLedgerPart {
+    /** ak-r4p7 (BE ak-lbze2, accounts only): not counted in count/missing/reasons; the part can still be complete. */
+    excluded?: ExcludedAccount[];
     total: number | null;   // liabilities: AMOUNT OWED (positive = owed, negative = in credit)
     complete: boolean;
     as_of: string | null;   // liabilities: the card statement date (counts in oldest_as_of)

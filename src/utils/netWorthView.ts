@@ -55,6 +55,24 @@ function reasonText(part: "accounts" | "liabilities", r: NetWorthReason, missing
     }
 }
 
+/** ak-r4p7 (BE ak-lbze2): why an account is excluded from the totals. */
+export function excludedReasonText(reason: string | null | undefined): string {
+    switch (reason) {
+        case "no_statement": return "no statement";
+        case "no_balance": return "no balance";
+        case "non_inr_no_rate": return "no exchange rate";
+        default: return "not counted";
+    }
+}
+
+/** "HDFC Regalia excluded: no statement" per excluded account. */
+export function excludedNotes(list: unknown): string[] {
+    if (!Array.isArray(list)) return [];
+    return list
+        .filter((e): e is {label?: unknown; reason?: unknown} => !!e && typeof e === "object")
+        .map((e) => `${typeof e.label === "string" && e.label.trim() ? e.label.trim() : "An account"} excluded: ${excludedReasonText(typeof e.reason === "string" ? e.reason : null)}`);
+}
+
 function partReasons(part: "accounts" | "liabilities", p: {reasons?: NetWorthReason[]; missing: number}): string[] {
     const rs = Array.isArray(p.reasons) ? p.reasons : [];
     if (rs.length) return rs.map((r) => reasonText(part, r, p.missing));
@@ -109,7 +127,9 @@ export function netWorthView(res: NetWorthResponse | null | undefined, opts: Net
         asOf: consistent ? res.oldest_as_of : null,
         parts: [
             {key: "accounts", label: "Bank & deposits", value: accVal,
-                note: accVal === null ? accWhy.join(" · ") : plural(accounts.count, "account", "accounts")},
+                // ak-r4p7: excluded forex accounts are named, never silently dropped.
+                note: [accVal === null ? accWhy.join(" · ") : plural(accounts.count, "account", "accounts"),
+                    ...excludedNotes(accounts.excluded)].join(" · ")},
             {key: "investments", label: "Investments", value: invVal, note: invNote},
             opts.hidden
                 ? {key: "liabilities", label: "Cards & loans", value: owed === null ? null : Math.abs(owed),

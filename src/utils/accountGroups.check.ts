@@ -1,7 +1,7 @@
 // Checks for utils/accountGroups.ts (ak-ops3). No test runner:
 //   npx esbuild src/utils/accountGroups.check.ts --bundle --platform=node --format=esm \
 //     --outfile=node_modules/.cache/accountGroups.check.mjs && node node_modules/.cache/accountGroups.check.mjs
-import {groupAccounts} from "./accountGroups.ts";
+import {accountStatusText, amountView, balanceReasonText, groupAccounts, isApproxRow, isConvertedForex, isExcluded} from "./accountGroups.ts";
 import type {AccountBalance} from "./interfaces.ts";
 
 let failures = 0;
@@ -80,6 +80,52 @@ check("every asset appears exactly once",
 check("null / malformed response → empty, totals null",
     [groupAccounts(null).assets.length, groupAccounts(null).total.value, groupAccounts({accounts: null as unknown as AccountBalance[], total_balance: null, total_liabilities: null}).liabilities.length],
     [0, null, 0]);
+
+// ── ak-r4p7 (BE ak-lbze2) ───────────────────────────────────────────────────
+const fmtDay = (iso: string | null) => (iso ? iso : null);
+// (1) never_used: 0, no date; doesn't break a group's shared date.
+const nu = acct({account_id: 31, parent_account_id: 30, label: "Sweep (never used)", balance: 0, as_of: null, basis: "never_used"});
+const sb2 = acct({account_id: 30, label: "SB", balance: 5000, as_of: "2026-11-30", basis: "statement_closing"});
+const g2 = groupAccounts({accounts: [sb2, nu], total_balance: 5000, total_liabilities: 0, as_of: "2026-11-30"});
+check("never_used child keeps the group subtotal + its date", [g2.assets[0].subtotal, g2.assets[0].subtotalAsOf, g2.assets[0].subtotalIssue], [5000, "2026-11-30", null]);
+check("never_used row text", accountStatusText(nu, fmtDay), "never used");
+check("never_used counts as known in the total", [g2.total.complete, g2.total.known, g2.total.count], [true, 2, 2]);
+
+// (2) liabilities are amounts owed; below zero = in credit.
+check("loan owed (positive) shows as-is", amountView(48000, true), {value: 48000, suffix: "", unknown: false, prefix: ""});
+check("card in credit → magnitude + ' in credit'", amountView(-1200.5, true), {value: 1200.5, suffix: " in credit", unknown: false, prefix: ""});
+check("an overdrawn ASSET stays signed", amountView(-50, false).value, -50);
+check("unknown → unknown", amountView(null, true).unknown, true);
+
+// (3) null balance → the BE reason.
+check("reasons", ["no_statement", "no_total_due", "no_balance", "unexpected_sign", "no_convention", "non_inr", undefined].map(balanceReasonText),
+    ["No statement yet", "Statement has no total due", "No balance on the statement", "Balance sign looks wrong", "Sign convention unknown", "Not in INR", "Balance unknown"]);
+check("row with a reason shows it", accountStatusText(acct({account_id: 40, is_liability: true, kind: "credit_card", balance: null, reason: "no_total_due"}), fmtDay), "Statement has no total due");
+check("card total due wording", accountStatusText(acct({account_id: 41, is_liability: true, kind: "credit_card", balance: 900, as_of: "2026-11-20", basis: "card_total_due"}), fmtDay), "total due · statement 2026-11-20");
+
+// (4) excluded forex card: listed, never counted.
+const ex = acct({account_id: 50, kind: "forex_card", label: "Regalia (forex)", balance: null, excluded_reason: "no_statement"});
+const g3 = groupAccounts({accounts: [sb2, ex], total_balance: 5000, total_liabilities: 0, as_of: "2026-11-30"});
+check("excluded detected", isExcluded(ex), true);
+check("excluded row doesn't make the total partial", [g3.total.complete, g3.total.value, g3.total.known, g3.total.count], [true, 5000, 1, 1]);
+check("excluded row text", accountStatusText(ex, fmtDay), "excluded: no statement");
+const exChild = acct({account_id: 51, parent_account_id: 30, balance: null, excluded_reason: "non_inr_no_rate"});
+const g4 = groupAccounts({accounts: [sb2, exChild], total_balance: 5000, total_liabilities: 0, as_of: "2026-11-30"});
+check("excluded child is not summed into a group subtotal", [g4.assets[0].subtotal, g4.assets[0].subtotalIssue], [5000, null]);
+
+// Converted forex row: INR at today's rate → "≈", native in the subtitle.
+const fx = acct({account_id: 60, kind: "forex_card", label: "Forex", balance: 41250, as_of: "2026-11-30", native_balance: 500, native_currency: "USD", fx_rate: 82.5, fx_rate_source: "exchangerate-api-v6:live"});
+check("converted forex detected", [isConvertedForex(fx), isConvertedForex(sb2)], [true, false]);
+check("forex subtitle: native at today's rate", accountStatusText(fx, fmtDay), "USD 500.00 at today's rate");
+check("forex amount gets ≈", amountView(fx.balance, false, true).prefix, "≈ ");
+// Review MJ1: hide amounts must not leak the native amount via the subtitle.
+check("forex subtitle hidden: no native number", accountStatusText(fx, fmtDay, true), "USD · at today's rate");
+check("hidden subtitle has no digits", /\d/.test(accountStatusText(fx, fmtDay, true)), false);
+check("non-forex subtitle unchanged when hidden", accountStatusText(nu, fmtDay, true), "never used");
+check("converted forex row is ≈", isApproxRow(fx), true);
+check("excluded row WITH a balance is ≈", isApproxRow(acct({account_id: 60, balance: 1000, excluded_reason: "no_statement"})), true);
+check("excluded row without a balance: no ≈", isApproxRow(acct({account_id: 61, balance: null, excluded_reason: "no_statement"})), false);
+check("plain INR row: no ≈", isApproxRow(acct({account_id: 62, balance: 1000})), false);
 
 if (failures > 0) {
     console.log(`\n${failures} accountGroups check(s) FAILED`);

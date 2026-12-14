@@ -982,3 +982,19 @@
         outline-offset: -2px;
     }
 }
+
+/* ak-r4p7 / ak-phvh: the net tile is cash flow, not a balance. */
+.heroFlowHint {
+    font-size: 11px;
+    color: var(--color-neutral-500);
+}
+
+.heroFlowLink {
+    color: var(--color-accent);
+    text-decoration: none;
+
+    &:hover,
+    &:focus-visible {
+        text-decoration: underline;
+    }
+}

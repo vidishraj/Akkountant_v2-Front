@@ -18,6 +18,7 @@
 //   two different days are never added together (review m1).
 // - Liabilities (cards, loans) are listed apart and never netted in.
 
+import {excludedReasonText} from "./netWorthView.ts";
 import type {AccountBalance, AccountBalancesResponse} from "./interfaces.ts";
 
 export type SubtotalIssue = "unknown_balance" | "dates_differ";
@@ -58,18 +59,28 @@ const toPaise = (n: number): number => Math.round(n * 100);
 const num = (v: unknown): number | null =>
     typeof v === "number" && Number.isFinite(v) ? v : null;
 
-function subtotalOf(members: AccountBalance[]): Pick<AccountGroup, "subtotal" | "subtotalAsOf" | "subtotalIssue"> {
+/** ak-r4p7 (BE ak-lbze2): the BE left this account out of its totals. */
+export const isExcluded = (a: Pick<AccountBalance, "excluded_reason">): boolean =>
+    typeof a.excluded_reason === "string" && a.excluded_reason.length > 0;
+
+function subtotalOf(all: AccountBalance[]): Pick<AccountGroup, "subtotal" | "subtotalAsOf" | "subtotalIssue"> {
+    // Excluded accounts are listed but never summed (same as the BE totals).
+    const members = all.filter((a) => !isExcluded(a));
     let paise = 0;
     for (const a of members) {
         const b = num(a.balance);
         if (b === null) return {subtotal: null, subtotalAsOf: null, subtotalIssue: "unknown_balance"};
         paise += toPaise(b);
     }
-    const dates = new Set(members.map((a) => a.as_of ?? ""));
+    // ak-r4p7 (BE ak-lbze2): a never-used account is 0 with no date; it doesn't
+    // take part in the shared-date test (BE does the same for its as_of).
+    const dated = members.filter((a) => a.basis !== "never_used");
+    const dates = new Set(dated.map((a) => a.as_of ?? ""));
+    if (dated.length === 0) return {subtotal: paise / 100, subtotalAsOf: null, subtotalIssue: null};
     if (dates.size !== 1 || dates.has("")) {
         return {subtotal: null, subtotalAsOf: null, subtotalIssue: "dates_differ"};
     }
-    return {subtotal: paise / 100, subtotalAsOf: members[0].as_of, subtotalIssue: null};
+    return {subtotal: paise / 100, subtotalAsOf: dated[0].as_of, subtotalIssue: null};
 }
 
 function totalState(list: AccountBalance[], beTotal: unknown, beAsOf?: unknown): TotalState {
@@ -106,8 +117,81 @@ export function groupAccounts(res: AccountBalancesResponse | null | undefined): 
     return {
         assets: groups,
         liabilities,
-        total: totalState(assets, res?.total_balance, res?.as_of),
-        owed: totalState(liabilities, res?.total_liabilities),
+        // ak-r4p7: excluded accounts don't count toward "N of M known".
+        total: totalState(assets.filter((a) => !isExcluded(a)), res?.total_balance, res?.as_of),
+        owed: totalState(liabilities.filter((a) => !isExcluded(a)), res?.total_liabilities),
         mismatches: accounts.filter((a) => a.check?.ok === false),
     };
+}
+
+// ── ak-r4p7: one row's amount + subtitle (BE ak-lbze2) ─────────────────────
+
+/** Short text for why a balance is unknown (BE `reason`). */
+export function balanceReasonText(reason: string | null | undefined): string {
+    switch (reason) {
+        case "no_statement": return "No statement yet";
+        case "no_total_due": return "Statement has no total due";
+        case "no_balance": return "No balance on the statement";
+        case "unexpected_sign": return "Balance sign looks wrong";
+        case "no_convention": return "Sign convention unknown";
+        case "non_inr": return "Not in INR";
+        default: return "Balance unknown";
+    }
+}
+
+export interface AccountAmountView {
+    /** Magnitude to show, or null → "—". */
+    value: number | null;
+    /** " in credit" for a liability below zero (a card the bank owes you on). */
+    suffix: string;
+    unknown: boolean;
+    /** "≈ " prefix: an INR value converted from a foreign currency at today's rate. */
+    prefix: string;
+}
+
+/** A forex row the BE converted to INR (balance = INR at today's rate). */
+export function isConvertedForex(a: Pick<AccountBalance, "native_currency" | "native_balance" | "balance">): boolean {
+    return typeof a.native_currency === "string" && a.native_currency !== "" && a.native_currency !== "INR"
+        && num(a.native_balance) !== null && num(a.balance) !== null;
+}
+
+/**
+ * A row's INR amount is approximate ("≈"): a converted forex balance, or any
+ * balance carried on an excluded (forex) row, which is never exact INR.
+ */
+export function isApproxRow(a: Pick<AccountBalance, "native_currency" | "native_balance" | "balance" | "excluded_reason">): boolean {
+    return isConvertedForex(a) || (isExcluded(a) && num(a.balance) !== null);
+}
+
+/**
+ * Amount for a row or the owed total. Liabilities are the amount OWED
+ * (positive): a negative one is shown as its magnitude "in credit", never
+ * as "₹-X". Assets are shown as they come (an overdrawn account stays signed).
+ */
+export function amountView(balance: number | null | undefined, isLiability: boolean, approx = false): AccountAmountView {
+    const b = num(balance);
+    const prefix = approx ? "≈ " : "";
+    if (b === null) return {value: null, suffix: "", unknown: true, prefix: ""};
+    if (isLiability && b < 0) return {value: Math.abs(b), suffix: " in credit", unknown: false, prefix};
+    return {value: b, suffix: "", unknown: false, prefix};
+}
+
+/**
+ * Subtitle date/status part: "never used", the reason, or the as-of wording.
+ * `hidden` (hide amounts) drops the native forex amount: "USD · at today's rate".
+ */
+export function accountStatusText(a: AccountBalance, formatDay: (iso: string | null) => string | null, hidden = false): string {
+    if (isExcluded(a)) return `excluded: ${excludedReasonText(a.excluded_reason)}`;
+    if (a.basis === "never_used") return "never used";
+    if (isConvertedForex(a)) {
+        if (hidden) return `${a.native_currency} · at today's rate`;
+        const n = Math.abs(a.native_balance as number).toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        return `${a.native_currency} ${n} at today's rate`;
+    }
+    if (num(a.balance) === null) return balanceReasonText(a.reason);
+    const day = formatDay(a.as_of);
+    if (!day) return "";
+    if (a.basis === "derived_sweeps") return `as of ${day} · from sweeps`;
+    if (a.basis === "card_total_due") return `total due · statement ${day}`;
+    return `as of ${day}`;
 }

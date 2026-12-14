@@ -1,7 +1,8 @@
 // Checks for utils/netWorthView.ts (ak-glom / BE ak-lg69). No test runner:
 //   npx esbuild src/utils/netWorthView.check.ts --bundle --platform=node --format=esm \
 //     --outfile=node_modules/.cache/netWorthView.check.mjs && node node_modules/.cache/netWorthView.check.mjs
-import {netWorthView, reviewItemsView} from "./netWorthView.ts";
+import {excludedNotes, excludedReasonText, netWorthView, reviewItemsView} from "./netWorthView.ts";
+import {NET_FLOW_HINT, netFlowLabel, netFlowPeriod} from "./netFlowLabel.ts";
 import type {NetWorthResponse} from "./interfaces.ts";
 
 let failures = 0;
@@ -89,6 +90,21 @@ check("zero counts hidden; singular/plural labels", r.items.map((i) => `${i.coun
 check("hub total = sum shown", r.total, 6);
 check("malformed review response → null", reviewItemsView({} as never), null);
 check("non-integer counts dropped", reviewItemsView({items: [{key: "x", count: 1.5, unit: "u"}], total: 1})!.items.length, 0);
+
+// ── ak-r4p7 (BE ak-lbze2): excluded forex accounts ──────────────────────────
+const withEx = netWorthView({...full, accounts: {...full.accounts, excluded: [{account_id: 9, label: "HDFC Regalia (forex)", reason: "no_statement"}]}} as NetWorthResponse)!;
+check("excluded account: net worth still shown (part complete)", withEx.netWorth, 1250000.5);
+check("excluded account named in the accounts note", withEx.parts[0].note, "3 accounts · HDFC Regalia (forex) excluded: no statement");
+check("excluded reasons", ["no_statement", "no_balance", "non_inr_no_rate", "other"].map(excludedReasonText), ["no statement", "no balance", "no exchange rate", "not counted"]);
+check("empty / missing excluded → no note", [excludedNotes([]), excludedNotes(undefined)], [[], []]);
+check("no label → 'An account'", excludedNotes([{account_id: 1, label: null, reason: "no_balance"}]), ["An account excluded: no balance"]);
+
+// ── ak-r4p7 / ak-phvh: Transactions net tile is cash flow, not a balance ──
+check("period: all time", netFlowPeriod("", ""), "all time");
+check("period: range", netFlowPeriod("2026-04-01", "2027-03-31"), "1 Apr 2026 – 31 Mar 2027");
+check("period: open ends", [netFlowPeriod("2026-04-01", ""), netFlowPeriod(null, "2026-12-31")], ["since 1 Apr 2026", "until 31 Dec 2026"]);
+check("label", netFlowLabel(undefined, undefined), "Net cash flow · all time");
+check("hint says it is not a balance or net worth", /not a balance/i.test(NET_FLOW_HINT) && /net worth/i.test(NET_FLOW_HINT), true);
 
 if (failures > 0) {
     console.log(`\n${failures} netWorthView check(s) FAILED`);

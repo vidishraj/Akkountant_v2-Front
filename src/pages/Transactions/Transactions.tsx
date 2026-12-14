@@ -11,7 +11,8 @@ import {
     fetchTransactions,
     retryStatementEmail,
 } from "../../services/transactionService.ts";
-import {useSearchParams} from "react-router-dom";
+import {Link, useSearchParams} from "react-router-dom";
+import {NET_FLOW_HINT, netFlowLabel} from "../../utils/netFlowLabel.ts";
 import {refreshStatementAttention, useStatementAttention} from "../../services/statementAttentionStore.ts";
 import {StatementAttentionPanel, StatementRetryActions} from "../../components/StatementAttention/StatementAttention.tsx";
 import {
@@ -989,7 +990,10 @@ const Transactions = () => {
                     </span>
                 </div>
                 <div className={`${style.heroTile} ${style.heroTileNet}`}>
-                    <span className={style.heroLabel}>Net · in − out{doubleCountTag}</span>
+                    {/* ak-r4p7 / ak-phvh: cash flow over the active period, not a balance. */}
+                    <span className={style.heroLabel} title={NET_FLOW_HINT}>
+                        {netFlowLabel(state.startDate, state.endDate)}{doubleCountTag}
+                    </span>
                     <span
                         className={style.heroValue}
                         style={{color: amountsHidden ? undefined : net >= 0 ? CLR_GAIN : CLR_LOSS}}
@@ -998,6 +1002,10 @@ const Transactions = () => {
                     </span>
                     <span className={style.heroSub}>
                         {state.transactionCount.toLocaleString("en-IN")} rows in view
+                    </span>
+                    <span className={style.heroFlowHint}>
+                        Not a balance or net worth ·{" "}
+                        <Link to="/home" className={style.heroFlowLink}>see Net worth on Home</Link>
                     </span>
                 </div>
                 <div className={style.heroScope}>

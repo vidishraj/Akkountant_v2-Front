@@ -1,6 +1,6 @@
 import React, {useEffect, useState} from "react";
 import {fetchAccountBalances} from "../../services/transactionService.ts";
-import {groupAccounts, GroupedAccounts} from "../../utils/accountGroups.ts";
+import {accountStatusText, amountView, groupAccounts, GroupedAccounts, isApproxRow, isConvertedForex, isExcluded} from "../../utils/accountGroups.ts";
 import {bankName} from "../../utils/bankLabels.ts";
 import {formatLedgerDay} from "../../utils/wireDate.ts";
 import {formatCurrency} from "../WealthDigest/formatters.ts";
@@ -46,11 +46,10 @@ const accountName = (a: AccountBalance): string =>
 const kindLabel = (kind: string | null): string =>
     !kind ? "" : KIND_LABEL[kind] ?? kind.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
 
-const asOfText = (a: AccountBalance): string => {
-    const day = formatLedgerDay(a.as_of);
-    if (!day) return a.balance === null ? "No statement yet" : "";
-    return a.basis === "derived_sweeps" ? `as of ${day} · from sweeps` : `as of ${day}`;
-};
+// ak-r4p7 (BE ak-lbze2): "never used", the BE reason for an unknown balance,
+// or the as-of wording (card: the statement's total due). Hidden amounts
+// also drop the forex native amount.
+const asOfText = (a: AccountBalance, hidden: boolean): string => accountStatusText(a, formatLedgerDay, hidden);
 
 interface Props {
     /** Mask amounts (Home's hide-amounts toggle). */
@@ -84,6 +83,13 @@ const AccountsCard: React.FC<Props> = ({hidden = false, className}) => {
     if (phase !== "ready" || !data) return null;
 
     const money = (v: number | null): string => (hidden ? MASK : v === null ? "—" : `₹${formatCurrency(v)}`);
+    // ak-r4p7: liabilities are amounts OWED (below zero reads "₹X in credit");
+    // a converted forex balance is "≈" (today's rate).
+    const rowMoney = (v: number | null, liability: boolean, approx = false): string => {
+        const m = amountView(v, liability, approx);
+        return hidden ? MASK : m.value === null ? "—" : `${m.prefix}₹${formatCurrency(m.value)}${m.suffix}`;
+    };
+    const owedMoney = (v: number | null): string => rowMoney(v, true);
     const accountCount = data.total.count;
     const partial = (t: {complete: boolean; known: number; count: number}): string =>
         t.complete ? "" : ` · ${t.known} of ${t.count} known, so no total`;
@@ -91,7 +97,7 @@ const AccountsCard: React.FC<Props> = ({hidden = false, className}) => {
     const row = (a: AccountBalance, child = false) => {
         const failed = a.check?.ok === false;
         const verified = a.check?.ok === true;
-        const sub = [kindLabel(a.kind), asOfText(a)].filter(Boolean).join(" · ");
+        const sub = [kindLabel(a.kind), asOfText(a, hidden)].filter(Boolean).join(" · ");
         return (
             <li key={a.account_id} className={`${styles.row} ${child ? styles.rowChild : ""}`}>
                 <span className={styles.rowMain}>
@@ -119,7 +125,12 @@ const AccountsCard: React.FC<Props> = ({hidden = false, className}) => {
                     </span>
                     {sub && <span className={styles.rowSub}>{sub}</span>}
                 </span>
-                <span className={`${styles.rowAmt} ${a.balance === null ? styles.unknown : ""}`}>{money(a.balance)}</span>
+                <span
+                    className={`${styles.rowAmt} ${a.balance === null ? styles.unknown : ""}`}
+                    title={isExcluded(a) ? "Not counted in the totals" : isConvertedForex(a) && a.fx_rate_source ? `Converted at today's rate (${a.fx_rate_source})` : undefined}
+                >
+                    {rowMoney(a.balance, a.is_liability, isApproxRow(a))}
+                </span>
             </li>
         );
     };
@@ -185,7 +196,7 @@ const AccountsCard: React.FC<Props> = ({hidden = false, className}) => {
                             <div className={styles.subtotal}>
                                 <span>Total owed{partial(data.owed)}</span>
                                 <span className={`${styles.rowAmt} ${data.owed.complete ? "" : styles.unknown}`}>
-                                    {money(data.owed.value)}
+                                    {owedMoney(data.owed.value)}
                                 </span>
                             </div>
                         </>
