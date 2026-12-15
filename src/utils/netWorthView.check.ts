@@ -1,8 +1,11 @@
 // Checks for utils/netWorthView.ts (ak-glom / BE ak-lg69). No test runner:
 //   npx esbuild src/utils/netWorthView.check.ts --bundle --platform=node --format=esm \
 //     --outfile=node_modules/.cache/netWorthView.check.mjs && node node_modules/.cache/netWorthView.check.mjs
-import {excludedNotes, excludedReasonText, netWorthView, reviewItemsView} from "./netWorthView.ts";
-import {NET_FLOW_HINT, netFlowLabel, netFlowPeriod} from "./netFlowLabel.ts";
+import {BASIS_TEXT, excludedNotes, excludedReasonText, netWorthView, readHeadline, reviewItemsView} from "./netWorthView.ts";
+import {NET_FLOW_HINT, netFlowLabel, netFlowPeriod, periodLabel, thisMonthFilter} from "./netFlowLabel.ts";
+import {balanceText, moneyInAccountsView} from "./moneyInAccounts.ts";
+import {readUserSettings, settingsSaveError} from "./userSettings.ts";
+import type {AccountBalance, AccountBalancesResponse} from "./interfaces.ts";
 import type {NetWorthResponse} from "./interfaces.ts";
 
 let failures = 0;
@@ -105,6 +108,81 @@ check("period: range", netFlowPeriod("2026-04-01", "2027-03-31"), "1 Apr 2026 �
 check("period: open ends", [netFlowPeriod("2026-04-01", ""), netFlowPeriod(null, "2026-12-31")], ["since 1 Apr 2026", "until 31 Dec 2026"]);
 check("label", netFlowLabel(undefined, undefined), "Net cash flow · all time");
 check("hint says it is not a balance or net worth", /not a balance/i.test(NET_FLOW_HINT) && /net worth/i.test(NET_FLOW_HINT), true);
+
+
+// ── ak-0ziu (BE ak-bfc3): headline + basis ──
+const assetsHead = {...full, net_worth_assets: 1300000.5, complete_assets: true, oldest_as_of_assets: "2026-11-30",
+    include_liabilities: false, headline: {value: 1300000.5, complete: true, oldest_as_of: "2026-11-30", basis: "assets" as const}};
+const hv = netWorthView(assetsHead)!;
+check("assets basis: headline value verbatim (not net_worth, no FE sum)", [hv.netWorth, hv.basis, hv.asOf], [1300000.5, "assets", "2026-11-30"]);
+check("assets basis: says loans/card dues not subtracted", hv.basisText, "Bank + investments · loans and card dues not subtracted");
+check("assets basis: liabilities part marked not subtracted", hv.parts[2].note, "1 account · statement Sun, Nov 15, 2026 · not subtracted");
+const afterHead = {...assetsHead, include_liabilities: true, headline: {value: 1250000.5, complete: true, oldest_as_of: "2026-11-15", basis: "after_liabilities" as const}};
+const av = netWorthView(afterHead)!;
+check("after_liabilities basis: headline + its date", [av.netWorth, av.basis, av.asOf, av.basisText], [1250000.5, "after_liabilities", "2026-11-15", BASIS_TEXT.after_liabilities]);
+check("after_liabilities: liabilities note has no 'not subtracted'", av.parts[2].note, "1 account · statement Sun, Nov 15, 2026");
+check("older BE (no headline) → net_worth, after liabilities", [v.netWorth, v.basis, v.basisText], [1250000.5, "after_liabilities", "Bank + investments − loans and card dues"]);
+// Liabilities never block the assets figure.
+const liaUnknown = netWorthView({...assetsHead, net_worth: null, complete: false,
+    liabilities: {...full.liabilities, total: null, complete: false, missing: 1, reasons: ["no_total_due"]}})!;
+check("assets basis: unknown card due doesn't blank it", [liaUnknown.netWorth, liaUnknown.missing], [1300000.5, []]);
+check("…and the card part still says why", liaUnknown.parts[2].note, "1 card / loan without a total due · not subtracted");
+const incomplete = netWorthView({...assetsHead, headline: {value: 999, complete: false, oldest_as_of: null, basis: "assets" as const},
+    investments: {...full.investments, total: null, complete: false, unpriced_types: ["Gold"]}})!;
+check("headline incomplete → — even if a value slipped in (never partial)", incomplete.netWorth, null);
+check("assets basis missing lists only accounts/investments", incomplete.missing, ["Gold unpriced"]);
+check("defensive: headline complete but a needed part unknown → —",
+    netWorthView({...assetsHead, accounts: {...full.accounts, total: null, complete: false, missing: 1}})!.netWorth, null);
+check("after_liabilities needs liabilities known",
+    netWorthView({...afterHead, liabilities: {...full.liabilities, total: null, complete: false, missing: 1}})!.netWorth, null);
+check("readHeadline: bad basis / bad complete → null (older-BE path)",
+    [readHeadline({basis: "net", complete: true, value: 1}), readHeadline({basis: "assets", value: 1}), readHeadline(null)], [null, null, null]);
+check("readHeadline: non-finite value → null", readHeadline({basis: "assets", complete: true, value: "12", oldest_as_of: ""}),
+    {basis: "assets", complete: true, value: null, oldest_as_of: null});
+
+// ── ak-0ziu: user settings ──
+check("settings: boolean read", [readUserSettings({include_liabilities: true}), readUserSettings({include_liabilities: false, other: 1})],
+    [{include_liabilities: true}, {include_liabilities: false}]);
+check("settings: malformed → null (no guessed default)", [readUserSettings({include_liabilities: "true"}), readUserSettings([]), readUserSettings(null), readUserSettings({})], [null, null, null, null]);
+check("settings: 400 message shown", settingsSaveError({message: "unknown key: foo"}), "Couldn't save the setting: unknown key: foo");
+// BE 42547cf answers {"error": "..."}: 400 fixed text, 503 before the migration.
+check("settings: BE 503 'error' text shown", settingsSaveError({error: "Settings can't be saved yet. Please try again later."}),
+    "Couldn't save the setting: Settings can't be saved yet. Please try again later.");
+check("settings: no message → generic", [settingsSaveError(undefined), settingsSaveError({message: ""})],
+    ["Couldn't save the setting. Nothing was changed.", "Couldn't save the setting. Nothing was changed."]);
+
+// ── ak-0ziu: Transactions period + money in accounts ──
+check("period: month filter reads as the month", periodLabel("December, 2026", "2026-12-01", "2026-12-31"), "December 2026");
+check("period: no month → range / all time", [periodLabel("", "2026-04-01", "2027-03-31"), periodLabel("", "", "")], ["1 Apr 2026 – 31 Mar 2027", "all time"]);
+const tm = thisMonthFilter(new Date(2026, 11, 15, 10, 0));
+check("this month default (Dec)", [tm.startDate, tm.endDate, tm.month.endsWith(", 2026")], ["2026-12-01", "2026-12-31", true]);
+check("this month default (Feb, leap year)", [thisMonthFilter(new Date(2028, 1, 3)).startDate, thisMonthFilter(new Date(2028, 1, 3)).endDate], ["2028-02-01", "2028-02-29"]);
+check("this month at 00:30 on the 1st stays that month", thisMonthFilter(new Date(2027, 0, 1, 0, 30)).startDate, "2027-01-01");
+
+const row = (o: Partial<AccountBalance> & {account_id: number}): AccountBalance => ({
+    label: `A${o.account_id}`, kind: "savings", is_liability: false, balance: 0, as_of: "2026-12-10", basis: "statement_closing",
+    parent_account_id: null, ...o} as AccountBalance);
+const fmtDay = (iso: string | null) => iso;
+const bal = (o: Partial<AccountBalancesResponse>): AccountBalancesResponse => ({accounts: [], total_balance: null, total_liabilities: null, ...o});
+check("money in accounts: BE total verbatim + as of", moneyInAccountsView(bal({
+    accounts: [row({account_id: 1, balance: 1000.5}), row({account_id: 2, balance: 2000}), row({account_id: 3, is_liability: true, kind: "credit_card", balance: 900})],
+    total_balance: 3000.5, total_liabilities: 900, as_of: "2026-12-10"}), fmtDay),
+    {value: 3000.5, note: "as of 2026-12-10", excluded: []});
+check("money in accounts: an unknown balance → — with reason, never a partial sum", moneyInAccountsView(bal({
+    accounts: [row({account_id: 1, balance: 1000}), row({account_id: 2, balance: null, reason: "no_statement"})],
+    total_balance: 1000}), fmtDay),
+    {value: null, note: "1 of 2 accounts known · No statement yet", excluded: []});
+check("money in accounts: dates differ → total with that note", moneyInAccountsView(bal({
+    accounts: [row({account_id: 1, balance: 10}), row({account_id: 2, balance: 20, as_of: "2026-12-01"})], total_balance: 30, as_of: null}), fmtDay)!.note,
+    "latest statement of each account (dates differ)");
+check("money in accounts: excluded forex named, not counted", moneyInAccountsView(bal({
+    accounts: [row({account_id: 1, balance: 10}), row({account_id: 9, balance: null, excluded_reason: "no_statement"})],
+    total_balance: 10, as_of: "2026-12-10", excluded: [{account_id: 9, label: "HDFC Regalia (forex)", reason: "no_statement"}]}), fmtDay),
+    {value: 10, note: "as of 2026-12-10", excluded: ["HDFC Regalia (forex) excluded: no statement"]});
+check("money in accounts: no accounts", moneyInAccountsView(bal({}), fmtDay)!.value, null);
+check("money in accounts: malformed → null (tile hidden)", [moneyInAccountsView(null), moneyInAccountsView({} as AccountBalancesResponse)], [null, null]);
+check("balance text: no '+', overdrawn '−', unknown '—'",
+    [balanceText(1500, (n) => n.toFixed(2)), balanceText(-20, (n) => n.toFixed(2)), balanceText(null, String)], ["₹1500.00", "−₹20.00", "—"]);
 
 if (failures > 0) {
     console.log(`\n${failures} netWorthView check(s) FAILED`);

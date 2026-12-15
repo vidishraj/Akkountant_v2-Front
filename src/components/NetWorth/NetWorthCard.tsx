@@ -1,6 +1,7 @@
 import React, {useEffect, useState} from "react";
 import {useNavigate} from "react-router-dom";
 import {fetchNetWorth, fetchReviewCounts} from "../../services/netWorthService.ts";
+import {onUserSettingsChanged} from "../../services/userSettingsService.ts";
 import {netWorthView, NetWorthView, ReviewHubView, reviewItemsView} from "../../utils/netWorthView.ts";
 import {formatLedgerDay} from "../../utils/wireDate.ts";
 import {formatCurrency, isMoneyMasked} from "../WealthDigest/formatters.ts";
@@ -10,8 +11,8 @@ import type {NetWorthResponse} from "../../utils/interfaces.ts";
 
 /**
  * ak-glom (BE ak-lg69): Home "Net worth" card and the review hub.
- * - Net worth = accounts + investments − liabilities, computed by the BE and
- *   shown ONLY when complete; otherwise "—" plus what's missing. The FE adds
+ * - Net worth = the BE headline (ak-0ziu): accounts + investments, minus
+ *   liabilities only when the user's setting says so; shown ONLY when complete; otherwise "—" plus what's missing. The FE adds
  *   nothing up (utils/netWorthView).
  * - Liabilities are an amount owed, listed apart; a card in credit reads
  *   "In credit ₹X" (never "Owed −₹X"), with the card statement date.
@@ -38,15 +39,24 @@ export const NetWorthCard: React.FC = () => {
 
     useEffect(() => {
         let live = true;
-        fetchNetWorth()
-            .then((res) => {
-                if (live) setRaw(res);
-            })
-            .catch(() => {
-                if (live) setRaw(null);
-            });
+        let seq = 0;
+        const load = () => {
+            const my = ++seq;
+            fetchNetWorth()
+                .then((res) => {
+                    if (live && my === seq) setRaw(res);
+                })
+                .catch(() => {
+                    if (live && my === seq) setRaw(null);
+                });
+        };
+        load();
+        // ak-0ziu: the headline follows the "Subtract loans and card dues"
+        // setting; refetch when the account menu saves it.
+        const off = onUserSettingsChanged(load);
         return () => {
             live = false;
+            off();
         };
     }, []);
 
@@ -62,8 +72,8 @@ export const NetWorthCard: React.FC = () => {
                 </span>
                 <span className={styles.hint}>
                     {view.netWorth !== null
-                        ? `Bank + investments − owed${asOf ? ` · as of ${asOf}` : ""}`
-                        : `Not shown until every part is known: ${view.missing.join(" · ")}`}
+                        ? `${view.basisText}${asOf ? ` · as of ${asOf}` : ""}`
+                        : `${view.basisText} · not shown until every part is known: ${view.missing.join(" · ")}`}
                 </span>
             </div>
             <dl className={styles.parts}>

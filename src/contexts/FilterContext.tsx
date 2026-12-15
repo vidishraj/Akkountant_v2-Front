@@ -2,6 +2,7 @@ import React, {createContext, useContext, useReducer} from "react";
 import {SortType} from "./FileFilterContext.tsx";
 import {Transaction} from "../utils/interfaces.ts";
 import type {TransferTotals} from "../utils/transferTotals.ts";
+import {thisMonthFilter} from "../utils/netFlowLabel.ts";
 
 
 interface Transactions {
@@ -82,10 +83,13 @@ const filterReducer = (state: FilterState, action: FilterAction): FilterState =>
     switch (action.type) {
         case "SET_SEARCH_TERM":
             return {...state, searchTerm: action.payload};
+        // ak-0ziu: a hand-picked date (or a calendar day) is no longer "the
+        // month", so the Month select and the period label stop claiming it.
+        // The Month handler sets the dates first, then the month.
         case "SET_START_DATE":
-            return {...state, startDate: action.payload};
+            return {...state, startDate: action.payload, month: action.payload === state.startDate ? state.month : ""};
         case "SET_END_DATE":
-            return {...state, endDate: action.payload};
+            return {...state, endDate: action.payload, month: action.payload === state.endDate ? state.month : ""};
         case "SET_BANK":
             return {...state, bank: action.payload};
         case "SET_SOURCE":
@@ -129,7 +133,9 @@ const FilterContext = createContext<{
 
 // Provider component
 export const FilterProvider: React.FC<{ children: React.ReactNode }> = ({children}) => {
-    const [state, dispatch] = useReducer(filterReducer, initialState);
+    // ak-0ziu (ak-bfc3): Transactions opens on THIS month (in/out for the
+    // month under the money-in-accounts headline); Clear still means all time.
+    const [state, dispatch] = useReducer(filterReducer, initialState, (s): FilterState => ({...s, ...thisMonthFilter()}));
 
     return (
         <FilterContext.Provider value={{state, dispatch}}>

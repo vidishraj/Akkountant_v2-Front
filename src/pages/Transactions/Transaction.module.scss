@@ -984,6 +984,11 @@
 }
 
 /* ak-r4p7 / ak-phvh: the net tile is cash flow, not a balance. */
+// ak-0ziu: money-in-accounts total unknown ("—").
+.heroUnknown {
+    color: var(--color-neutral-500);
+}
+
 .heroFlowHint {
     font-size: 11px;
     color: var(--color-neutral-500);

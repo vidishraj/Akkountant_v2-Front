@@ -20,6 +20,7 @@ import styles from "./Header.module.scss";
 import {useAmountsHidden} from "../../contexts/PrivacyContext";
 import useMenuKeyboard from "../../hooks/useMenuKeyboard";
 import {markExplicitSignOut} from "../../services/authHold";
+import {fetchUserSettings, notifyUserSettingsChanged, saveUserSettings} from "../../services/userSettingsService";
 
 /**
  * FE-1 (ak-1myo) Global shell header. Ports the design's Home.dc.html
@@ -242,6 +243,39 @@ const Header = () => {
     // While auth resolves we still render the header chrome (logo + divider)
     // so there's no pop-in, but hide the nav + user-affordances.
     const authReady = !loading && currentUser != null;
+
+    // ak-0ziu (BE ak-bfc3): "Subtract loans and card dues from net worth",
+    // held on the server (default off). Saved on click; reverted with a toast
+    // if the save fails; disabled (shown off) when it couldn't be loaded.
+    const [includeLiabilities, setIncludeLiabilities] = useState<{value: boolean; status: "loading" | "ready" | "error" | "saving"}>(
+        {value: false, status: "loading"});
+    const loadSettings = useCallback(() => {
+        setIncludeLiabilities({value: false, status: "loading"});
+        fetchUserSettings()
+            .then((s) => setIncludeLiabilities({value: s.include_liabilities, status: "ready"}))
+            .catch(() => setIncludeLiabilities({value: false, status: "error"}));
+    }, []);
+    useEffect(() => {
+        if (authReady) loadSettings();
+    }, [authReady, loadSettings]);
+    // Retry a failed load when the menu is opened again.
+    useEffect(() => {
+        if (avatarOpen && includeLiabilities.status === "error") loadSettings();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [avatarOpen]);
+    const toggleIncludeLiabilities = async () => {
+        if (includeLiabilities.status !== "ready") return;
+        const prev = includeLiabilities.value;
+        setIncludeLiabilities({value: !prev, status: "saving"});
+        const res = await saveUserSettings({include_liabilities: !prev});
+        if (res.ok) {
+            setIncludeLiabilities({value: res.settings.include_liabilities, status: "ready"});
+            notifyUserSettingsChanged(res.settings);
+        } else {
+            setIncludeLiabilities({value: prev, status: "ready"});
+            setPayload({type: "error", message: res.message});
+        }
+    };
 
     return (
         <header className={styles.header} ref={headerRef}>
@@ -504,6 +538,23 @@ const Header = () => {
                     >
                         <i className="ph ph-globe-hemisphere-west"/>
                         <span>Portfolio visitors</span>
+                    </button>
+                    {/* ak-0ziu: net-worth setting; stays open so the change is visible. */}
+                    <button
+                        type="button"
+                        onClick={() => void toggleIncludeLiabilities()}
+                        className={styles.popoverAvatarSignOut}
+                        role="menuitemcheckbox"
+                        aria-checked={includeLiabilities.value}
+                        aria-busy={includeLiabilities.status === "saving" || includeLiabilities.status === "loading" || undefined}
+                        disabled={includeLiabilities.status !== "ready"}
+                        title={includeLiabilities.status === "error"
+                            ? "Couldn't load this setting. Reopen the menu to retry."
+                            : "Net worth on Home: when on, loans and card dues are subtracted. Saved to your account."}
+                        tabIndex={-1}
+                    >
+                        <i className={`ph ${includeLiabilities.value ? "ph-check-square" : "ph-square"}`} aria-hidden="true"/>
+                        <span>Subtract loans and card dues from net worth</span>
                     </button>
                     {/* ak-3w6f: 'Change password' preserved from the retired
                         Settings drawer so the auth-rule capability survives.

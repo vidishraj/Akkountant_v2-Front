@@ -19,7 +19,7 @@ export default function useMenuKeyboard(
         if (!open) return;
         const panel = panelRef.current;
         if (!panel) return;
-        const items = () => Array.from(panel.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])'));
+        const items = () => Array.from(panel.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled]), [role="menuitemcheckbox"]:not([disabled])'));
         items()[0]?.focus();
 
         const onKey = (e: KeyboardEvent) => {

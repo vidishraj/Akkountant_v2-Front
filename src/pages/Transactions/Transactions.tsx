@@ -7,12 +7,14 @@ import {
     deleteFile,
     downloadFile,
     fetchFileDetails,
+    fetchAccountBalances,
     fetchOptedBanks,
     fetchTransactions,
     retryStatementEmail,
 } from "../../services/transactionService.ts";
-import {Link, useSearchParams} from "react-router-dom";
-import {NET_FLOW_HINT, netFlowLabel} from "../../utils/netFlowLabel.ts";
+import {useSearchParams} from "react-router-dom";
+import {NET_FLOW_HINT, periodLabel} from "../../utils/netFlowLabel.ts";
+import {balanceText, moneyInAccountsView, type MoneyInAccountsView} from "../../utils/moneyInAccounts.ts";
 import {refreshStatementAttention, useStatementAttention} from "../../services/statementAttentionStore.ts";
 import {StatementAttentionPanel, StatementRetryActions} from "../../components/StatementAttention/StatementAttention.tsx";
 import {
@@ -875,6 +877,26 @@ const Transactions = () => {
     // ak-ops3: "Own transfers excluded · ₹X in / ₹Y out" (null = none / not reported).
     const transfersNote = transfersExcludedText(state.transactions.transfers ?? null, formatCurrency);
 
+    // ak-0ziu (ak-bfc3): the hero leads with the money in the accounts now
+    // (/accountBalances, same source as the Accounts card); the in/out tiles
+    // are the active period's (this month by default). null = not loaded /
+    // unavailable → the tile is left out.
+    const [holdings, setHoldings] = useState<MoneyInAccountsView | null>(null);
+    useEffect(() => {
+        let live = true;
+        fetchAccountBalances()
+            .then((res) => {
+                if (live) setHoldings(moneyInAccountsView(res));
+            })
+            .catch(() => {
+                if (live) setHoldings(null);
+            });
+        return () => {
+            live = false;
+        };
+    }, []);
+    const period = periodLabel(state.month, state.startDate, state.endDate);
+
     // ak-0dgh: the drawer owns its a11y (focus trap, Esc, backdrop).
     const closeDetail = useCallback(() => setDetailTx(null), []);
 
@@ -924,15 +946,13 @@ const Transactions = () => {
 
     // ak-f5vf: scope note beside the tiles ("Totals follow the filters
     // above"). Names the active scope so the totals are never ambiguous.
-    const hasFilters = Boolean(
-        state.searchTerm || state.startDate || state.endDate || state.bank || state.month,
-    );
     const sourceScope = state.source === "statement"
         ? " · statements only"
         : state.source === "email"
             ? " · emails only"
             : "";
-    const scopeLabel = `${hasFilters ? "Filtered view" : "All accounts · all time"}${sourceScope}`;
+    // ak-0ziu: the period is always named (this month by default).
+    const scopeLabel = `${state.searchTerm || state.bank ? "Filtered view" : "All accounts"} · ${period}${sourceScope}`;
     // ak-61kk: under source "All" the BE sums statement rows AND email-alert
     // rows; a transaction that arrived both ways is counted twice. The values
     // are shown as-is (BE-authoritative) but labelled, never silently.
@@ -971,8 +991,28 @@ const Transactions = () => {
                 {/* ak-3qom: "Hide amounts" replaces the totals with a mask (not a
                     blur: the figures must not stay in the DOM / a11y tree), and
                     drops the sign and gain/loss colour so direction doesn't leak. */}
+                {holdings && (
+                    <div className={`${style.heroTile} ${style.heroTileNet}`}>
+                        {/* ak-0ziu (ak-bfc3): what is in the accounts now, not a flow. */}
+                        <span
+                            className={style.heroLabel}
+                            title="Bank and deposit balances from each account's latest statement. Cards and loans are not included."
+                        >
+                            Money in accounts
+                        </span>
+                        <span className={`${style.heroValue} ${holdings.value === null ? style.heroUnknown : ""}`}>
+                            {amountsHidden ? AMOUNT_MASK : balanceText(holdings.value, formatCompact)}
+                        </span>
+                        <span className={style.heroSub} title={amountsHidden || holdings.value === null ? undefined : balanceText(holdings.value, formatCurrency)}>
+                            {holdings.note}
+                        </span>
+                        {holdings.excluded.length > 0 && (
+                            <span className={style.heroFlowHint}>{holdings.excluded.join(" · ")}</span>
+                        )}
+                    </div>
+                )}
                 <div className={style.heroTile}>
-                    <span className={style.heroLabel}>Credit · in{doubleCountTag}</span>
+                    <span className={style.heroLabel}>In · {period}{doubleCountTag}</span>
                     <span className={style.heroValue} style={{color: amountsHidden ? undefined : CLR_GAIN}}>
                         {amountsHidden ? AMOUNT_MASK : `+₹${formatCompact(Math.abs(credit))}`}
                     </span>
@@ -981,7 +1021,7 @@ const Transactions = () => {
                     </span>
                 </div>
                 <div className={style.heroTile}>
-                    <span className={style.heroLabel}>Debit · out{doubleCountTag}</span>
+                    <span className={style.heroLabel}>Out · {period}{doubleCountTag}</span>
                     <span className={style.heroValue} style={{color: amountsHidden ? undefined : CLR_LOSS}}>
                         {amountsHidden ? AMOUNT_MASK : `−₹${formatCompact(Math.abs(debit))}`}
                     </span>
@@ -989,31 +1029,18 @@ const Transactions = () => {
                         {amountsHidden ? AMOUNT_MASK : `₹${formatCurrency(Math.abs(debit))}`}
                     </span>
                 </div>
-                <div className={`${style.heroTile} ${style.heroTileNet}`}>
-                    {/* ak-r4p7 / ak-phvh: cash flow over the active period, not a balance. */}
-                    <span className={style.heroLabel} title={NET_FLOW_HINT}>
-                        {netFlowLabel(state.startDate, state.endDate)}{doubleCountTag}
-                    </span>
-                    <span
-                        className={style.heroValue}
-                        style={{color: amountsHidden ? undefined : net >= 0 ? CLR_GAIN : CLR_LOSS}}
-                    >
-                        {amountsHidden ? AMOUNT_MASK : `${signedMoney(net, {compact: true})}`}
-                    </span>
-                    <span className={style.heroSub}>
-                        {state.transactionCount.toLocaleString("en-IN")} rows in view
-                    </span>
-                    <span className={style.heroFlowHint}>
-                        Not a balance or net worth ·{" "}
-                        <Link to="/home" className={style.heroFlowLink}>see Net worth on Home</Link>
-                    </span>
-                </div>
                 <div className={style.heroScope}>
                     <span className={style.heroScopeLabel}>
                         <i className="ph ph-funnel" aria-hidden="true"/>
                         {scopeLabel}
                     </span>
-                    <span className={style.heroScopeNote}>Totals follow the filters above</span>
+                    <span className={style.heroScopeNote}>In / out follow the filters above</span>
+                    {/* ak-r4p7 / ak-phvh → ak-0ziu: net cash flow is secondary now (not a balance). */}
+                    <span className={style.heroScopeNote} title={NET_FLOW_HINT}>
+                        Net cash flow:{" "}
+                        {amountsHidden ? AMOUNT_MASK : signedMoney(net)}
+                        {" · "}{state.transactionCount.toLocaleString("en-IN")} rows
+                    </span>
                     {transfersNote && (
                         <span
                             className={style.heroScopeNote}

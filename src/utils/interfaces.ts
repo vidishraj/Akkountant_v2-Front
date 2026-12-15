@@ -1421,14 +1421,37 @@ export interface NetWorthInvestmentsPart {
     reasons?: NetWorthReason[];
 }
 
+/** ak-bfc3: which net worth the user's setting selects. */
+export type NetWorthBasis = "assets" | "after_liabilities";
+
+/** ak-bfc3: the figure Home shows. value is null whenever complete is false. */
+export interface NetWorthHeadline {
+    value: number | null;
+    complete: boolean;
+    oldest_as_of: string | null;
+    basis: NetWorthBasis;
+}
+
 export interface NetWorthResponse {
     currency: string;
-    net_worth: number | null;
+    net_worth: number | null;  // after liabilities
     complete: boolean;
     oldest_as_of: string | null;
     accounts: NetWorthLedgerPart;
     liabilities: NetWorthLedgerPart; // positive total = owed
     investments: NetWorthInvestmentsPart;
+    // ak-bfc3 (additive; absent on an older BE):
+    net_worth_assets?: number | null;      // accounts + investments; null unless both complete
+    complete_assets?: boolean;
+    oldest_as_of_assets?: string | null;
+    net_worth_after_liabilities?: number | null;  // == net_worth
+    include_liabilities?: boolean;
+    headline?: NetWorthHeadline;
+}
+
+/** ak-bfc3 GET/PUT /userSettings (server-held, per user). */
+export interface UserSettings {
+    include_liabilities: boolean;
 }
 
 /** ak-lg69 GET /reviewCounts (contract v1). */

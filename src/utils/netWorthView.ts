@@ -10,8 +10,13 @@
 //   date shown is the card statement's (lead, 2026-12-12).
 // - The FE never adds or subtracts anything here; values are magnitudes with
 //   a label that carries the direction.
+// - ak-0ziu (BE ak-bfc3): the headline is the BE `headline`, the figure the
+//   user's setting selects: "assets" (bank + investments; loans and card dues
+//   NOT subtracted, the default) or "after_liabilities". Its value is null
+//   whenever it is incomplete. An older BE without `headline` → net_worth,
+//   labelled "after loans and card dues".
 
-import type {NetWorthReason, NetWorthResponse, ReviewCountsResponse} from "./interfaces.ts";
+import type {NetWorthBasis, NetWorthHeadline, NetWorthReason, NetWorthResponse, ReviewCountsResponse} from "./interfaces.ts";
 import {formatLedgerDay} from "./wireDate.ts";
 
 export interface NetWorthPartView {
@@ -25,6 +30,10 @@ export interface NetWorthPartView {
 export interface NetWorthView {
     /** Signed net worth (may be negative), or null → "—". */
     netWorth: number | null;
+    /** ak-0ziu: which figure this is. */
+    basis: NetWorthBasis;
+    /** "Bank + investments · loans and card dues not subtracted" / "Bank + investments − loans and card dues". */
+    basisText: string;
     asOf: string | null;
     parts: NetWorthPartView[];
     /** Human reasons the headline is "—" (empty when complete). */
@@ -87,6 +96,25 @@ export interface NetWorthViewOptions {
 
 const day = (iso: string | null | undefined): string | null => (iso ? formatLedgerDay(iso) ?? iso : null);
 
+/** ak-0ziu: the BE headline when well-formed, else null (older BE). */
+export function readHeadline(raw: unknown): NetWorthHeadline | null {
+    if (!raw || typeof raw !== "object") return null;
+    const h = raw as Record<string, unknown>;
+    if (h.basis !== "assets" && h.basis !== "after_liabilities") return null;
+    if (typeof h.complete !== "boolean") return null;
+    return {
+        basis: h.basis,
+        complete: h.complete,
+        value: finite(h.value),
+        oldest_as_of: typeof h.oldest_as_of === "string" && h.oldest_as_of ? h.oldest_as_of : null,
+    };
+}
+
+export const BASIS_TEXT: Record<NetWorthBasis, string> = {
+    assets: "Bank + investments · loans and card dues not subtracted",
+    after_liabilities: "Bank + investments − loans and card dues",
+};
+
 export function netWorthView(res: NetWorthResponse | null | undefined, opts: NetWorthViewOptions = {}): NetWorthView | null {
     if (!res || typeof res !== "object" || !res.accounts || !res.liabilities || !res.investments) return null;
     const {accounts, liabilities, investments} = res;
@@ -112,9 +140,20 @@ export function netWorthView(res: NetWorthResponse | null | undefined, opts: Net
     const liaWhy = owed === null ? partReasons("liabilities", liabilities) : [];
     missing.push(...liaWhy);
 
-    const netWorth = res.complete ? finite(res.net_worth) : null;
-    // Defensive: the BE said complete but a part is unknown → don't trust it.
-    const consistent = netWorth !== null && accVal !== null && invVal !== null && owed !== null;
+    // ak-0ziu: the figure the setting selects (older BE: net_worth, after liabilities).
+    const headline = readHeadline(res.headline);
+    const basis: NetWorthBasis = headline?.basis ?? "after_liabilities";
+    const netWorth = headline
+        ? (headline.complete ? headline.value : null)
+        : (res.complete ? finite(res.net_worth) : null);
+    const headlineAsOf = headline ? headline.oldest_as_of : res.oldest_as_of;
+    // Defensive: the BE said complete but a part it depends on is unknown →
+    // don't trust it. Liabilities only matter when they are subtracted.
+    const consistent = netWorth !== null && accVal !== null && invVal !== null
+        && (basis === "assets" || owed !== null);
+    // Liabilities never block an assets-basis figure, so they aren't "missing".
+    const blocking = basis === "assets" ? [...accWhy, ...invWhy] : missing;
+    const notSubtracted = basis === "assets" ? " · not subtracted" : "";
 
     // m3: dates read as the ledger does ("Sun, Nov 15, 2026").
     const stmtDate = liabilities.as_of ? ` · statement ${day(liabilities.as_of)}` : "";
@@ -124,7 +163,9 @@ export function netWorthView(res: NetWorthResponse | null | undefined, opts: Net
 
     return {
         netWorth: consistent ? netWorth : null,
-        asOf: consistent ? res.oldest_as_of : null,
+        basis,
+        basisText: BASIS_TEXT[basis],
+        asOf: consistent ? headlineAsOf : null,
         parts: [
             {key: "accounts", label: "Bank & deposits", value: accVal,
                 // ak-r4p7: excluded forex accounts are named, never silently dropped.
@@ -133,15 +174,15 @@ export function netWorthView(res: NetWorthResponse | null | undefined, opts: Net
             {key: "investments", label: "Investments", value: invVal, note: invNote},
             opts.hidden
                 ? {key: "liabilities", label: "Cards & loans", value: owed === null ? null : Math.abs(owed),
-                    note: owed === null ? liaWhy.join(" · ") : liabilities.count === 0 ? "none" : `${plural(liabilities.count, "account", "accounts")}${stmtDate}`}
+                    note: (owed === null ? liaWhy.join(" · ") : liabilities.count === 0 ? "none" : `${plural(liabilities.count, "account", "accounts")}${stmtDate}`) + notSubtracted}
                 : owed !== null && owed < 0
                 ? {key: "liabilities", label: "In credit (cards)", value: Math.abs(owed),
-                    note: `cards hold a credit balance${stmtDate}`}
+                    note: `cards hold a credit balance${stmtDate}${notSubtracted}`}
                 : {key: "liabilities", label: "Owed (cards, loans)", value: owed,
-                    note: owed === null ? liaWhy.join(" · ")
-                        : liabilities.count === 0 ? "none" : `${plural(liabilities.count, "account", "accounts")}${stmtDate}`},
+                    note: (owed === null ? liaWhy.join(" · ")
+                        : liabilities.count === 0 ? "none" : `${plural(liabilities.count, "account", "accounts")}${stmtDate}`) + notSubtracted},
         ],
-        missing: consistent ? [] : (missing.length ? missing : ["Not every part is known yet"]),
+        missing: consistent ? [] : (blocking.length ? blocking : ["Not every part is known yet"]),
     };
 }
 
