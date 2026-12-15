@@ -28,7 +28,8 @@ check("mixed currencies summed in INR", unpaidTotalInINR([{currency: "INR", amou
 check("lower-case code ok", unpaidTotalInINR([{currency: "usd", amount: 1}], rate), {total: 88, approx: false});
 check("unknown currency → null (no silent 1:1)", unpaidTotalInINR([{currency: "INR", amount: 500}, {currency: "JPY", amount: 1000}], rate), null);
 check("nothing owed → 0", unpaidTotalInINR([], rate), {total: 0, approx: false});
-check("rows missing → 0", unpaidTotalInINR(undefined, rate), {total: 0, approx: false});
+check("rows missing → unknown, never ₹0 (ak-f9kg r2)", [unpaidTotalInINR(undefined, rate), unpaidTotalInINR(null, rate)], [null, null]);
+check("…and the Home tile reads '—' with a reason", unpaidView(undefined, unpaidTotalInINR(undefined, rate)).total, null);
 check("any static rate → total flagged approx", unpaidTotalInINR([{currency: "USD", amount: 1}, {currency: "GBP", amount: 1}], rate), {total: 208, approx: true});
 check("bad amount → null", unpaidTotalInINR([{currency: "INR", amount: Number.NaN}], rate), null);
 
@@ -44,6 +45,12 @@ check("FY average over in-range months only", monthlyAverage(months, "2026-04", 
 check("open-ended range = all months", monthlyAverage(months), (999 + 100 + 300 + 200 + 777) / 5);
 check("no months in range → null (not ₹0)", monthlyAverage(months, "2030-04", "2031-03"), null);
 check("missing data → null", monthlyAverage(undefined, "2026-04", "2027-03"), null);
+check("a null month makes the average unknown, not pulled to ₹0 (ak-f9kg r2)",
+    monthlyAverage([{month: "2026-04", earnings: 300}, {month: "2026-05", earnings: null as unknown as number}], "2026-04", "2027-03"), null);
+check("junk earnings → unknown", monthlyAverage([{month: "2026-04", earnings: "abc" as unknown as number}], "2026-04", "2027-03"), null);
+check("full-date month keys still in range (last FY month kept)",
+    monthlyAverage([{month: "2026-04-01", earnings: 100}, {month: "2027-03-01", earnings: 300}], "2026-04", "2027-03"), 200);
+check("a real 0 month still counts", monthlyAverage([{month: "2026-04", earnings: 0}, {month: "2026-05", earnings: 200}], "2026-04", "2027-03"), 100);
 check("string earnings parsed", monthlyAverage([{month: "2026-04", earnings: "50" as unknown as number}], "2026-04", "2026-04"), 50);
 
 // FY helpers.
@@ -90,6 +97,9 @@ check("fallback to FE when BE absent", unpaidView(undefined, {total: 8800, appro
 check("FE unknown → null", unpaidView(undefined, null).total, null);
 check("fallback: a null native amount → unknown, not 0", unpaidTotalInINR([{currency: "USD", amount: null}, {currency: "INR", amount: 100}], rate), null);
 check("BE total non-numeric → treated as absent (fallback)", readBeUnpaidTotal({total: "abc"}), undefined);
+
+check("delta: null month in this FY → no delta (no NaN %)",
+    fyToDateDelta([{month: "2025-04", earnings: 100}, {month: "2026-04", earnings: null as unknown as number}], new Date(2026, 10, 24)), null);
 
 if (failures > 0) {
     console.log(`\n${failures} freelanceMetrics check(s) FAILED`);

@@ -21,19 +21,36 @@ export interface UnpaidRow {
  * (inclusive, "YYYY-MM"; open bounds allowed). Same formula the dashboard's
  * "Monthly avg (N mo)" tile has always used: sum ÷ number of month rows in
  * range. null when there are no rows in range (unknown, not ₹0).
+ * ak-f9kg r2: a month whose earnings aren't a number makes the average
+ * unknown (it was read as 0, which pulled the average toward ₹0), and month
+ * keys are compared as "YYYY-MM" even if the BE sends a full date.
  */
 export function monthlyAverage(
     months: readonly MonthEarnings[] | null | undefined,
     startMonth?: string | null,
     endMonth?: string | null,
 ): number | null {
-    if (!months) return null;
-    const inRange = months.filter(
-        (m) => (!startMonth || m.month >= startMonth) && (!endMonth || m.month <= endMonth),
-    );
+    if (!Array.isArray(months)) return null;
+    const inRange = months.filter((m) => {
+        const key = toMonth(m?.month);
+        return key !== null && (!startMonth || key >= startMonth) && (!endMonth || key <= endMonth);
+    });
     if (inRange.length === 0) return null;
-    const total = inRange.reduce((sum, m) => sum + (Number(m.earnings) || 0), 0);
+    let total = 0;
+    for (const m of inRange) {
+        const v = earningsOf(m);
+        if (v === null) return null;
+        total += v;
+    }
     return total / inRange.length;
+}
+
+/** A month row's paid INR, or null when it isn't a number (null/""/junk → unknown, never 0). */
+function earningsOf(m: MonthEarnings): number | null {
+    const raw = m?.earnings as unknown;
+    if (raw === null || raw === undefined || raw === "") return null;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : null;
 }
 
 /** "YYYY-MM" of a "YYYY-MM-DD" (or Date-parsable) value, else null. */
@@ -66,7 +83,10 @@ export interface InrTotal {
 
 /**
  * Total owed across currencies, converted to INR with `rateToINR`.
- * - [] / undefined rows → {total: 0, approx: false} (genuinely nothing owed).
+ * - [] → {total: 0, approx: false} (genuinely nothing owed).
+ * - rows missing (field absent / not a list) → null: unknown, never ₹0
+ *   (ak-f9kg r2: Home read ₹0 when a payload lacked both this and the BE
+ *   unpaidTotalInr).
  * - any row whose currency has NO rate → null (unknown). Never a silent 1:1,
  *   which would show $757.50 as ₹757.50.
  * - any row converted at an approximate rate → `approx: true`, so the UI
@@ -76,7 +96,8 @@ export function unpaidTotalInINR(
     rows: readonly UnpaidRow[] | null | undefined,
     rateToINR: (currency: string) => RateInfo | null,
 ): InrTotal | null {
-    if (!rows || rows.length === 0) return {total: 0, approx: false};
+    if (!Array.isArray(rows)) return null;
+    if (rows.length === 0) return {total: 0, approx: false};
     let total = 0;
     let approx = false;
     for (const r of rows) {
@@ -130,8 +151,11 @@ export function fyToDateDelta(
         let sum = 0;
         let rows = 0;
         for (const m of months) {
-            if (m.month >= from && m.month <= to) {
-                sum += Number(m.earnings) || 0;
+            const key = toMonth(m?.month);
+            if (key !== null && key >= from && key <= to) {
+                const v = earningsOf(m);
+                if (v === null) return {sum: Number.NaN, rows: 0};
+                sum += v;
                 rows += 1;
             }
         }
@@ -139,7 +163,8 @@ export function fyToDateDelta(
     };
     const cur = sumIn(fy.start, toMonthStr);
     const prev = sumIn(shiftYear(fy.start, -1), shiftYear(toMonthStr, -1));
-    if (prev.rows === 0 || prev.sum <= 0) return null;
+    // A non-numeric month on either side → no delta (unknown, not a guess).
+    if (!Number.isFinite(cur.sum) || prev.rows === 0 || prev.sum <= 0) return null;
     return {
         pct: ((cur.sum - prev.sum) / prev.sum) * 100,
         current: cur.sum,
