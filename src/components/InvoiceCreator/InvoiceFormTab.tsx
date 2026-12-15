@@ -85,6 +85,11 @@ const InvoiceFormTab = ({
     const [selectedCustomerForTemplate, setSelectedCustomerForTemplate] = useState('');
     const [isCustomerTemplate, setIsCustomerTemplate] = useState(false);
     const [isEditMode, setIsEditMode] = useState(false);
+    // ak-9k2h: an invoice whose customer was deleted keeps customerId null
+    // (BE unlinks, never deletes). Editing it must not force a re-link, so
+    // the customer rule is waived for that invoice. A ref, because
+    // updateFormData validates synchronously right after the load.
+    const unlinkedEditRef = useRef(false);
     const [showTemplateActions, setShowTemplateActions] = useState(false);
     const [editingTemplate, setEditingTemplate] = useState<InvoiceTemplate | null>(null);
     const [editTemplateName, setEditTemplateName] = useState('');
@@ -109,6 +114,7 @@ const InvoiceFormTab = ({
     const {setInvoiceJsonDraft} = useUser();
 
     useEffect(() => {
+        unlinkedEditRef.current = false;
         if (editingInvoiceId) {
             loadInvoiceForEdit(editingInvoiceId);
             setIsEditMode(true);
@@ -159,7 +165,7 @@ const InvoiceFormTab = ({
         if (!data.from?.name) errs.push('Sender name is required');
         if (!data.to?.name) errs.push('Recipient name is required');
         if (!data.currency) errs.push('Currency is required');
-        if (!data.customerId) errs.push('Please select a customer');
+        if (!data.customerId && !unlinkedEditRef.current) errs.push('Please select a customer');
 
         if (!data.items || data.items.length === 0) {
             errs.push('At least one line item is required');
@@ -537,6 +543,7 @@ const InvoiceFormTab = ({
         try {
             setLoading(true);
             const invoice = await fetchInvoiceById(invoiceId);
+            unlinkedEditRef.current = !invoice.customerId;
             updateFormData(invoice);
         } catch {
             setPayload({type: 'error', message: 'Failed to load invoice for editing'});
@@ -556,7 +563,9 @@ const InvoiceFormTab = ({
         try {
             setLoading(true);
             if (isEditMode && editingInvoiceId) {
-                await updateInvoice(editingInvoiceId, formData);
+                // ak-9k2h: an unlinked invoice saved without a customer omits the
+                // key (BE keeps customer_id NULL); never send '' as a FK value.
+                await updateInvoice(editingInvoiceId, formData.customerId ? formData : {...formData, customerId: undefined});
                 setPayload({type: 'success', message: 'Invoice updated successfully!'});
                 onInvoiceUpdated?.(editingInvoiceId);
                 onEditComplete?.();
@@ -735,8 +744,13 @@ const InvoiceFormTab = ({
                             />
                         </div>
                         <div className="field">
-                            <label>Select Customer (Required) *</label>
+                            <label>{isEditMode && unlinkedEditRef.current ? 'Customer' : 'Select Customer (Required) *'}</label>
                             <CustomerDropdown value={formData.customerId || ''} onChange={handleCustomerSelection} className={fieldErr('select a customer') ? formStyles.inputError : ''}/>
+                            {isEditMode && unlinkedEditRef.current && !formData.customerId && (
+                                <span className={formStyles.unlinkedNote}>
+                                    Not linked to a customer (the customer was deleted). Save as is, or pick one to link it.
+                                </span>
+                            )}
                         </div>
                         {selectedTemplate && showTemplateActions && (
                             <div className="field">

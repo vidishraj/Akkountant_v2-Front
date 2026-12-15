@@ -45,6 +45,13 @@ check("client money fields stripped", ["subtotal", "total", "totalPaidINR", "bal
 check("tax keeps rate, amount zeroed for BE recompute", w2.tax, {rate: 18, amount: 0});
 check("other fields pass through", [w2.invoiceNumber, w2.status, w2.currency], ["INV-T-001", "draft", "USD"]);
 
+// ak-9k2h: an invoice whose customer was deleted is saved with customerId
+// undefined, so the key never reaches the wire (BE keeps customer_id NULL);
+// a linked invoice still sends its id.
+const unlinked = JSON.parse(JSON.stringify(invoiceWirePayload({...base, customerId: undefined, payment: BLANK} as InvoiceData)));
+check("unlinked edit: no customerId key on the wire", "customerId" in unlinked, false);
+check("linked edit: customerId still sent", JSON.parse(JSON.stringify(w2)).customerId, 1);
+
 if (failures > 0) {
     console.log(`\n${failures} invoicePayload check(s) FAILED`);
     process.exit(1);

@@ -443,9 +443,11 @@ const CustomerManager = () => {
                             Delete customer "{deleteConfirmCustomer.name}"?
                         </div>
                         <div className={ownStyles.confirmBody}>
-                            This permanently removes the customer record. Linked invoices
-                            stay — only the customer record is deleted. This cannot be
-                            undone.
+                            {/* ak-9k2h: design copy (Freelance.dc.html delCust). True since
+                                BE 510b531: invoices are unlinked (customer_id NULL), never
+                                deleted; the customer's templates and email links are removed. */}
+                            Their invoices stay, but they'll no longer be linked to a customer
+                            record or default template. This cannot be undone.
                         </div>
                         <div className={ownStyles.confirmActions}>
                             <button

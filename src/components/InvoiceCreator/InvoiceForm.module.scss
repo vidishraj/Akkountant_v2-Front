@@ -78,6 +78,14 @@
   }
 }
 
+// ak-9k2h: hint under the customer select for an invoice whose customer was deleted.
+.unlinkedNote {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.75rem;
+  color: var(--color-neutral-400);
+}
+
 // Field visibility toggle
 .fieldVisibilityToggle {
   display: inline-flex;
