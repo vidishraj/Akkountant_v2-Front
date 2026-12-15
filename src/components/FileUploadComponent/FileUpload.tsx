@@ -5,6 +5,7 @@ import {useMSNContext} from "../../contexts/MSNContext.tsx";
 import axios from "../../services/AxiosConfig.tsx";
 import {uploadFile} from "../../services/investmentService.ts";
 import {requestCacheId} from "../../utils/requestCacheId.ts";
+import {uploadRefusalMessage} from "../../utils/uploadRefusal.ts";
 import styles from "./FileUpload.module.scss";
 
 /**
@@ -73,6 +74,7 @@ const FileUploadDialog: React.FC<FileUploadProps> = ({open, onClose, asset}) => 
     const [phase, setPhase] = useState<Phase>("idle");
     const [result, setResult] = useState("");
     const [typeError, setTypeError] = useState(false);
+    const [refusal, setRefusal] = useState<string | null>(null);
     const [dragging, setDragging] = useState(false);
     const inputRef = useRef<HTMLInputElement | null>(null);
     const panelRef = useRef<HTMLDivElement | null>(null);
@@ -83,6 +85,7 @@ const FileUploadDialog: React.FC<FileUploadProps> = ({open, onClose, asset}) => 
             setFile(undefined);
             setPhase("idle");
             setResult("");
+            setRefusal(null);
             setTypeError(false);
             setDragging(false);
         }
@@ -151,9 +154,13 @@ const FileUploadDialog: React.FC<FileUploadProps> = ({open, onClose, asset}) => 
                     fetchAndSetFOSummary(true);
                 }
             }
-        } catch {
+        } catch (err) {
+            // ak-eymx: a deliberate refusal (e.g. NPS upload turned off, 409)
+            // carries its own reason; show it instead of the generic text.
+            const refusal = uploadRefusalMessage(err);
+            setRefusal(refusal);
             setPhase("error");
-            setPayload({type: "error", message: "Failed to read file"});
+            setPayload({type: "error", message: refusal ?? "Failed to read file"});
         }
     };
 
@@ -224,7 +231,7 @@ const FileUploadDialog: React.FC<FileUploadProps> = ({open, onClose, asset}) => 
                     </div>
                 )}
                 {phase === "error" && (
-                    <span className={styles.error} role="alert">Couldn't read that file. Check it and try again.</span>
+                    <span className={styles.error} role="alert">{refusal ?? "Couldn't read that file. Check it and try again."}</span>
                 )}
 
                 <div className={styles.actions}>
