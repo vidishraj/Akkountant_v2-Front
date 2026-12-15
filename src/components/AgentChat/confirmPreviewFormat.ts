@@ -156,6 +156,10 @@ export const OUTCOME_ICON: Record<OutcomeStatus, string> = {
  *   attachment; attachment text is untrusted, so every write asks first.
  * - consult_in_turn (BE ak-4lb5): a write after the agent consulted another
  *   agent this turn; it always asks first.
+ * - chat_write (BE ak-62ok): every chat-initiated ledger write asks first
+ *   (create_customer / create_invoice / insert_investment /
+ *   update_transaction / trigger_rate_refresh); the more specific reasons
+ *   above win when they apply.
  */
 export function confirmReasonNote(reason: string | undefined): {icon: string; text: string} | null {
     switch (reason) {
@@ -178,6 +182,11 @@ export function confirmReasonNote(reason: string | undefined): {icon: string; te
             return {
                 icon: "ph ph-paperclip",
                 text: "This change comes from an attached file. Check the details before applying.",
+            };
+        case "chat_write":
+            return {
+                icon: "ph ph-pencil-simple-line",
+                text: "Changes your data. Check before applying.",
             };
         default:
             return null;

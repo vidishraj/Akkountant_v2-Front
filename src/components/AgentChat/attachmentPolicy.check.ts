@@ -75,6 +75,9 @@ check("attachment_in_turn → paperclip note",
 check("args_changed_since_confirm note unchanged",
   confirmReasonNote("args_changed_since_confirm")?.text,
   "The details changed since you confirmed, so nothing was applied. Review the new details.");
+check("chat_write (ak-62ok) → plain 'changes your data' note",
+  confirmReasonNote("chat_write"),
+  { icon: "ph ph-pencil-simple-line", text: "Changes your data. Check before applying." });
 check("no/unknown reason → no note", [confirmReasonNote(undefined), confirmReasonNote("web_fetch")], [null, null]);
 
 if (failures > 0) {
