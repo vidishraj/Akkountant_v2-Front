@@ -1,4 +1,5 @@
 import type {Components} from "react-markdown";
+import {SafeImage, SafeLink} from "./SafeMarkdownParts.tsx";
 
 /**
  * ak-551j (P1): markdown from the assistant (and the Wealth Digest narrative)
@@ -10,48 +11,19 @@ import type {Components} from "react-markdown";
  *
  * Links open in a new tab with noopener/noreferrer/nofollow so following
  * one never leaks the app URL or replaces the app (and the chat stream).
+ * ak-umgl: an empty href (what the urlTransform leaves of `javascript:`)
+ * renders as plain text; in-page "#…" anchors stay in the page; an image
+ * inside a link is a plain label, so links are never nested.
+ * (Components: SafeMarkdownParts.tsx; pure rules: safeMarkdownRules.ts.)
  *
  * Raw HTML stays off (no rehype-raw anywhere), so an `<img>` tag in the
  * text renders as text and can't bypass this. react-markdown's default
  * urlTransform still strips `javascript:` and similar URLs.
  */
 
-/** Only http(s) URLs may become a (click-only) link. */
-export function safeHttpUrl(src: unknown): string | null {
-    if (typeof src !== "string" || !src.trim()) return null;
-    try {
-        const u = new URL(src.trim());
-        return u.protocol === "https:" || u.protocol === "http:" ? u.toString() : null;
-    } catch {
-        return null;
-    }
-}
-
-/** Visible text for a blocked image. */
-export function blockedImageLabel(alt: unknown): string {
-    const a = typeof alt === "string" ? alt.trim() : "";
-    return a ? `Image: ${a}` : "Image";
-}
-
-export const SAFE_LINK_REL = "noopener noreferrer nofollow";
-
 /** Components map shared by every markdown surface that shows model output. */
 export const SAFE_MARKDOWN_COMPONENTS: Components = {
     // Never render <img>: no request leaves the browser until the user clicks.
-    img: ({src, alt}) => {
-        const href = safeHttpUrl(src);
-        const label = blockedImageLabel(alt);
-        return href ? (
-            <a href={href} target="_blank" rel={SAFE_LINK_REL} title="Image not loaded automatically. Open it in a new tab.">
-                [{label}]
-            </a>
-        ) : (
-            <span>[{label}]</span>
-        );
-    },
-    a: ({href, children}) => (
-        <a href={href} target="_blank" rel={SAFE_LINK_REL}>
-            {children}
-        </a>
-    ),
+    img: SafeImage,
+    a: SafeLink,
 };

@@ -6,7 +6,8 @@
 import {renderToStaticMarkup} from "react-dom/server";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import {SAFE_LINK_REL, SAFE_MARKDOWN_COMPONENTS, blockedImageLabel, safeHttpUrl} from "./safeMarkdown.tsx";
+import {SAFE_MARKDOWN_COMPONENTS} from "./safeMarkdown.tsx";
+import {SAFE_LINK_REL, blockedImageLabel, linkKind, safeHttpUrl} from "./safeMarkdownRules.ts";
 
 let failures = 0;
 const check = (label: string, actual: unknown, expected: unknown): void => {
@@ -50,6 +51,20 @@ check("plain text and lists unaffected", render("- one\n- **two**").includes("<s
 check("safeHttpUrl: http(s) only", [safeHttpUrl("https://a.b/x"), safeHttpUrl("http://a.b/"), safeHttpUrl("data:x"), safeHttpUrl("javascript:1"), safeHttpUrl("/rel"), safeHttpUrl(null)],
     ["https://a.b/x", "http://a.b/", null, null, null, null]);
 check("blockedImageLabel", [blockedImageLabel(" chart "), blockedImageLabel(""), blockedImageLabel(undefined)], ["Image: chart", "Image", "Image"]);
+
+// ── ak-umgl minors ──
+const blanked = render("[click me](javascript:alert(1))");
+check("empty href (blanked javascript:) → plain span, no <a>", [/<a\b/.test(blanked), blanked.includes("<span>click me</span>")], [false, true]);
+check("empty link target → span", /<a\b/.test(render("[x]()")), false);
+const anchor = render("Note[^1]\n\n[^1]: the footnote");
+check("in-page #anchor (footnote) → no target/rel", /href="#[^"]*"[^>]*target=/.test(anchor) || /target="_blank"[^>]*href="#/.test(anchor), false);
+check("in-page #anchor still a link", /<a [^>]*href="#/.test(anchor), true);
+const nested = render(`[![x](${EXFIL})](https://example.com)`);
+check("image inside a link → exactly one <a> (no nesting)", (nested.match(/<a\b/g) || []).length, 1);
+check("image inside a link → outer link kept, image as label", nested.includes('href="https://example.com"') && nested.includes("[Image: x]") && !nested.includes(EXFIL), true);
+check("image inside a link → still no <img>", noImg(nested), true);
+check("standalone image still a click-only link", render(`![y](${EXFIL})`).includes(`href="${EXFIL}"`), true);
+check("linkKind", [linkKind(""), linkKind(undefined), linkKind("  "), linkKind("#fn-1"), linkKind("https://a.b")], ["none", "none", "none", "anchor", "external"]);
 
 if (failures > 0) {
     console.log(`\n${failures} safeMarkdown check(s) FAILED`);

@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { API_BASE_URL, getFirebaseAuthHeader } from "../../services/AxiosConfig.tsx";
+import { attachmentRequestUrl } from "../../utils/attachmentUrl.ts";
 import { reportIfSessionUnauthorized } from "../../services/sessionExpiry.ts";
 import styles from "./AgentChat.module.scss";
 
@@ -68,17 +69,25 @@ function humanBytes(n: number | undefined): string {
   return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
+/** Thrown (before any request) when an attachment URL isn't ours to fetch. */
+class RefusedAttachmentUrl extends Error {
+  constructor() {
+    super("attachment url refused");
+    this.name = "RefusedAttachmentUrl";
+  }
+}
+
 /**
- * The backend emits the attachment URL as a path (e.g. `/api/user-files/{uuid}`).
- * We prepend API_BASE_URL when the URL doesn't already look absolute so the
- * fetch resolves against the deployed backend regardless of dev/prod host.
+ * ak-umgl (security): the backend emits `/api/user-files/{uuid}`. Resolve it
+ * against API_BASE_URL and refuse anything that isn't under
+ * `<API_BASE_URL>user-files/` on the API's origin — these fetches carry the
+ * user's X-Firebase-ID token, so an absolute URL to another host must never
+ * be requested (it used to be passed straight through).
  */
 function resolveUrl(url: string): string {
-  if (/^https?:\/\//i.test(url)) return url;
-  // API_BASE_URL ends with a trailing slash; url starts with a slash.
-  // Strip the leading slash off the path to avoid a double-slash.
-  const path = url.startsWith("/api/") ? url.slice(5) : url.replace(/^\//, "");
-  return `${API_BASE_URL}${path}`;
+  const resolved = attachmentRequestUrl(url, API_BASE_URL, window.location.origin);
+  if (!resolved) throw new RefusedAttachmentUrl();
+  return resolved;
 }
 
 // ak-t7ax: resolve the X-Firebase-ID header value (JWT via getIdToken; no
@@ -99,8 +108,9 @@ async function getFirebaseAuth(): Promise<string> {
  * browser honours it. Object URL is revoked after the click fires.
  */
 async function downloadWithAuth(url: string, filename: string): Promise<void> {
+  const target = resolveUrl(url); // throws before any token is read or sent
   const authHeader = await getFirebaseAuth();
-  const res = await fetch(resolveUrl(url), {
+  const res = await fetch(target, {
     headers: { "X-Firebase-ID": authHeader },
   });
   // ak-p612: expired session → re-auth state.
@@ -128,8 +138,9 @@ async function downloadWithAuth(url: string, filename: string): Promise<void> {
  * owns the reference; browser cleans up on tab close.
  */
 async function previewWithAuth(url: string): Promise<void> {
+  const target = resolveUrl(url); // throws before any token is read or sent
   const authHeader = await getFirebaseAuth();
-  const res = await fetch(resolveUrl(url), {
+  const res = await fetch(target, {
     headers: { "X-Firebase-ID": authHeader },
   });
   if (res.status === 401) reportIfSessionUnauthorized(401);
@@ -164,7 +175,8 @@ const FileAttachmentCard: React.FC<FileAttachmentCardProps> = ({ attachment }) =
     } catch (err) {
       // 404 or any transport failure — treat as gone for this session.
       // Non-404 could recover on refresh; user can retry via reload.
-      if (err instanceof Error && err.message.includes("404")) {
+      // ak-umgl: a refused (foreign) URL is never fetched; show it as unavailable.
+      if (err instanceof RefusedAttachmentUrl || (err instanceof Error && err.message.includes("404"))) {
         setGone(true);
       } else {
         // eslint-disable-next-line no-console
@@ -182,7 +194,7 @@ const FileAttachmentCard: React.FC<FileAttachmentCardProps> = ({ attachment }) =
     try {
       await previewWithAuth(attachment.url);
     } catch (err) {
-      if (err instanceof Error && err.message.includes("404")) {
+      if (err instanceof RefusedAttachmentUrl || (err instanceof Error && err.message.includes("404"))) {
         setGone(true);
       } else {
         // eslint-disable-next-line no-console
