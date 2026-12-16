@@ -19,6 +19,8 @@ export interface JobSummary {
     overdue_count: number;
     completed_count: number;
     failed_count: number;
+    /** ak-1492 (additive): jobs deferred by an AI usage/rate limit; absent on an older BE. */
+    deferred_count?: number;
     is_disabled: boolean;
 }
 
@@ -27,7 +29,7 @@ export interface JobDetail {
     title: string;
     result: string;
     priority: string;
-    status: 'Pending' | 'Overdue' | 'Completed' | 'Failed';
+    status: 'Pending' | 'Overdue' | 'Completed' | 'Failed' | 'Deferred';
     due_date: string;
     failures: number;
     user_id: string;
@@ -245,7 +247,8 @@ export interface RunStatusResponse {
     run_id: string;
     job_id: number;
     title: string;
-    status: 'running' | 'Completed' | 'Failed';
+    // ak-1492: 'Deferred' = an AI usage/rate limit; retried later, not a failure.
+    status: 'running' | 'Completed' | 'Failed' | 'Deferred';
     started_at: string;
     completed_at?: string;
     duration_seconds?: number;

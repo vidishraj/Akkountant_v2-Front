@@ -15,6 +15,19 @@ import {
 import {fetchJobsTable} from '../../services/investmentService.ts';
 import {useMessage} from '../../contexts/MessageContext.tsx';
 import useModalA11y from '../../hooks/useModalA11y.ts';
+import {
+    DEFERRED_TOAST,
+    STATUS_COLORS,
+    STATUS_ORDER,
+    deferredCount,
+    dominantStatus,
+    isTerminalRunStatus,
+    problemCount,
+    runToast,
+    successRate,
+    statusLabel,
+    summaryTotal,
+} from '../../utils/jobStatus.ts';
 import cardStyles from './JobsDialog.module.scss';
 
 /**
@@ -85,18 +98,14 @@ const HISTORY_DAYS = 90;
  * Nocturne palette (previously the inline hex codes didn't participate
  * in token updates).
  */
-const STATUS_COLORS: Record<string, string> = {
-    Completed: 'oklch(0.80 0.13 155)',
-    Pending: 'oklch(0.80 0.13 85)',
-    Overdue: 'oklch(0.74 0.15 25)',
-    Failed: 'oklch(0.60 0.25 300)',
-};
+// ak-4vsp: STATUS_COLORS now lives in utils/jobStatus (adds 'Deferred').
 
 const STATUS_CELL_CLASS: Record<string, string> = {
     Completed: cardStyles.dayCellCompleted,
     Pending: cardStyles.dayCellPending,
     Overdue: cardStyles.dayCellOverdue,
     Failed: cardStyles.dayCellFailed,
+    Deferred: cardStyles.dayCellDeferred,
 };
 
 /**
@@ -113,16 +122,8 @@ function generateDateRange(days: number): string[] {
     return dates;
 }
 
-/**
- * Determine the dominant status for a day (worst wins).
- */
-function dominantStatus(dayData: Record<string, number>): string {
-    const priority = ['Failed', 'Overdue', 'Pending', 'Completed'];
-    for (const s of priority) {
-        if (dayData[s] && dayData[s] > 0) return s;
-    }
-    return 'Completed';
-}
+// ak-4vsp: dominantStatus (worst wins, now Failed > Overdue > Deferred >
+// Pending > Completed) lives in utils/jobStatus.
 
 /**
  * ak-cfzj: FE-local useMediaQuery stand-in. Returns `true` when the
@@ -198,13 +199,18 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
             try {
                 const status = await getRunStatus(runId);
                 setActiveRuns(prev => ({...prev, [runId]: status}));
-                if (status.status === 'Completed' || status.status === 'Failed') {
+                // ak-4vsp: 'Deferred' (AI usage limit) also ends the run — it
+                // used to poll forever — and is an info toast, not an error.
+                if (isTerminalRunStatus(status.status)) {
                     clearInterval(pollRefs.current[runId]);
                     delete pollRefs.current[runId];
                     loadJobsSummary(true);
+                    const toast = runToast(status.status);
                     setPayload({
-                        type: status.status === 'Completed' ? 'success' : 'error',
-                        message: `${title}: ${status.result || status.error || status.status} (${status.duration_seconds}s)`,
+                        type: toast.type,
+                        message: toast.deferred
+                            ? `${title}: ${DEFERRED_TOAST}`
+                            : `${title}: ${status.result || status.error || status.status} (${status.duration_seconds}s)`,
                     });
                     // Auto-dismiss after 15 seconds
                     setTimeout(() => {
@@ -471,20 +477,18 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
 
     // --- Card helpers ---
 
-    const getTotal = (job: JobSummary) =>
-        job.pending_count + job.overdue_count + job.completed_count + job.failed_count;
+    // ak-4vsp: totals include deferred_count; health counts only failed +
+    // overdue (a deferral is a retry, not a problem).
+    const getTotal = (job: JobSummary) => summaryTotal(job);
 
-    const getSuccessRate = (job: JobSummary) => {
-        const total = getTotal(job);
-        if (total === 0) return 0;
-        return Math.round((job.completed_count / total) * 100);
-    };
+    // ak-4vsp review: deferred jobs are excluded from the success denominator.
+    const getSuccessRate = (job: JobSummary) => successRate(job);
 
     const getHealthStatus = (job: JobSummary): { label: string; className: string } => {
         if (job.is_disabled) return { label: 'Down', className: cardStyles.down };
         const total = getTotal(job);
         if (total === 0) return { label: 'Idle', className: cardStyles.idle };
-        const problematic = job.failed_count + job.overdue_count;
+        const problematic = problemCount(job);
         if (problematic === 0) return { label: 'Healthy', className: cardStyles.healthy };
         if (problematic / total > 0.5) return { label: 'Critical', className: cardStyles.critical };
         return { label: 'Degraded', className: cardStyles.degraded };
@@ -566,9 +570,9 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
                                             <div key={status} className={cardStyles.tooltipRow}>
                                                 <span
                                                     className={cardStyles.tooltipDot}
-                                                    style={{ backgroundColor: STATUS_COLORS[status] || 'var(--color-neutral-500)' }}
+                                                    style={{ backgroundColor: (STATUS_COLORS as Record<string, string>)[status] || 'var(--color-neutral-500)' }}
                                                 />
-                                                {status}: {count}
+                                                {statusLabel(status)}: {count}
                                             </div>
                                         ))}
                                     </div>
@@ -667,7 +671,9 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
                                         ? cardStyles.activeRunStatusCompleted
                                         : run.status === 'Failed'
                                             ? cardStyles.activeRunStatusFailed
-                                            : cardStyles.activeRunStatusRunning;
+                                            : run.status === 'Deferred'
+                                                ? cardStyles.activeRunStatusDeferred
+                                                : cardStyles.activeRunStatusRunning;
                                 return (
                                     <div key={run.run_id} className={cardStyles.activeRunCard}>
                                         <div className={cardStyles.activeRunHeader}>
@@ -677,7 +683,7 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
                                             <span className={`${cardStyles.activeRunStatus} ${statusClass}`}>
                                                 {run.status === 'running'
                                                     ? 'Running…'
-                                                    : `${run.status} (${run.duration_seconds}s)`}
+                                                    : `${statusLabel(run.status)} (${run.duration_seconds}s)`}
                                             </span>
                                         </div>
                                         {run.status === 'running' && (
@@ -702,10 +708,10 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
                     <div className={cardStyles.cardList}>
                         {/* Legend at top */}
                         <div className={cardStyles.legend}>
-                            {Object.entries(STATUS_COLORS).map(([status, color]) => (
+                            {STATUS_ORDER.map((status) => (
                                 <div key={status} className={cardStyles.legendItem} style={{ cursor: 'default' }}>
-                                    <span className={cardStyles.legendDot} style={{ backgroundColor: color }} />
-                                    {status}
+                                    <span className={cardStyles.legendDot} style={{ backgroundColor: STATUS_COLORS[status] }} />
+                                    {statusLabel(status)}
                                 </div>
                             ))}
                         </div>
@@ -739,6 +745,17 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
                                                 <span className={cardStyles.successRate}>{getSuccessRate(job)}%</span>
                                                 <span>success</span>
                                             </div>
+                                            {deferredCount(job) > 0 && (
+                                                <button
+                                                    type="button"
+                                                    className={`${cardStyles.footerItem} ${cardStyles.deferredCount}`}
+                                                    onClick={() => handleExpandToggle(job.title, 'Deferred')}
+                                                    title="Hit an AI usage limit; retried automatically later. Not a failure."
+                                                >
+                                                    <span className={cardStyles.legendDot} style={{ backgroundColor: STATUS_COLORS.Deferred }} aria-hidden/>
+                                                    <span>{deferredCount(job)} waiting · AI limit</span>
+                                                </button>
+                                            )}
                                             <span className={`${cardStyles.priorityPill} ${getPriorityClass(job.priority)}`}>
                                                 {job.priority}
                                             </span>
@@ -761,7 +778,7 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
                                             <div key={expandedKey} className={cardStyles.expandedSection}>
                                                 <div className={cardStyles.expandedHeader}>
                                                     <span className={cardStyles.expandedTitle}>
-                                                        {job.title} — {status} Jobs
+                                                        {job.title} — {statusLabel(status)} Jobs
                                                     </span>
                                                     <div className={cardStyles.expandedHeaderActions}>
                                                         {canCancel && (
@@ -927,14 +944,14 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
  * Build a CSS gradient showing proportional status colors for a mixed-status day.
  */
 function buildGradient(dayData: Record<string, number>, total: number): string {
-    const order = ['Completed', 'Pending', 'Overdue', 'Failed'];
+    const order = STATUS_ORDER;
     const stops: string[] = [];
     let pct = 0;
 
     for (const status of order) {
         const count = dayData[status];
         if (!count) continue;
-        const color = STATUS_COLORS[status] || 'oklch(0.60 0 0)';
+        const color = STATUS_COLORS[status];
         const nextPct = pct + (count / total) * 100;
         stops.push(`${color} ${pct}%`);
         stops.push(`${color} ${nextPct}%`);

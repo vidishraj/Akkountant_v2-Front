@@ -126,6 +126,11 @@
   background-color: oklch(0.60 0.25 300);
 }
 
+/* ak-4vsp: 'Deferred' (AI usage limit, retried later) — muted slate, never a failure colour. */
+.dayCellDeferred {
+  background-color: oklch(0.72 0.06 250);
+}
+
 .dayCellMixed {
   /* For days with mixed statuses — use a gradient */
   background: linear-gradient(to top, oklch(0.74 0.15 25) 0%, oklch(0.80 0.13 85) 50%, oklch(0.80 0.13 155) 100%);
@@ -198,6 +203,20 @@
   display: flex;
   align-items: center;
   gap: 4px;
+}
+
+/* ak-4vsp: "N waiting · AI limit" footer chip (a button: opens the Deferred list). */
+.deferredCount {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: var(--color-neutral-400);
+  cursor: pointer;
+
+  &:hover { color: var(--color-neutral-200); }
+  &:focus-visible { outline: 2px solid var(--color-accent-500); outline-offset: 2px; border-radius: 2px; }
 }
 
 .successRate {
@@ -714,6 +733,7 @@
 .activeRunStatusRunning { color: oklch(0.80 0.13 85); }
 .activeRunStatusCompleted { color: oklch(0.80 0.13 155); }
 .activeRunStatusFailed { color: oklch(0.74 0.15 25); }
+.activeRunStatusDeferred { color: oklch(0.72 0.06 250); }
 
 .activeRunResult {
   color: var(--color-neutral-400);
