@@ -289,6 +289,7 @@ export type { PortfolioTrendPoint } from "./wealthDigestNormalizers";
 import {
   istDateDaysAgo,
   readSnapshotRows,
+  TREND_ALL_DAYS,
   TREND_LEAD_IN_DAYS,
   type SnapshotRow,
 } from "../utils/snapshotTrend";
@@ -306,11 +307,58 @@ export type { AllAssetTrend, AllAssetTrendPoint } from "../utils/snapshotTrend";
  *
  * 404 → no rows (safe no-op); any other non-2xx → `WealthDigestError`.
  */
+/**
+ * ak-xaoh review m4: the whole-history payload, kept for ALL_CACHE_MS so
+ * switching 3Y / 5Y / All (and back to a shorter range) slices it instead of
+ * refetching. Snapshots are written nightly, so a few minutes is safe. A failed
+ * fetch is not cached.
+ */
+const ALL_CACHE_MS = 10 * 60_000;
+let allRowsCache: { at: number; rows: Promise<SnapshotRow[]> } | null = null;
+
+async function fetchAllSnapshotRows(): Promise<SnapshotRow[]> {
+  const res = await authedFetch("fetchInvestmentSnapshots");
+  if (res.status === 404) return [];
+  if (!res.ok) {
+    throw new WealthDigestError(
+      res.status,
+      "transient",
+      `fetchSnapshotRows failed: ${res.status}`
+    );
+  }
+  return readSnapshotRows(await res.json());
+}
+
+function cachedAllRows(): Promise<SnapshotRow[]> | null {
+  return allRowsCache && Date.now() - allRowsCache.at < ALL_CACHE_MS
+    ? allRowsCache.rows
+    : null;
+}
+
 export async function fetchSnapshotRows(
   days = 90
 ): Promise<{ rows: SnapshotRow[]; windowStart: string }> {
+  // ak-xaoh: days = TREND_ALL_DAYS (0) → the whole history (no dateFrom, no window).
+  if (days === TREND_ALL_DAYS) {
+    let rows = cachedAllRows();
+    if (!rows) {
+      rows = fetchAllSnapshotRows();
+      const entry = { at: Date.now(), rows };
+      allRowsCache = entry;
+      rows.catch(() => {
+        if (allRowsCache === entry) allRowsCache = null;
+      });
+    }
+    return { rows: await rows, windowStart: "" };
+  }
   const windowStart = istDateDaysAgo(days);
   const dateFrom = istDateDaysAgo(days + TREND_LEAD_IN_DAYS);
+  // Review m4: a fresh whole-history payload already holds this window.
+  const all = cachedAllRows();
+  if (all) {
+    const rows = await all.catch(() => null);
+    if (rows) return { rows: rows.filter((r) => r.date >= dateFrom), windowStart };
+  }
   const res = await authedFetch(
     `fetchInvestmentSnapshots?dateFrom=${encodeURIComponent(dateFrom)}`
   );

@@ -5,11 +5,12 @@ import {useMSNContext} from "../../contexts/MSNContext.tsx";
 import {useInvestmentSummaries} from "../../hooks/useInvestmentSummaries.ts";
 import {hasSummaryData, readEpgSummary, readMsnSummary, staleNote, unpricedNote} from "../../utils/portfolioTotals.ts";
 import {useKite} from "../../contexts/KiteContext.tsx";
-import {PortfolioTrendPoint} from "../../services/wealthDigestService.ts";
-import {useAllAssetTrend} from "../../hooks/useAllAssetTrend.ts";
+import type {AllAssetTrendPoint} from "../../services/wealthDigestService.ts";
+import {useAllAssetTrendData} from "../../hooks/useAllAssetTrend.ts";
 import {useLoadedMsnLists} from "../../hooks/useLoadedMsnLists.ts";
 import {aggregateDayChange} from "../../utils/dayChange.ts";
-import {TREND_EMPTY_HINT, TREND_GAP_NOTE} from "../../utils/snapshotTrend.ts";
+import {DAILY_SNAPSHOTS_FROM, SNAPSHOT_TYPE, TREND_ALL_DAYS, TREND_EMPTY_HINT, TREND_GAP_NOTE} from "../../utils/snapshotTrend.ts";
+import {buildAssetPaths, buildTrendPaths} from "../../utils/trendPaths.ts";
 import {epgReturnMetric, portfolioDayChange} from "../../utils/serverInvestments.ts";
 import KiteSyncDialog from "../../components/KiteSync/KiteSyncDialog.tsx";
 import {fetchRates, getKiteLoginUrl} from "../../services/investmentService.ts";
@@ -102,14 +103,25 @@ const ASSET_LABEL: Record<string, string> = {
     gold: "Gold",
 };
 
-// ak-m49e (N2): design range chips 30D / 90D / 1Y. One 365-day fetch (the
-// BE clamps `days` to [7, 365]); the client slices by calendar days.
-const TREND_FETCH_DAYS = 365;
+// ak-m49e (N2) + ak-xaoh: range chips 30D / 90D / 1Y / 3Y / 5Y / All. Up to 1Y
+// one 365-day fetch; beyond it the whole history once (the backfill is weekly
+// before 2026, so it's a few thousand rows). The client slices by calendar days.
+const TREND_YEAR_DAYS = 365;
 const RANGE_OPTS: {label: string; days: number}[] = [
     {label: "30D", days: 30},
     {label: "90D", days: 90},
     {label: "1Y", days: 365},
+    {label: "3Y", days: 3 * 365},
+    {label: "5Y", days: 5 * 365},
+    {label: "All", days: TREND_ALL_DAYS},
 ];
+const trendFetchDays = (rangeDays: number): number =>
+    rangeDays !== TREND_ALL_DAYS && rangeDays <= TREND_YEAR_DAYS ? TREND_YEAR_DAYS : TREND_ALL_DAYS;
+
+/** ak-xaoh: snapshot investmentType → landing asset key (for the per-asset colours / labels). */
+const SNAPSHOT_ASSET_KEY: Record<string, string> = Object.fromEntries(
+    Object.entries(SNAPSHOT_TYPE).map(([key, type]) => [type, key]),
+);
 
 
 /**
@@ -150,75 +162,7 @@ function deriveAssetCard(
     };
 }
 
-/**
- * SVG path pair for the trend chart — returns the line path AND an area
- * path (closed shape) to render the accent-tinted glow below the stroke.
- * Also returns a dashed-gaps path for the spans where the BE omitted
- * dates (constant-composition semantics — those days have no value and
- * MUST NOT be interpolated).
- *
- * Gap detection: if two adjacent emitted points span more than 1 calendar
- * day, the stretch between them is a gap. Rendered as a dashed line
- * connecting the endpoints so the chart reads as "known points, with
- * acknowledged omissions" rather than "straight line through nothing."
- */
-function buildTrendPaths(points: PortfolioTrendPoint[], width = 600, height = 150): {
-    line: string;
-    area: string;
-    gaps: string;
-    startLabel: string;
-    endLabel: string;
-} | null {
-    if (points.length < 2) return null;
-    const values = points.map((p) => p.value);
-    const mn = Math.min(...values);
-    const mx = Math.max(...values);
-    const spread = mx - mn || 1;
-    const stepX = width / (points.length - 1);
-
-    const coords = points.map((p, i) => {
-        const x = (i * stepX).toFixed(1);
-        const y = (height - 10 - ((p.value - mn) / spread) * (height - 20)).toFixed(1);
-        return {x, y, date: p.date};
-    });
-
-    // Segment the line at calendar gaps > 1 day; the line path only draws
-    // across contiguous segments; the gaps path draws dashed connectors.
-    const lineSegments: string[] = [];
-    const gapSegments: string[] = [];
-    let curSeg: {x: string; y: string}[] = [coords[0]];
-    for (let i = 1; i < coords.length; i++) {
-        const prev = coords[i - 1];
-        const cur = coords[i];
-        const dayGap = Math.round((Date.parse(cur.date) - Date.parse(prev.date)) / 86400_000);
-        if (dayGap > 1) {
-            if (curSeg.length > 1) {
-                lineSegments.push("M" + curSeg.map((c) => `${c.x},${c.y}`).join("L"));
-            }
-            gapSegments.push(`M${prev.x},${prev.y}L${cur.x},${cur.y}`);
-            curSeg = [cur];
-        } else {
-            curSeg.push(cur);
-        }
-    }
-    if (curSeg.length > 1) {
-        lineSegments.push("M" + curSeg.map((c) => `${c.x},${c.y}`).join("L"));
-    }
-
-    const line = lineSegments.join(" ");
-    const first = coords[0];
-    const last = coords[coords.length - 1];
-    const area = `M${first.x},${height}L${coords.map((c) => `${c.x},${c.y}`).join("L")}L${last.x},${height}Z`;
-    const gaps = gapSegments.join(" ");
-    const dateFmt = new Intl.DateTimeFormat("en-IN", {
-        timeZone: "Asia/Kolkata",
-        day: "numeric",
-        month: "short",
-    });
-    const startLabel = dateFmt.format(new Date(points[0].date));
-    const endLabel = dateFmt.format(new Date(points[points.length - 1].date));
-    return {line, area, gaps, startLabel, endLabel};
-}
+// ak-xaoh: buildTrendPaths (time-scaled, weekly/daily gap rule) moved to utils/trendPaths.
 
 /**
  * ak-2k93: Format a Kite trade timestamp into an IST HH:MM label.
@@ -381,8 +325,11 @@ const InvestmentsLanding = () => {
     }, [kiteState.orders.checked, kiteState.orders.data, kiteState.orders.loading, refreshOrders]);
 
     const [rangeDays, setRangeDays] = useState<number>(90);
+    // ak-xaoh: total line, or one line per asset from its own first snapshot.
+    const [trendView, setTrendView] = useState<"total" | "assets">("total");
     // ak-52lq review M1: "held" from the live summaries (hooks/useAllAssetTrend).
-    const trend: PortfolioTrendPoint[] | null = useAllAssetTrend(TREND_FETCH_DAYS);
+    const trendData = useAllAssetTrendData(trendFetchDays(rangeDays));
+    const trend: AllAssetTrendPoint[] | null = trendData?.points ?? null;
     // ak-j8tc (ak-cipj companion): open-reconciliation-issue count +
     // dialog open flag for the status-strip tile. Null until first
     // fetch resolves so we can distinguish "not yet checked" from
@@ -460,6 +407,7 @@ const InvestmentsLanding = () => {
         // `services/wealthDigestNormalizers.ts`. Date.parse treats it as
         // UTC midnight — sub-day TZ skew is harmless at this precision
         // (7/30/90 day windows).
+        if (rangeDays === TREND_ALL_DAYS) return pts;
         const cutoff = Date.now() - rangeDays * 86400000;
         return pts.filter((p) => {
             const t = Date.parse(p.date);
@@ -473,11 +421,20 @@ const InvestmentsLanding = () => {
         () => buildTrendPaths(trendSlice),
         [trendSlice, amountsHidden],
     );
+    // Review m2: per-asset lines from each asset's own rows, on the total's x range.
+    const assetPaths = useMemo(
+        () => (trendView === "assets" && trendData && trendSlice.length > 1
+            ? buildAssetPaths(trendData.series, trendSlice[0].date, trendSlice[trendSlice.length - 1].date)
+            : []),
+        [trendData, trendSlice, trendView],
+    );
+    // ak-xaoh: the backfill is weekly before 2026 — say so when the range shows any of it.
+    const trendHasWeekly = trendSlice.length > 0 && trendSlice[0].date < DAILY_SNAPSHOTS_FROM;
     const trendCold = trend !== null && trendSlice.length < 2;
     // ak-m49e (N4): the chosen range reaches back further than history is
     // recorded (one snapshot a day) — say so instead of implying a full range.
     const trendShort = useMemo(() => {
-        if (!trendSlice.length) return false;
+        if (!trendSlice.length || rangeDays === TREND_ALL_DAYS) return false;
         const first = Date.parse(trendSlice[0].date);
         const cutoff = Date.now() - rangeDays * 86400000;
         return Number.isFinite(first) && first - cutoff > 7 * 86400000;
@@ -770,7 +727,20 @@ const InvestmentsLanding = () => {
                                 : `Last ${RANGE_OPTS.find((r) => r.days === rangeDays)?.label ?? `${rangeDays}D`} · all assets`}
                         </span>
                         <span className={style.spacer}/>
-                        <div className={style.trendRangeToggle} role="tablist">
+                        <div className={style.trendRangeToggle} role="group" aria-label="Chart view">
+                            {([["total", "Total"], ["assets", "By asset"]] as const).map(([v, label]) => (
+                                <button
+                                    key={v}
+                                    type="button"
+                                    aria-pressed={trendView === v}
+                                    onClick={() => setTrendView(v)}
+                                    className={`${style.trendRangeOpt} ${trendView === v ? style.trendRangeOptActive : ""}`}
+                                >
+                                    {label}
+                                </button>
+                            ))}
+                        </div>
+                        <div className={style.trendRangeToggle} role="tablist" aria-label="Range">
                             {RANGE_OPTS.map((r) => (
                                 <button
                                     key={r.label}
@@ -787,12 +757,13 @@ const InvestmentsLanding = () => {
                     </div>
                     {trendShort && !trendCold && (
                         <span className={style.trendNote}>
-                            History builds one snapshot a day — this range isn't fully recorded yet, so it shows
-                            everything available.
+                            This range reaches back further than the recorded history, so it shows everything
+                            available.
                         </span>
                     )}
                     {trendPaths ? (
                         <>
+                            <div className={style.trendPlot}>
                             <svg
                                 viewBox="0 0 600 150"
                                 preserveAspectRatio="none"
@@ -804,6 +775,17 @@ const InvestmentsLanding = () => {
                                         <stop offset="1" stopColor="var(--color-accent)" stopOpacity="0"/>
                                     </linearGradient>
                                 </defs>
+                                {trendView === "assets" ? assetPaths.map((a) => (
+                                    <path
+                                        key={a.type}
+                                        d={a.path}
+                                        fill="none"
+                                        stroke={ASSET_COLOR[SNAPSHOT_ASSET_KEY[a.type]] ?? "var(--color-neutral-400)"}
+                                        strokeWidth="1.5"
+                                        vectorEffect="non-scaling-stroke"
+                                        strokeLinejoin="round"
+                                    />
+                                )) : (<>
                                 <path d={trendPaths.area} fill="url(#feff9r-tg)"/>
                                 {trendPaths.gaps && (
                                     <path
@@ -823,11 +805,54 @@ const InvestmentsLanding = () => {
                                     vectorEffect="non-scaling-stroke"
                                     strokeLinejoin="round"
                                 />
+                                {trendPaths.joins.map((j) => (
+                                    <line
+                                        key={j.date}
+                                        x1={j.x}
+                                        x2={j.x}
+                                        y1="0"
+                                        y2="150"
+                                        stroke="var(--color-neutral-500)"
+                                        strokeWidth="1"
+                                        vectorEffect="non-scaling-stroke"
+                                    />
+                                ))}
+                                </>)}
                             </svg>
+                            {/* Review M1: an asset's first snapshot is a change of composition,
+                                not a gain — the line breaks here and says so. */}
+                            {trendView === "total" && trendPaths.joins.map((j) => (
+                                <span
+                                    key={j.date}
+                                    className={`${style.trendJoinLabel} ${j.x > 420 ? style.trendJoinLabelLeft : ""}`}
+                                    style={{left: `${(j.x / 600) * 100}%`}}
+                                >
+                                    {j.types.map((t) => ASSET_LABEL[SNAPSHOT_ASSET_KEY[t]] ?? t).join(", ")} added from here
+                                </span>
+                            ))}
+                            </div>
+                            {trendView === "assets" && assetPaths.length > 0 && (
+                                <div className={style.trendAssetLegend}>
+                                    {assetPaths.map((a) => {
+                                        const key = SNAPSHOT_ASSET_KEY[a.type];
+                                        return (
+                                            <span key={a.type} className={style.trendAssetLegendItem}>
+                                                <span
+                                                    className={style.trendAssetSwatch}
+                                                    style={{background: ASSET_COLOR[key] ?? "var(--color-neutral-400)"}}
+                                                    aria-hidden
+                                                />
+                                                {ASSET_LABEL[key] ?? a.type}
+                                            </span>
+                                        );
+                                    })}
+                                    <span className={style.trendAssetLegendNote}>each from its own first snapshot · scale from ₹0</span>
+                                </div>
+                            )}
                             <div className={style.trendFooter}>
                                 <span>{trendPaths.startLabel}</span>
                                 <span className={style.trendFooterCenter}>
-                                    {TREND_GAP_NOTE}
+                                    {trendHasWeekly ? `Weekly points before 2026, daily after · ${TREND_GAP_NOTE}` : TREND_GAP_NOTE}
                                 </span>
                                 <span>{trendPaths.endLabel}</span>
                             </div>

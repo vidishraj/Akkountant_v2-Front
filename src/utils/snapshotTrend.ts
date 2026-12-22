@@ -20,6 +20,21 @@
 //  - NOT held now: expected between its first and last row (sold after).
 //  - held set UNKNOWN (summaries not loaded): every type is treated as held
 //    (gaps rather than a possible fake drop).
+//
+// ak-xaoh: so an asset contributes from its OWN first snapshot — the total on
+// a date before an asset existed is the sum of the assets that did (no day is
+// dropped for an asset that hadn't started). The backfill (BE ak-8kp4) writes
+// WEEKLY rows (Fridays) before 2026-01-01 and DAILY rows after; points stay on
+// those dates (never interpolated to daily) and `byType` carries each asset's
+// value on a kept date so a per-asset view adds up to the total exactly.
+//
+// ak-xaoh review M1: an asset whose snapshots START mid-series (e.g. the NPS
+// backfill begins 2026-01-01 though NPS was held earlier) would make the
+// total jump. `added` lists the assets that first appear on a point, so the
+// Total chart breaks its line there and marks it ("<asset> added from here")
+// instead of joining across a change of composition. `series` carries every
+// asset's own priced rows (not limited to the kept total days) for the
+// per-asset view.
 
 import type {PortfolioTrendPoint} from "../services/wealthDigestNormalizers.ts";
 
@@ -35,16 +50,53 @@ export interface AllAssetTrendPoint extends PortfolioTrendPoint {
     invested: number;
     /** Asset types summed into this point, sorted. */
     types: string[];
+    /** ak-xaoh: currentValue per asset type on this date (₹, 2dp); value = Σ byType exactly. */
+    byType: Record<string, number>;
+    /**
+     * ak-xaoh review M1: asset types first seen on this point (absent from every
+     * earlier kept point). Empty on the first point. The total must not be joined
+     * across such a point — the step is a change of composition, not a gain.
+     */
+    added: string[];
+}
+
+export interface AssetSeriesPoint {
+    date: string;
+    value: number;
 }
 
 export interface AllAssetTrend {
     points: AllAssetTrendPoint[];
     /** Dates that had rows but were left out (an asset missing that day). */
     omitted: string[];
+    /**
+     * ak-xaoh review m2: each asset's own priced rows (₹0-with-invested rows
+     * dropped), date-sorted, windowed like `points` — NOT limited to the days
+     * kept for the total, so one asset's missing day doesn't drop the others.
+     */
+    series: Record<string, AssetSeriesPoint[]>;
 }
 
 /** Days fetched before the visible window so its left edge has history. */
 export const TREND_LEAD_IN_DAYS = 31;
+
+/** ak-xaoh: `days` value meaning "the whole recorded history" (no dateFrom). */
+export const TREND_ALL_DAYS = 0;
+
+/** ak-xaoh: snapshot rows before this date are weekly (BE ak-8kp4 backfill), daily from it. */
+export const DAILY_SNAPSHOTS_FROM = "2026-01-01";
+
+/**
+ * ak-xaoh: the grid spacing expected after a point on `date` — 7 days in the
+ * weekly era (incl. the step into the daily era), else 1. A wider step between
+ * two kept points is a gap (a day was left out), drawn dashed.
+ */
+export const expectedStepDays = (date: string): number => (date < DAILY_SNAPSHOTS_FROM ? 7 : 1);
+
+/** ak-xaoh: true when consecutive points `a` → `b` skip at least one expected grid date. */
+export function isTrendGap(a: string, b: string): boolean {
+    return dayNo(b) - dayNo(a) > expectedStepDays(a);
+}
 
 export interface TrendOptions {
     /** Snapshot investmentTypes held now (live summaries); null = unknown → all held. */
@@ -54,7 +106,10 @@ export interface TrendOptions {
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const dayNo = (d: string): number => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 86_400_000;
+const round2 = (n: number): number => Math.round(n * 100) / 100;
+function dayNo(d: string): number {
+    return Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 86_400_000;
+}
 const num = (v: unknown): number | null => {
     const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
     return Number.isFinite(n) ? n : null;
@@ -103,11 +158,20 @@ export function aggregateSnapshotTrend(rows: SnapshotRow[], opts: TrendOptions =
         last.set(r.investmentType, Math.max(last.get(r.investmentType) ?? d, d));
     }
     const dates = [...byDate.keys()].filter((d) => byDate.get(d)!.size > 0).sort();
-    if (dates.length === 0) return {points: [], omitted: []};
+    if (dates.length === 0) return {points: [], omitted: [], series: {}};
+    const w = opts.windowStart ?? "";
+    const series: Record<string, AssetSeriesPoint[]> = {};
+    for (const date of dates) {
+        if (date < w) continue;
+        for (const [type, r] of byDate.get(date)!) {
+            (series[type] ??= []).push({date, value: round2(r.currentValue)});
+        }
+    }
     const newest = dayNo(dates[dates.length - 1]);
 
     const points: AllAssetTrendPoint[] = [];
     const omitted: string[] = [];
+    const seen = new Set<string>();
     for (const date of dates) {
         const d = dayNo(date);
         const have = byDate.get(date)!;
@@ -124,24 +188,29 @@ export function aggregateSnapshotTrend(rows: SnapshotRow[], opts: TrendOptions =
             omitted.push(date);
             continue;
         }
+        // Review m1: each asset's value is rounded to paise ONCE; the total is
+        // the sum of those (the final round2 only clears float noise — a sum of
+        // 2dp amounts is itself 2dp), so value = Σ byType exactly.
         let value = 0;
         let invested = 0;
-        for (const r of have.values()) {
-            value += r.currentValue;
-            invested += r.totalInvested;
+        const byType: Record<string, number> = {};
+        for (const [type, r] of have) {
+            byType[type] = round2(r.currentValue);
+            value += byType[type];
+            invested += round2(r.totalInvested);
         }
-        points.push({
-            date,
-            value: Math.round(value * 100) / 100,
-            invested: Math.round(invested * 100) / 100,
-            types: [...have.keys()].sort(),
-        });
+        const types = [...have.keys()].sort();
+        const added = points.length === 0 ? [] : types.filter((t) => !seen.has(t));
+        for (const t of types) seen.add(t);
+        points.push({date, value: round2(value), invested: round2(invested), types, byType, added});
     }
-    if (opts.windowStart) {
-        const w = opts.windowStart;
-        return {points: points.filter((p) => p.date >= w), omitted: omitted.filter((d) => d >= w)};
+    if (w) {
+        // A first appearance before the window is history, not a step inside it.
+        const vis = points.filter((p) => p.date >= w);
+        if (vis.length && vis[0].added.length) vis[0] = {...vis[0], added: []};
+        return {points: vis, omitted: omitted.filter((d) => d >= w), series};
     }
-    return {points, omitted};
+    return {points, omitted, series};
 }
 
 /** YYYY-MM-DD in IST, `daysBack` days before `now`. */

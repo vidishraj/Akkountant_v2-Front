@@ -219,6 +219,54 @@
     text-align: center;
 }
 
+/* ak-xaoh: per-asset trend legend. */
+.trendPlot {
+    position: relative;
+}
+
+/* ak-xaoh review M1: "<asset> added from here" at an asset's first snapshot. */
+.trendJoinLabel {
+    position: absolute;
+    top: 0;
+    padding-left: 4px;
+    font-size: 10px;
+    line-height: 1.2;
+    white-space: nowrap;
+    color: var(--color-neutral-400);
+    pointer-events: none;
+}
+
+.trendJoinLabelLeft {
+    padding-left: 0;
+    padding-right: 4px;
+    transform: translateX(-100%);
+}
+
+.trendAssetLegend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+    font-size: 11px;
+    color: var(--color-neutral-400);
+}
+
+.trendAssetLegendItem {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.trendAssetSwatch {
+    width: 10px;
+    height: 2px;
+    border-radius: 1px;
+}
+
+.trendAssetLegendNote {
+    color: var(--color-neutral-500);
+}
+
 .trendCold {
     height: 150px;
     display: flex;

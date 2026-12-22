@@ -5,6 +5,7 @@ import {hasSummaryData, type SummaryKey} from "../utils/portfolioTotals";
 import {
     aggregateSnapshotTrend,
     heldSnapshotTypes,
+    type AllAssetTrend,
     type AllAssetTrendPoint,
     type SnapshotRow,
 } from "../utils/snapshotTrend";
@@ -17,14 +18,24 @@ import {
  * have loaded, every asset seen is treated as held.
  *
  * Returns null while the rows are loading; [] when there's no history.
+ * ak-xaoh: `days` = TREND_ALL_DAYS (0) loads the whole recorded history.
  */
 export function useAllAssetTrend(days: number): AllAssetTrendPoint[] | null {
+    return useAllAssetTrendData(days)?.points ?? null;
+}
+
+/**
+ * ak-xaoh: the full aggregate (points + omitted + per-asset `series`).
+ * Review m4: on a change of `days` the previous rows stay until the new ones
+ * arrive (no blank chart on a range switch); the All payload is cached in
+ * fetchSnapshotRows, so 3Y / 5Y / All slice it without a refetch.
+ */
+export function useAllAssetTrendData(days: number): AllAssetTrend | null {
     const {state} = useMSNContext();
     const [data, setData] = useState<{rows: SnapshotRow[]; windowStart: string} | null>(null);
 
     useEffect(() => {
         let live = true;
-        setData(null);
         fetchSnapshotRows(days)
             .then((d) => {
                 if (live) setData(d);
@@ -46,7 +57,7 @@ export function useAllAssetTrend(days: number): AllAssetTrendPoint[] | null {
     );
 
     return useMemo(
-        () => (data ? aggregateSnapshotTrend(data.rows, {held, windowStart: data.windowStart || undefined}).points : null),
+        () => (data ? aggregateSnapshotTrend(data.rows, {held, windowStart: data.windowStart || undefined}) : null),
         [data, held],
     );
 }
