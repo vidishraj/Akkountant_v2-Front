@@ -9,7 +9,15 @@ import type {AllAssetTrendPoint} from "../../services/wealthDigestService.ts";
 import {useAllAssetTrendData} from "../../hooks/useAllAssetTrend.ts";
 import {useLoadedMsnLists} from "../../hooks/useLoadedMsnLists.ts";
 import {aggregateDayChange} from "../../utils/dayChange.ts";
-import {DAILY_SNAPSHOTS_FROM, SNAPSHOT_TYPE, TREND_ALL_DAYS, TREND_EMPTY_HINT, TREND_GAP_NOTE} from "../../utils/snapshotTrend.ts";
+import {
+    DAILY_SNAPSHOTS_FROM,
+    daysBetween,
+    SNAPSHOT_TYPE,
+    TREND_ALL_DAYS,
+    TREND_EMPTY_HINT,
+    TREND_GAP_NOTE,
+    trendRangeStart,
+} from "../../utils/snapshotTrend.ts";
 import {buildAssetPaths, buildTrendPaths} from "../../utils/trendPaths.ts";
 import {epgReturnMetric, portfolioDayChange} from "../../utils/serverInvestments.ts";
 import KiteSyncDialog from "../../components/KiteSync/KiteSyncDialog.tsx";
@@ -106,17 +114,22 @@ const ASSET_LABEL: Record<string, string> = {
 // ak-m49e (N2) + ak-xaoh: range chips 30D / 90D / 1Y / 3Y / 5Y / All. Up to 1Y
 // one 365-day fetch; beyond it the whole history once (the backfill is weekly
 // before 2026, so it's a few thousand rows). The client slices by calendar days.
+// ak-8f1u: `days` is the chip's id; Y ranges cut at calendar years (`years`),
+// D ranges at calendar days (snapshotTrend.trendRangeStart). The ≤1Y fetch is
+// 366 days so a leap-year 1Y window is never short a day.
 const TREND_YEAR_DAYS = 365;
-const RANGE_OPTS: {label: string; days: number}[] = [
+const TREND_YEAR_FETCH_DAYS = 366;
+const RANGE_OPTS: {label: string; days: number; years?: number}[] = [
     {label: "30D", days: 30},
     {label: "90D", days: 90},
-    {label: "1Y", days: 365},
-    {label: "3Y", days: 3 * 365},
-    {label: "5Y", days: 5 * 365},
+    {label: "1Y", days: 365, years: 1},
+    {label: "3Y", days: 3 * 365, years: 3},
+    {label: "5Y", days: 5 * 365, years: 5},
     {label: "All", days: TREND_ALL_DAYS},
 ];
 const trendFetchDays = (rangeDays: number): number =>
-    rangeDays !== TREND_ALL_DAYS && rangeDays <= TREND_YEAR_DAYS ? TREND_YEAR_DAYS : TREND_ALL_DAYS;
+    rangeDays !== TREND_ALL_DAYS && rangeDays <= TREND_YEAR_DAYS ? TREND_YEAR_FETCH_DAYS : TREND_ALL_DAYS;
+const rangeOpt = (rangeDays: number) => RANGE_OPTS.find((r) => r.days === rangeDays) ?? {days: rangeDays};
 
 /** ak-xaoh: snapshot investmentType → landing asset key (for the per-asset colours / labels). */
 const SNAPSHOT_ASSET_KEY: Record<string, string> = Object.fromEntries(
@@ -330,6 +343,8 @@ const InvestmentsLanding = () => {
     // ak-52lq review M1: "held" from the live summaries (hooks/useAllAssetTrend).
     const trendData = useAllAssetTrendData(trendFetchDays(rangeDays));
     const trend: AllAssetTrendPoint[] | null = trendData?.points ?? null;
+    // ak-8f1u: the previous range's rows are on screen while this range loads.
+    const trendLoading = trendData?.stale ?? false;
     // ak-j8tc (ak-cipj companion): open-reconciliation-issue count +
     // dialog open flag for the status-strip tile. Null until first
     // fetch resolves so we can distinguish "not yet checked" from
@@ -403,16 +418,10 @@ const InvestmentsLanding = () => {
         // ranges (zero points in-window) still fall through to the
         // existing `trendCold` branch via the `< 2` length check below.
         //
-        // `.date` is `YYYY-MM-DD` IST per `PortfolioTrendPoint` in
-        // `services/wealthDigestNormalizers.ts`. Date.parse treats it as
-        // UTC midnight — sub-day TZ skew is harmless at this precision
-        // (7/30/90 day windows).
-        if (rangeDays === TREND_ALL_DAYS) return pts;
-        const cutoff = Date.now() - rangeDays * 86400000;
-        return pts.filter((p) => {
-            const t = Date.parse(p.date);
-            return Number.isFinite(t) && t >= cutoff;
-        });
+        // ak-8f1u: `.date` is `YYYY-MM-DD` IST, so the cutoff is an IST day
+        // string too (calendar years for Y chips) and compared as a string.
+        const start = trendRangeStart(rangeOpt(rangeDays));
+        return start ? pts.filter((p) => p.date >= start) : pts;
     }, [trend, rangeDays]);
 
     // ak-glom (M2): the axis labels are formatted money → re-run on the switch.
@@ -430,14 +439,13 @@ const InvestmentsLanding = () => {
     );
     // ak-xaoh: the backfill is weekly before 2026 — say so when the range shows any of it.
     const trendHasWeekly = trendSlice.length > 0 && trendSlice[0].date < DAILY_SNAPSHOTS_FROM;
-    const trendCold = trend !== null && trendSlice.length < 2;
+    const trendCold = trend !== null && !trendLoading && trendSlice.length < 2;
     // ak-m49e (N4): the chosen range reaches back further than history is
     // recorded (one snapshot a day) — say so instead of implying a full range.
     const trendShort = useMemo(() => {
-        if (!trendSlice.length || rangeDays === TREND_ALL_DAYS) return false;
-        const first = Date.parse(trendSlice[0].date);
-        const cutoff = Date.now() - rangeDays * 86400000;
-        return Number.isFinite(first) && first - cutoff > 7 * 86400000;
+        const start = trendRangeStart(rangeOpt(rangeDays));
+        if (!trendSlice.length || !start) return false;
+        return daysBetween(start, trendSlice[0].date) > 7;
     }, [trendSlice, rangeDays]);
 
     const allocation = useMemo(() => {
@@ -747,15 +755,16 @@ const InvestmentsLanding = () => {
                                     type="button"
                                     role="tab"
                                     aria-selected={rangeDays === r.days}
+                                    aria-busy={rangeDays === r.days && trendLoading}
                                     onClick={() => setRangeDays(r.days)}
-                                    className={`${style.trendRangeOpt} ${rangeDays === r.days ? style.trendRangeOptActive : ""}`}
+                                    className={`${style.trendRangeOpt} ${rangeDays === r.days ? style.trendRangeOptActive : ""} ${rangeDays === r.days && trendLoading ? style.trendRangeOptLoading : ""}`}
                                 >
                                     {r.label}
                                 </button>
                             ))}
                         </div>
                     </div>
-                    {trendShort && !trendCold && (
+                    {trendShort && !trendCold && !trendLoading && (
                         <span className={style.trendNote}>
                             This range reaches back further than the recorded history, so it shows everything
                             available.
@@ -763,7 +772,10 @@ const InvestmentsLanding = () => {
                     )}
                     {trendPaths ? (
                         <>
-                            <div className={style.trendPlot}>
+                            <div
+                                className={`${style.trendPlot} ${trendLoading ? style.trendPlotLoading : ""}`}
+                                aria-busy={trendLoading}
+                            >
                             <svg
                                 viewBox="0 0 600 150"
                                 preserveAspectRatio="none"
@@ -776,15 +788,15 @@ const InvestmentsLanding = () => {
                                     </linearGradient>
                                 </defs>
                                 {trendView === "assets" ? assetPaths.map((a) => (
-                                    <path
-                                        key={a.type}
-                                        d={a.path}
-                                        fill="none"
-                                        stroke={ASSET_COLOR[SNAPSHOT_ASSET_KEY[a.type]] ?? "var(--color-neutral-400)"}
-                                        strokeWidth="1.5"
-                                        vectorEffect="non-scaling-stroke"
-                                        strokeLinejoin="round"
-                                    />
+                                    <g key={a.type} stroke={ASSET_COLOR[SNAPSHOT_ASSET_KEY[a.type]] ?? "var(--color-neutral-400)"} fill="none">
+                                        {a.path && (
+                                            <path d={a.path} strokeWidth="1.5" vectorEffect="non-scaling-stroke" strokeLinejoin="round"/>
+                                        )}
+                                        {/* ak-8f1u: a one-point segment shows as a dot. */}
+                                        {a.dots && (
+                                            <path d={a.dots} strokeWidth="5" vectorEffect="non-scaling-stroke" strokeLinecap="round"/>
+                                        )}
+                                    </g>
                                 )) : (<>
                                 <path d={trendPaths.area} fill="url(#feff9r-tg)"/>
                                 {trendPaths.gaps && (
@@ -805,6 +817,16 @@ const InvestmentsLanding = () => {
                                     vectorEffect="non-scaling-stroke"
                                     strokeLinejoin="round"
                                 />
+                                {trendPaths.dots && (
+                                    <path
+                                        d={trendPaths.dots}
+                                        fill="none"
+                                        stroke="var(--color-accent)"
+                                        strokeWidth="5"
+                                        vectorEffect="non-scaling-stroke"
+                                        strokeLinecap="round"
+                                    />
+                                )}
                                 {trendPaths.joins.map((j) => (
                                     <line
                                         key={j.date}

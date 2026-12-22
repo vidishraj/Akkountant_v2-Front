@@ -10,6 +10,10 @@ import {
     isTrendGap,
     istDateDaysAgo,
     readSnapshotRows,
+    daysBetween,
+    istDateYearsAgo,
+    trendRangeStart,
+    TREND_ALL_DAYS,
     type SnapshotRow,
     type TrendOptions,
 } from "./snapshotTrend.ts";
@@ -216,6 +220,17 @@ check("series is windowed like points",
         EPF: [{date: "2026-01-01", value: 500}, {date: "2026-01-02", value: 500}],
         NPS: [{date: "2026-01-01", value: 800}, {date: "2026-01-02", value: 800}],
     });
+
+// ── ak-8f1u: calendar-exact range starts (IST day strings) ──
+const noonIst = new Date("2026-12-22T06:30:00Z"); // 12:00 IST
+check("3Y = same calendar day 3 years back (not 3×365 days)", istDateYearsAgo(3, noonIst), "2023-12-22");
+check("5Y crosses leap days and still lands on the calendar day", istDateYearsAgo(5, noonIst), "2021-12-22");
+check("29 Feb → 28 Feb in a non-leap target year", istDateYearsAgo(1, new Date("2028-02-29T06:30:00Z")), "2027-02-28");
+check("years use the IST date (20:00 UTC 31 Dec is 1 Jan IST)", istDateYearsAgo(1, new Date("2026-12-31T20:00:00Z")), "2026-01-01");
+check("range starts: 90D days, 3Y calendar, All empty",
+    [trendRangeStart({days: 90}, noonIst), trendRangeStart({days: 1095, years: 3}, noonIst), trendRangeStart({days: TREND_ALL_DAYS}, noonIst)],
+    ["2026-09-23", "2023-12-22", ""]);
+check("3 calendar years back here is 1096 days (one leap day), not 1095", daysBetween(istDateYearsAgo(3, noonIst), "2026-12-22"), 1096);
 
 // Grid spacing + gap rule.
 check("expected step: 7 before 2026, 1 after", [expectedStepDays("2025-12-26"), expectedStepDays("2026-01-01")], [7, 1]);

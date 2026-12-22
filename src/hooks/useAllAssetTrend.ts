@@ -29,19 +29,21 @@ export function useAllAssetTrend(days: number): AllAssetTrendPoint[] | null {
  * Review m4: on a change of `days` the previous rows stay until the new ones
  * arrive (no blank chart on a range switch); the All payload is cached in
  * fetchSnapshotRows, so 3Y / 5Y / All slice it without a refetch.
+ * ak-8f1u: `stale` is true while those previous rows (fetched for another
+ * `days`) are shown and the new fetch is still in flight.
  */
-export function useAllAssetTrendData(days: number): AllAssetTrend | null {
+export function useAllAssetTrendData(days: number): (AllAssetTrend & {stale: boolean}) | null {
     const {state} = useMSNContext();
-    const [data, setData] = useState<{rows: SnapshotRow[]; windowStart: string} | null>(null);
+    const [data, setData] = useState<{days: number; rows: SnapshotRow[]; windowStart: string} | null>(null);
 
     useEffect(() => {
         let live = true;
         fetchSnapshotRows(days)
             .then((d) => {
-                if (live) setData(d);
+                if (live) setData({days, ...d});
             })
             .catch(() => {
-                if (live) setData({rows: [], windowStart: ""});
+                if (live) setData({days, rows: [], windowStart: ""});
             });
         return () => {
             live = false;
@@ -56,8 +58,9 @@ export function useAllAssetTrendData(days: number): AllAssetTrend | null {
         [state.summaries, state.summaryStatus],
     );
 
-    return useMemo(
+    const agg = useMemo(
         () => (data ? aggregateSnapshotTrend(data.rows, {held, windowStart: data.windowStart || undefined}) : null),
         [data, held],
     );
+    return useMemo(() => (agg && data ? {...agg, stale: data.days !== days} : null), [agg, data, days]);
 }

@@ -38,6 +38,12 @@ export interface TrendPaths {
     gaps: string;
     /** Points where an asset first appears: never joined across. */
     joins: TrendJoin[];
+    /**
+     * ak-8f1u: zero-length subpaths ("Mx,yLx,y") for runs of ONE point (e.g.
+     * a new asset on the latest day) — drawn with a round cap so the point
+     * shows as a dot instead of nothing.
+     */
+    dots: string;
     startLabel: string;
     endLabel: string;
 }
@@ -45,6 +51,8 @@ export interface TrendPaths {
 export interface AssetPath {
     type: string;
     path: string;
+    /** ak-8f1u: dots for the asset's one-point segments (see TrendPaths.dots). */
+    dots: string;
 }
 
 const ms = (d: string): number => Date.parse(`${d}T00:00:00Z`);
@@ -91,9 +99,12 @@ export function buildTrendPaths(points: TrendPathPoint[], width = 600, height = 
     const closeSeg = () => {
         if (seg.length > 1) lineSegments.push("M" + seg.map(xy).join("L"));
     };
+    const dots: string[] = [];
     const closeRun = () => {
         if (run.length > 1) {
             areas.push(`M${run[0].x},${height}L${run.map(xy).join("L")}L${run[run.length - 1].x},${height}Z`);
+        } else {
+            dots.push(`M${xy(run[0])}L${xy(run[0])}`);
         }
     };
     for (let i = 1; i < coords.length; i++) {
@@ -125,6 +136,7 @@ export function buildTrendPaths(points: TrendPathPoint[], width = 600, height = 
         area: areas.join(" "),
         gaps: gapSegments.join(" "),
         joins,
+        dots: dots.join(" "),
         ...trendDateLabels(points[0].date, points[points.length - 1].date),
     };
 }
@@ -160,16 +172,19 @@ export function buildAssetPaths(
     const out: AssetPath[] = [];
     for (const [t, pts] of inRange) {
         const segs: string[] = [];
+        const dots: string[] = [];
         let cur: string[] = [];
+        const close = () => {
+            if (cur.length > 1) segs.push("M" + cur.join("L"));
+            else if (cur.length === 1) dots.push(`M${cur[0]}L${cur[0]}`);
+            cur = [];
+        };
         for (let i = 0; i < pts.length; i++) {
-            if (i > 0 && isTrendGap(pts[i - 1].date, pts[i].date)) {
-                if (cur.length > 1) segs.push("M" + cur.join("L"));
-                cur = [];
-            }
+            if (i > 0 && isTrendGap(pts[i - 1].date, pts[i].date)) close();
             cur.push(`${x(pts[i].date).toFixed(1)},${y(pts[i].value)}`);
         }
-        if (cur.length > 1) segs.push("M" + cur.join("L"));
-        if (segs.length) out.push({type: t, path: segs.join(" ")});
+        close();
+        out.push({type: t, path: segs.join(" "), dots: dots.join(" ")});
     }
     return out;
 }

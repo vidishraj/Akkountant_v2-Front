@@ -222,6 +222,25 @@
 /* ak-xaoh: per-asset trend legend. */
 .trendPlot {
     position: relative;
+    transition: opacity 0.15s;
+}
+
+/* ak-8f1u: the previous range stays drawn, dimmed, while the chosen one loads. */
+.trendPlotLoading {
+    opacity: 0.45;
+}
+
+.trendRangeOptLoading {
+    animation: trendChipPulse 1s ease-in-out infinite alternate;
+}
+
+@keyframes trendChipPulse {
+    from { opacity: 1; }
+    to { opacity: 0.45; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .trendRangeOptLoading { animation: none; opacity: 0.6; }
 }
 
 /* ak-xaoh review M1: "<asset> added from here" at an asset's first snapshot. */

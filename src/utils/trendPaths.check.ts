@@ -55,7 +55,8 @@ const raw = buildAssetPaths({
     B: [{date: "2026-01-01", value: 2}, {date: "2026-01-02", value: 2}, {date: "2026-01-04", value: 2}],
 }, "2026-01-01", "2026-01-04");
 check("A stays one solid line through B's missing day (4 points)", [raw[0].type, raw[0].path.split("M").length - 1, xs(raw[0].path).length], ["A", 1, 4]);
-check("B alone breaks at its own missing day", raw[1].path.split("M").length - 1, 1 /* 2 pts then 1 pt: second run too short to draw */);
+check("B alone breaks at its own missing day: a 2-point line + a dot for the lone point",
+    [raw[1].path.split("M").length - 1, raw[1].dots, raw[0].dots], [1, "M600.0,88.0L600.0,88.0", ""]);
 check("rows outside [first, last] are clipped", xs(buildAssetPaths({A: [{date: "2025-12-31", value: 1}, {date: "2026-01-01", value: 1}, {date: "2026-01-02", value: 1}, {date: "2026-01-03", value: 1}]}, "2026-01-01", "2026-01-02")[0].path), [0, 600]);
 
 // Review M1: late-starting asset. Stocks+EPF weekly to 2025-12-26 (1500), NPS
@@ -74,6 +75,16 @@ check("area is split into two closed runs", late.area.split("Z").filter(Boolean)
 check("join x is on the time scale (600 * 20/22)", late.joins[0].x, Number((600 * 20 / 22).toFixed(1)));
 check("an `added` on the first point is ignored (nothing to join from)",
     buildTrendPaths([{date: "2026-01-01", value: 1, added: ["A"]}, {date: "2026-01-02", value: 2}])!.joins, []);
+
+// ak-8f1u: a run of ONE point draws a dot (zero-length round-capped subpath).
+const newest = buildTrendPaths([
+    {date: "2026-01-01", value: 100}, {date: "2026-01-02", value: 100}, {date: "2026-01-03", value: 180, added: ["NPS"]},
+])!;
+check("new asset on the latest day: that point is a dot (x 600), not missing",
+    [newest.dots.startsWith("M600.0,"), newest.dots.split("L")[0] === "M" + newest.dots.split("L")[1], newest.line.split("M").length - 1], [true, true, 1]);
+check("multi-point runs make no dots", late.dots, "");
+const lone = buildAssetPaths({A: [{date: "2026-01-01", value: 5}, {date: "2026-01-02", value: 5}], N: [{date: "2026-01-02", value: 5}]}, "2026-01-01", "2026-01-02");
+check("an asset with one point in range is kept, as a dot", lone.map((p) => [p.type, p.path === "", p.dots.startsWith("M600.0,")]), [["A", false, false], ["N", true, true]]);
 
 if (failures > 0) {
     console.log(`\n${failures} trendPaths check(s) FAILED`);

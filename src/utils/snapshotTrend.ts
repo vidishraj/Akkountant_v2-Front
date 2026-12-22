@@ -219,6 +219,32 @@ export function istDateDaysAgo(daysBack: number, now: Date = new Date()): string
     return ist.toISOString().slice(0, 10);
 }
 
+/**
+ * ak-8f1u: YYYY-MM-DD in IST, `years` calendar years before `now` (not
+ * 365-day years). 29 Feb with no 29 Feb in the target year → 28 Feb.
+ */
+export function istDateYearsAgo(years: number, now: Date = new Date()): string {
+    const today = istDateDaysAgo(0, now);
+    const y = +today.slice(0, 4) - years;
+    const m = +today.slice(5, 7);
+    const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const d = Math.min(+today.slice(8, 10), lastDay);
+    return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
+
+/**
+ * ak-8f1u: first visible date (YYYY-MM-DD, IST) for a range chip — calendar
+ * years when `years` is set, else `days` calendar days; "" for the whole
+ * history. Compare against point dates as strings (both IST day strings).
+ */
+export function trendRangeStart(range: {days: number; years?: number}, now: Date = new Date()): string {
+    if (range.days === TREND_ALL_DAYS) return "";
+    return range.years ? istDateYearsAgo(range.years, now) : istDateDaysAgo(range.days, now);
+}
+
+/** Whole days from `a` to `b` (YYYY-MM-DD). */
+export const daysBetween = (a: string, b: string): number => dayNo(b) - dayNo(a);
+
 /** Shared copy for the trend charts (landing, digest). */
 export const TREND_GAP_NOTE = "Dashed = days an asset had no price, left out (never filled in)";
 export const TREND_EMPTY_HINT =
