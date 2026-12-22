@@ -193,14 +193,18 @@ export interface ReviewItemView {
     /** null = that count failed to load. */
     count: number | null;
     label: string;
-    href: string;
+    /** null = nothing to open in the app (e.g. a server-side fix); render as plain text. */
+    href: string | null;
 }
 
 /** key → [singular, plural, where to go]. Unknown keys still show, generically.
  * m5: each points at the screen that resolves it (deep links consumed by Transactions). */
 const TRANSFER_REVIEW_HREF = "/transactions?review=transfers";
 const STATEMENTS_HREF = "/transactions?statements=attention";
-const REVIEW_LABELS: Record<string, [string, string, string]> = {
+const REVIEW_LABELS: Record<string, [string, string, string | null]> = {
+    // ak-1bkb (BE ak-syjw): the server's AI sign-in expired; fixed by running
+    // 'claude login' on the server, not in the app, so there's no link.
+    ai_sign_in_needed: ["AI assistant sign-in expired on the server", "AI assistant sign-in expired on the server", null],
     transfer_pairs_suggested: ["transfer pair to confirm", "transfer pairs to confirm", TRANSFER_REVIEW_HREF],
     statement_emails_needing_attention: ["statement email needs attention", "statement emails need attention", STATEMENTS_HREF],
     statement_emails_aged_out: ["failed statement email past the retry window", "failed statement emails past the retry window", STATEMENTS_HREF],

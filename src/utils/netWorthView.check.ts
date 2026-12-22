@@ -184,6 +184,14 @@ check("money in accounts: malformed → null (tile hidden)", [moneyInAccountsVie
 check("balance text: no '+', overdrawn '−', unknown '—'",
     [balanceText(1500, (n) => n.toFixed(2)), balanceText(-20, (n) => n.toFixed(2)), balanceText(null, String)], ["₹1500.00", "−₹20.00", "—"]);
 
+// ── ak-1bkb (BE ak-syjw): server AI sign-in expired ──
+const ai = reviewItemsView({items: [{key: "ai_sign_in_needed", count: 1, unit: "sign-ins", basis: "new"}], total: 1})!;
+check("ai_sign_in_needed: proper label, no link", [ai.items[0].label, ai.items[0].href, ai.total],
+    ["AI assistant sign-in expired on the server", null, 1]);
+check("ai_sign_in_needed count 0 → hidden", reviewItemsView({items: [{key: "ai_sign_in_needed", count: 0, unit: "sign-ins"}], total: 0})!.items.length, 0);
+check("unknown keys still generic with /home", reviewItemsView({items: [{key: "new_thing", count: 2, unit: "u"}], total: 2})!.items[0],
+    {key: "new_thing", count: 2, label: "new thing", href: "/home"});
+
 if (failures > 0) {
     console.log(`\n${failures} netWorthView check(s) FAILED`);
     process.exit(1);

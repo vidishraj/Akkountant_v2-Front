@@ -125,24 +125,37 @@ export const ReviewHub: React.FC = () => {
                 <span className={styles.hint}>Nothing waiting for you</span>
             ) : (
                 <ul className={styles.list}>
-                    {data.items.map((i) => (
-                        <li key={i.key}>
-                            <a
-                                href={i.href}
-                                className={styles.item}
-                                onClick={(e) => {
-                                    e.preventDefault();
-                                    navigate(i.href);
-                                }}
-                            >
+                    {data.items.map((i) => {
+                        const body = (
+                            <>
                                 <span className={styles.itemCount}>{i.count ?? "—"}</span>
                                 <span className={styles.itemLabel}>
                                     {i.label}{i.count === null ? " · couldn't load" : ""}
                                 </span>
-                                <i className="ph ph-caret-right" aria-hidden="true"/>
-                            </a>
-                        </li>
-                    ))}
+                            </>
+                        );
+                        const href = i.href;
+                        return (
+                            <li key={i.key}>
+                                {/* ak-1bkb: an item with nothing to open (a server-side fix) is plain text. */}
+                                {href === null ? (
+                                    <span className={`${styles.item} ${styles.itemStatic}`}>{body}</span>
+                                ) : (
+                                    <a
+                                        href={href}
+                                        className={styles.item}
+                                        onClick={(e) => {
+                                            e.preventDefault();
+                                            navigate(href);
+                                        }}
+                                    >
+                                        {body}
+                                        <i className="ph ph-caret-right" aria-hidden="true"/>
+                                    </a>
+                                )}
+                            </li>
+                        );
+                    })}
                 </ul>
             )}
         </section>

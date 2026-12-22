@@ -134,6 +134,11 @@
     }
 }
 
+// ak-1bkb: a review item with no in-app action (no hover affordance).
+.itemStatic:hover {
+    background: color-mix(in srgb, var(--color-text) 3%, transparent);
+}
+
 .itemCount {
     min-width: 22px;
     font-size: 13px;
