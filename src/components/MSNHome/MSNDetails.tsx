@@ -18,6 +18,7 @@ import {
 import {staleNote} from "../../utils/portfolioTotals.ts";
 import {DELETE_UNCHECKED_LABEL, KITE_UNVERIFIABLE_NOTE} from "../../utils/holdingDelete.ts";
 import style from "./MSNDetails.module.scss";
+import StockTechnicals from "./StockTechnicals.tsx";
 import {TRANSACTIONS_TEXT, transactionsTabState} from "../../utils/holdingTransactions.ts";
 import {MONEY_DIGITS_MASK, isMoneyMasked, moneyColor, signedMoney} from "../WealthDigest/formatters.ts";
 
@@ -369,7 +370,15 @@ const MSNDetails: React.FC<MSNDetailsProps> = ({details, displayName, pledge, co
                 ))}
             </div>
 
-            {activeTab === 0 && (
+            {/* ak-0baa: Stocks — session cells fall back to the stored last session,
+                plus indicators + close chart from the stored NSE daily candles. */}
+            {activeTab === 0 && isStocks && details.buyCode && (
+                <StockTechnicals
+                    symbol={details.buyCode}
+                    live={{open: details.info.open, close: details.info.close, dayHigh: details.info.dayHigh, dayLow: details.info.dayLow}}
+                />
+            )}
+            {activeTab === 0 && !(isStocks && details.buyCode) && (
                 <>
                     <div className={style.techGrid}>
                         {technicalRows.map((r) => (
