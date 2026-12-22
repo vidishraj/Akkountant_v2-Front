@@ -1,6 +1,7 @@
 // Invoice create/update wire payload (moved from services/freelanceService.ts
 // so it can be checked without axios).
 import type {InvoiceData} from "./interfaces";
+import {wireCustomFields} from "./sellerProfile.ts";
 
 /**
  * ak-ds0q (audit ak-5pas P0-1): a payment with no positive amount is not a
@@ -49,6 +50,8 @@ export function invoiceWirePayload(invoiceData: InvoiceData): InvoiceData {
     void _s; void _t; void _tp; void _bd;
     return {
         ...rest,
+        // ak-mv9b: the `reserved` flag is FE-only (the server re-derives it).
+        ...(rest.customFields ? { customFields: wireCustomFields(rest.customFields) } : {}),
         ...(tax ? { tax: { rate: tax.rate, amount: 0 } } : {}),
         // ak-ds0q: the blank form carries payment {amountReceived: 0}; the BE
         // treated any payment object as real (0-amount row + draft→sent).

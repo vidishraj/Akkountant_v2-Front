@@ -31,6 +31,7 @@ import {
 import {jsPDF} from 'jspdf';
 import type {PaymentRequest} from '../utils/recordPayment';
 import {invoiceWirePayload} from '../utils/invoicePayload';
+import {readProfile, type ProfileKey, type SellerProfile} from '../utils/sellerProfile';
 import {formatPdfMoney} from '../utils/currencySymbol';
 
 /**
@@ -784,6 +785,24 @@ export async function createCustomer(customerData: CreateCustomerRequest): Promi
         axios.post('freelance/customers', customerData, options)
     );
     return response.data;
+}
+
+/**
+ * ak-mv9b (BE ak-oeb5): the stored seller profile, or null when none is
+ * saved yet. Not cached: it decides what every invoice is stamped with.
+ */
+export async function fetchSellerProfile(): Promise<SellerProfile | null> {
+    const response = await queueRequest(() => axios.get('freelance/seller-profile', {cache: false}));
+    return readProfile(response.data);
+}
+
+/**
+ * ak-mv9b: save a partial profile (only the changed keys; null clears).
+ * 400 {error} carries a client-safe sentence (never the submitted value).
+ */
+export async function saveSellerProfile(patch: Partial<Record<ProfileKey, string | null>>): Promise<SellerProfile | null> {
+    const response = await queueRequest(() => axios.put('freelance/seller-profile', patch, {cache: false}));
+    return readProfile(response.data);
 }
 
 /**

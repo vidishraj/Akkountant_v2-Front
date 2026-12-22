@@ -1485,3 +1485,10 @@ $cm-warn: oklch(0.82 0.12 75);
   background: var(--color-bg);
   min-height: 120px;
 }
+
+/* ak-mv9b: one-line hint under the billing-default fields. */
+.dlgHint {
+  margin: -4px 0 0;
+  font-size: 12px;
+  color: var(--color-neutral-500);
+}

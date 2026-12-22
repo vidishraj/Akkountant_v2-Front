@@ -2,6 +2,7 @@ import {useEffect, useRef} from "react";
 import {createPortal} from "react-dom";
 import useModalA11y from "../../hooks/useModalA11y";
 import ownStyles from "./CustomerManager.module.scss";
+import {INVOICE_CURRENCIES} from "../../utils/currencySymbol";
 
 /**
  * ak-mm8r: add/edit customer form per Freelance.dc.html › dlg custForm
@@ -15,6 +16,9 @@ interface CustomerFormData {
     company: string;
     address: string;
     phone: string;
+    /** ak-mv9b (BE ak-oeb5): billing defaults; "" = none. */
+    defaultRate: string;
+    defaultCurrency: string;
 }
 
 interface CustomerDialogProps {
@@ -138,6 +142,40 @@ const CustomerDialog = ({
                             placeholder="Customer address"
                         />
                     </div>
+                    {/* ak-mv9b: billing defaults the assistant fills a new invoice
+                        with when it isn't told a rate or currency. */}
+                    <div className={ownStyles.dialogFormGrid}>
+                        <div className="field">
+                            <label htmlFor="cf-rate">Default rate</label>
+                            <input
+                                id="cf-rate"
+                                className="input"
+                                inputMode="decimal"
+                                value={formData.defaultRate}
+                                onChange={(e) => updateField("defaultRate", e.target.value)}
+                                placeholder="e.g. 1500"
+                                aria-describedby="cf-defaults-hint"
+                            />
+                        </div>
+                        <div className="field">
+                            <label htmlFor="cf-currency">Default currency</label>
+                            <select
+                                id="cf-currency"
+                                className="input"
+                                value={formData.defaultCurrency}
+                                onChange={(e) => updateField("defaultCurrency", e.target.value)}
+                                aria-describedby="cf-defaults-hint"
+                            >
+                                <option value="">None</option>
+                                {INVOICE_CURRENCIES.map((c) => (
+                                    <option key={c} value={c}>{c}</option>
+                                ))}
+                            </select>
+                        </div>
+                    </div>
+                    <p id="cf-defaults-hint" className={ownStyles.dlgHint}>
+                        Used when the assistant creates an invoice for this customer without a rate or currency. Leave blank for none.
+                    </p>
                     <div className={ownStyles.dlgActions}>
                         <button type="button" className="btn btn-secondary" onClick={onCancel} disabled={loading}>
                             Cancel

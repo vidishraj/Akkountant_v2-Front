@@ -7,6 +7,7 @@ import {
     fetchAllInvoices,
     fetchInvoiceById,
     fetchInvoiceTemplates,
+    fetchSellerProfile,
     saveInvoiceTemplate,
     updateInvoiceTemplate,
     deleteInvoiceTemplate,
@@ -18,6 +19,13 @@ import TemplateDropdown from './TemplateDropdown';
 import {fillFromLastInvoice, latestInvoice, recalcInvoice} from '../../utils/invoiceFill';
 import formStyles from './InvoiceForm.module.scss';
 import {INVOICE_CURRENCIES, currencyOptionLabel, formatMoney} from '../../utils/currencySymbol';
+import {
+    MAX_CUSTOM_FIELDS,
+    applySellerProfile,
+    userCustomFieldCount,
+    validateReservedCustomFields,
+    type SellerProfile,
+} from '../../utils/sellerProfile';
 
 interface InvoiceFormTabProps {
     onInvoiceDataChange: (data: InvoiceData | null) => void;
@@ -90,6 +98,12 @@ const InvoiceFormTab = ({
     // the customer rule is waived for that invoice. A ref, because
     // updateFormData validates synchronously right after the load.
     const unlinkedEditRef = useRef(false);
+    // ak-mv9b (BE ak-oeb5): the seller profile. undefined = not loaded yet,
+    // null = none saved. Once one exists the server stamps the From block and
+    // the GSTIN/PAN/bank custom fields, so the form shows them read-only. A
+    // ref too, because updateFormData normalises synchronously.
+    const [sellerProfile, setSellerProfile] = useState<SellerProfile | null | undefined>(undefined);
+    const sellerProfileRef = useRef<SellerProfile | null | undefined>(undefined);
     const [showTemplateActions, setShowTemplateActions] = useState(false);
     const [editingTemplate, setEditingTemplate] = useState<InvoiceTemplate | null>(null);
     const [editTemplateName, setEditTemplateName] = useState('');
@@ -133,6 +147,30 @@ const InvoiceFormTab = ({
         }
         loadTemplates();
     }, [editingInvoiceId, duplicatingInvoiceData]);
+
+    useEffect(() => {
+        let live = true;
+        fetchSellerProfile()
+            .then((p) => {
+                if (!live) return;
+                sellerProfileRef.current = p;
+                setSellerProfile(p);
+            })
+            .catch(() => {
+                // Unknown (stays undefined): the form is left as typed; the
+                // server still stamps from a saved profile on save.
+            });
+        return () => {
+            live = false;
+        };
+    }, []);
+
+    // ak-mv9b: when the profile arrives, re-show the current invoice with it.
+    useEffect(() => {
+        if (sellerProfile === undefined) return;
+        updateFormData(formData);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [sellerProfile]);
 
     const loadTemplates = async () => {
         try {
@@ -182,7 +220,9 @@ const InvoiceFormTab = ({
         }
 
         if (data.customFields) {
-            if (data.customFields.length > 8) errs.push('Max 8 custom fields allowed');
+            // ak-mv9b: profile-stamped (reserved) fields don't count toward the cap.
+            if (userCustomFieldCount(data.customFields) > MAX_CUSTOM_FIELDS) errs.push(`Max ${MAX_CUSTOM_FIELDS} custom fields allowed`);
+            errs.push(...validateReservedCustomFields(data.customFields, sellerProfileRef.current));
             data.customFields.forEach((f, i) => {
                 if (!f.key) errs.push(`Custom field ${i + 1}: key is required`);
                 if (f.key && f.key.length > 50) errs.push(`Custom field ${i + 1}: key max 50 chars`);
@@ -194,7 +234,8 @@ const InvoiceFormTab = ({
     }, []);
 
     const updateFormData = useCallback((data: InvoiceData) => {
-        const recalculated = recalculate(data);
+        // ak-mv9b: show the invoice as the server will save it (profile-stamped).
+        const recalculated = recalculate(applySellerProfile(data, sellerProfileRef.current));
         setFormData(recalculated);
         const validationErrors = validate(recalculated);
         setErrors(validationErrors);
@@ -265,7 +306,7 @@ const InvoiceFormTab = ({
 
     // Custom fields
     const addCustomField = () => {
-        if ((formData.customFields?.length || 0) >= 8) return;
+        if (userCustomFieldCount(formData.customFields) >= MAX_CUSTOM_FIELDS) return;
         setFormData(prev => {
             const next = {...prev, customFields: [...(prev.customFields || []), {key: '', value: '', hidden: false}]};
             updateFormData(next);
@@ -596,6 +637,8 @@ const InvoiceFormTab = ({
 
 
     const isFieldError = (field: string) => errors.some(e => e.toLowerCase().includes(field.toLowerCase()));
+    // ak-mv9b: the server owns the From block once a seller profile exists.
+    const fromLocked = !!sellerProfile;
 
 
     const railExtra = (
@@ -807,21 +850,27 @@ const InvoiceFormTab = ({
                     <section className={formStyles.parties}>
                         <div className={formStyles.party}>
                             <span className={formStyles.kicker}>From</span>
+                            {/* ak-mv9b: with a seller profile the server stamps these; read-only here. */}
+                            {fromLocked && (
+                                <span className={formStyles.lockedNote}>
+                                    <i className="ph ph-lock-simple" aria-hidden/> From your seller profile. Edit it in Freelance › Settings.
+                                </span>
+                            )}
                             <div className="field">
                                 <label htmlFor="from-name">Name *</label>
-                                <input id="from-name" className={`input ${fieldErr('sender name') ? formStyles.inputError : ''}`} value={formData.from.name} onChange={e => updateField('from.name', e.target.value)}/>
+                                <input id="from-name" readOnly={fromLocked} className={`input ${fromLocked ? formStyles.locked : ''} ${fieldErr('sender name') ? formStyles.inputError : ''}`} value={formData.from.name} onChange={e => updateField('from.name', e.target.value)}/>
                             </div>
                             <div className="field">
                                 <label htmlFor="from-email" className={formStyles.labelRow}><span>Email</span>{hideToggle('from.email')}</label>
-                                <input id="from-email" className={`input ${formData.hiddenCoreFields?.['from.email'] ? formStyles.dimmed : ''}`} type="email" value={formData.from.email} onChange={e => updateField('from.email', e.target.value)}/>
+                                <input id="from-email" readOnly={fromLocked} className={`input ${fromLocked ? formStyles.locked : ''} ${formData.hiddenCoreFields?.['from.email'] ? formStyles.dimmed : ''}`} type="email" value={formData.from.email} onChange={e => updateField('from.email', e.target.value)}/>
                             </div>
                             <div className="field">
                                 <label htmlFor="from-address">Address</label>
-                                <textarea id="from-address" className="input" rows={2} value={formData.from.address} onChange={e => updateField('from.address', e.target.value)}/>
+                                <textarea id="from-address" readOnly={fromLocked} className={`input ${fromLocked ? formStyles.locked : ''}`} rows={2} value={formData.from.address} onChange={e => updateField('from.address', e.target.value)}/>
                             </div>
                             <div className="field">
                                 <label htmlFor="from-phone" className={formStyles.labelRow}><span>Phone</span>{hideToggle('from.phone')}</label>
-                                <input id="from-phone" className={`input ${formData.hiddenCoreFields?.['from.phone'] ? formStyles.dimmed : ''}`} value={formData.from.phone || ''} onChange={e => updateField('from.phone', e.target.value)}/>
+                                <input id="from-phone" readOnly={fromLocked} className={`input ${fromLocked ? formStyles.locked : ''} ${formData.hiddenCoreFields?.['from.phone'] ? formStyles.dimmed : ''}`} value={formData.from.phone || ''} onChange={e => updateField('from.phone', e.target.value)}/>
                             </div>
                         </div>
                         <div className={formStyles.party}>
@@ -881,11 +930,17 @@ const InvoiceFormTab = ({
 
                     {/* F18: custom fields (max 8). */}
                     <section className={formStyles.section}>
-                        <span className={formStyles.kicker}>Custom fields ({formData.customFields?.length || 0}/8)</span>
+                        <span className={formStyles.kicker}>Custom fields ({userCustomFieldCount(formData.customFields)}/{MAX_CUSTOM_FIELDS})</span>
+                        {(formData.customFields || []).some((f) => f.reserved) && (
+                            <span className={formStyles.lockedNote}>
+                                <i className="ph ph-lock-simple" aria-hidden/> Locked fields come from your seller profile and
+                                don't count toward the {MAX_CUSTOM_FIELDS}. You can still hide them from the PDF.
+                            </span>
+                        )}
                         {(formData.customFields || []).map((field, index) => (
                             <div key={index} className={formStyles.customGrid}>
-                                <input className="input" aria-label={`Custom field ${index + 1} name`} value={field.key} onChange={e => updateCustomField(index, 'key', e.target.value)} placeholder="Field name"/>
-                                <input className="input" aria-label={`Custom field ${index + 1} value`} value={field.value} onChange={e => updateCustomField(index, 'value', e.target.value)} placeholder="Field value"/>
+                                <input className={`input ${field.reserved ? formStyles.locked : ''}`} readOnly={!!field.reserved} aria-label={`Custom field ${index + 1} name${field.reserved ? ' (from your seller profile)' : ''}`} value={field.key} onChange={e => updateCustomField(index, 'key', e.target.value)} placeholder="Field name"/>
+                                <input className={`input ${field.reserved ? formStyles.locked : ''}`} readOnly={!!field.reserved} aria-label={`Custom field ${index + 1} value${field.reserved ? ' (from your seller profile)' : ''}`} value={field.value} onChange={e => updateCustomField(index, 'value', e.target.value)} placeholder="Field value"/>
                                 <button
                                     type="button"
                                     className={`${formStyles.hideBtn} ${field.hidden ? formStyles.hideBtnOn : ''}`}
@@ -896,12 +951,18 @@ const InvoiceFormTab = ({
                                     <i className={`ph ${field.hidden ? 'ph-eye-slash' : 'ph-eye'}`} aria-hidden/>
                                     Hide
                                 </button>
-                                <button type="button" className={`btn btn-icon ${formStyles.iconBtn}`} onClick={() => removeCustomField(index)} aria-label={`Remove custom field ${index + 1}`}>
-                                    <i className="ph ph-x" aria-hidden/>
-                                </button>
+                                {field.reserved ? (
+                                    <span className={formStyles.iconBtn} title="From your seller profile" aria-hidden>
+                                        <i className="ph ph-lock-simple"/>
+                                    </span>
+                                ) : (
+                                    <button type="button" className={`btn btn-icon ${formStyles.iconBtn}`} onClick={() => removeCustomField(index)} aria-label={`Remove custom field ${index + 1}`}>
+                                        <i className="ph ph-x" aria-hidden/>
+                                    </button>
+                                )}
                             </div>
                         ))}
-                        {(formData.customFields?.length || 0) < 8 && (
+                        {userCustomFieldCount(formData.customFields) < MAX_CUSTOM_FIELDS && (
                             <button type="button" className={`btn btn-ghost ${formStyles.addBtn}`} onClick={addCustomField}>
                                 <i className="ph ph-plus" aria-hidden/>
                                 Add field

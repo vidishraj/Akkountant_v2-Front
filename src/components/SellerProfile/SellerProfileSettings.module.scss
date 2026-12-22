@@ -1,0 +1,122 @@
+// ak-mv9b: Freelance › Settings (seller profile). Layout from the shared
+// Nocturne `.field` / `.input` / `.btn` classes; this adds the page frame.
+$bad: oklch(0.74 0.15 25);
+$warn: oklch(0.82 0.12 75);
+$good: oklch(0.80 0.13 155);
+
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: 880px;
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.kicker {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-neutral-500);
+}
+
+.title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.lede {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-neutral-400);
+  max-width: 68ch;
+}
+
+.status {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: $good;
+
+  i {
+    margin-top: 1px;
+  }
+}
+
+.statusWarn {
+  color: $warn;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.group {
+  margin: 0;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-md, 8px);
+  min-width: 0;
+}
+
+.groupTitle {
+  padding: 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--color-text);
+}
+
+.groupHint {
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: var(--color-neutral-500);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px 14px;
+}
+
+.wide {
+  grid-column: 1 / -1;
+}
+
+.inputError {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, #{$bad} 70%, transparent);
+}
+
+.fieldError {
+  font-size: 12px;
+  color: $bad;
+}
+
+.error {
+  margin: 0;
+  font-size: 13px;
+  color: $bad;
+}
+
+.muted {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-neutral-500);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}

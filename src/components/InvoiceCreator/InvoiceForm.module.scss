@@ -693,3 +693,18 @@ $f-ok: oklch(0.80 0.13 155);
   font-size: 32px;
   color: var(--color-neutral-500);
 }
+
+/* ak-mv9b: fields stamped from the seller profile (read-only). */
+.locked {
+  opacity: 0.75;
+  cursor: default;
+  background: color-mix(in srgb, var(--color-text) 4%, transparent);
+}
+
+.lockedNote {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--color-neutral-500);
+}

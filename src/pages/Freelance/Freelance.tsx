@@ -6,6 +6,7 @@ import InvoiceSigner from "../../components/InvoiceSigner/InvoiceSigner";
 import DocumentSigner from "../../components/DocumentSigner/DocumentSigner";
 import InvoiceExporter from "../../components/InvoiceExporter/InvoiceExporter";
 import CustomerManager from "../../components/CustomerManager/CustomerManager";
+import SellerProfileSettings from "../../components/SellerProfile/SellerProfileSettings";
 import AgentChat from "../../components/AgentChat/LazyAgentChat.tsx";
 import {FreelanceDashboard as DashboardData, InvoiceData} from "../../utils/interfaces";
 import {fetchFreelanceDashboard} from "../../services/freelanceService";
@@ -26,6 +27,7 @@ import {readStatusCounts} from "../../utils/invoiceCounts";
  *   Invoices    → sub-nav for Create / Manage / Sign / Sign Doc
  *   Export      → InvoiceExporter
  *   Customers   → CustomerManager
+ *   Settings    → SellerProfileSettings (ak-mv9b)
  *
  * Deep-link contract (bead ask):
  *   ?tab=invoices&sub=create|manage|signer|docsigner
@@ -49,7 +51,7 @@ import {readStatusCounts} from "../../utils/invoiceCounts";
  * immediately user-visible and safe.
  */
 
-type TopTabType = "dashboard" | "invoices" | "export" | "customers";
+type TopTabType = "dashboard" | "invoices" | "export" | "customers" | "settings";
 type InvoiceSubType = "create" | "manage" | "signer" | "docsigner";
 
 interface TopTabDef {
@@ -69,6 +71,8 @@ const TOP_TABS: TopTabDef[] = [
     {key: "invoices", label: "Invoices", icon: "ph-receipt"},
     {key: "export", label: "Export", icon: "ph-download-simple"},
     {key: "customers", label: "Customers", icon: "ph-users-three"},
+    // ak-mv9b: the seller profile stamped on every invoice (BE ak-oeb5).
+    {key: "settings", label: "Settings", icon: "ph-gear-six"},
 ];
 
 const INVOICE_SUBS: InvoiceSubDef[] = [
@@ -78,7 +82,7 @@ const INVOICE_SUBS: InvoiceSubDef[] = [
     {key: "docsigner", label: "Sign doc", icon: "ph-file-text"},
 ];
 
-const TOP_TAB_KEYS: TopTabType[] = ["dashboard", "invoices", "export", "customers"];
+const TOP_TAB_KEYS: TopTabType[] = ["dashboard", "invoices", "export", "customers", "settings"];
 const INVOICE_SUB_KEYS: InvoiceSubType[] = ["create", "manage", "signer", "docsigner"];
 
 const isTopTab = (v: unknown): v is TopTabType =>
@@ -292,6 +296,8 @@ const Freelance = () => {
                 return <InvoiceExporter/>;
             case "customers":
                 return <CustomerManager/>;
+            case "settings":
+                return <SellerProfileSettings/>;
             default:
                 return <FreelanceDashboard/>;
         }

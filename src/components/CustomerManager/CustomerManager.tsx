@@ -13,8 +13,19 @@ import {useMessage} from "../../contexts/MessageContext";
 import useModalA11y from "../../hooks/useModalA11y";
 import ownStyles from "./CustomerManager.module.scss";
 import CustomerDialog from "./CustomerDialog";
+import {customerDefaultsPayload, rateText} from "../../utils/sellerProfile";
+import {INVOICE_CURRENCIES} from "../../utils/currencySymbol";
 import CustomerDetailModal from "./CustomerDetailModal";
 import {initials, pctLabel, shareOfPaid} from "../../utils/freelanceDashboardView";
+
+// ak-mv9b: billing defaults ride on the customer form.
+const EMPTY_FORM = {name: "", email: "", company: "", address: "", phone: "", defaultRate: "", defaultCurrency: ""};
+
+/** A 400's client-safe {error} sentence (e.g. a bad default rate), else the fallback. */
+const serverErrorText = (error: unknown, fallback: string): string => {
+    const r = (error as {response?: {status?: number; data?: {error?: unknown}}})?.response;
+    return r?.status === 400 && typeof r.data?.error === "string" && r.data.error ? r.data.error : fallback;
+};
 
 /**
  * ak-mm8r: the 2026-11-24 design shows the email (or "Email not on record")
@@ -96,13 +107,7 @@ const CustomerManager = () => {
 
     const itemsPerPage = 10;
 
-    const [formData, setFormData] = useState({
-        name: "",
-        email: "",
-        company: "",
-        address: "",
-        phone: "",
-    });
+    const [formData, setFormData] = useState(EMPTY_FORM);
 
     // Debounce search
     useEffect(() => {
@@ -155,6 +160,11 @@ const CustomerManager = () => {
             setPayload({type: "error", message: "Name is required"});
             return;
         }
+        const defaults = customerDefaultsPayload(formData.defaultRate, formData.defaultCurrency, INVOICE_CURRENCIES);
+        if (!defaults.ok) {
+            setPayload({type: "error", message: defaults.error});
+            return;
+        }
         try {
             setLoading(true);
             const result = await createCustomer({
@@ -163,12 +173,13 @@ const CustomerManager = () => {
                 company: formData.company,
                 address: formData.address,
                 phone: formData.phone,
+                ...defaults.value,
             });
             resetForm();
             setPayload({type: "success", message: result.message});
             await loadCustomers();
         } catch (error) {
-            setPayload({type: "error", message: "Failed to add customer"});
+            setPayload({type: "error", message: serverErrorText(error, "Failed to add customer")});
             console.error("Error adding customer:", error);
         } finally {
             setLoading(false);
@@ -180,6 +191,11 @@ const CustomerManager = () => {
             setPayload({type: "error", message: "Name is required"});
             return;
         }
+        const defaults = customerDefaultsPayload(formData.defaultRate, formData.defaultCurrency, INVOICE_CURRENCIES);
+        if (!defaults.ok) {
+            setPayload({type: "error", message: defaults.error});
+            return;
+        }
         try {
             setLoading(true);
             const result = await updateCustomer(editingCustomer.id, {
@@ -188,12 +204,13 @@ const CustomerManager = () => {
                 company: formData.company,
                 address: formData.address,
                 phone: formData.phone,
+                ...defaults.value,
             });
             resetForm();
             setPayload({type: "success", message: result.message});
             await loadCustomers();
         } catch (error) {
-            setPayload({type: "error", message: "Failed to update customer"});
+            setPayload({type: "error", message: serverErrorText(error, "Failed to update customer")});
             console.error("Error updating customer:", error);
         } finally {
             setLoading(false);
@@ -236,18 +253,20 @@ const CustomerManager = () => {
             company: customer.company || "",
             address: customer.address,
             phone: customer.phone || "",
+            defaultRate: rateText(customer.defaultRate),
+            defaultCurrency: customer.defaultCurrency || "",
         });
         setDialogMode("edit");
     };
 
     const openAddDialog = () => {
-        setFormData({name: "", email: "", company: "", address: "", phone: ""});
+        setFormData(EMPTY_FORM);
         setEditingCustomer(null);
         setDialogMode("add");
     };
 
     const resetForm = () => {
-        setFormData({name: "", email: "", company: "", address: "", phone: ""});
+        setFormData(EMPTY_FORM);
         setDialogMode(null);
         setEditingCustomer(null);
     };

@@ -423,6 +423,8 @@ export interface CustomField {
     key: string;
     value: string;
     hidden?: boolean; // If key starts with *, this will be true
+    /** ak-mv9b (BE ak-oeb5): stamped from the seller profile; read-only, outside the 8 cap. */
+    reserved?: boolean;
 }
 
 export interface InvoiceData {
@@ -565,6 +567,9 @@ export interface Customer {
     address: string;
     phone?: string;
     defaultTemplate?: Partial<InvoiceData>;
+    /** ak-mv9b (BE ak-oeb5): per-customer billing defaults; null = none. */
+    defaultRate?: number | null;
+    defaultCurrency?: string | null;
     totalEarnings: number;
     projectCount: number;
     lastInvoiceDate?: string;
@@ -638,6 +643,9 @@ export interface CreateCustomerRequest {
     company?: string;
     address: string;
     phone?: string;
+    /** ak-mv9b (BE ak-oeb5): omit = keep; null = clear. */
+    defaultRate?: number | null;
+    defaultCurrency?: string | null;
 }
 
 export interface CreateCustomerResponse {
@@ -651,6 +659,9 @@ export interface UpdateCustomerRequest {
     company?: string;
     address: string;
     phone?: string;
+    /** ak-mv9b (BE ak-oeb5): omit = keep; null = clear. */
+    defaultRate?: number | null;
+    defaultCurrency?: string | null;
 }
 
 export interface UpdateCustomerResponse {
