@@ -66,6 +66,10 @@ check("Transactions omni chips fill the input", omni.includes("onClick={() => fi
 check("Transactions omni: typed Enter still sends", omni.includes("send(q)"));
 check("Transactions detail drawer prompt drafts", tx.includes("onAgent={draftAgent}"));
 
+// Freelance dashboard 'Draft follow-up email' (lead, same Overseer rule).
+const fd = read("src/components/FreelanceDashboard/FreelanceDashboard.tsx");
+check("Freelance: 'Draft follow-up email' drafts", fnBody(fd, "dispatchAgent").includes("draftCommand(payload)") && !fd.includes("send_message"));
+
 if (failures > 0) {
     console.log(`\n${failures} agentDraft check(s) FAILED`);
     process.exit(1);

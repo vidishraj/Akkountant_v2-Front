@@ -53,6 +53,7 @@ import {
 import {fyLabelFrom, pendingCount, readFySummary, readStatusCounts} from "../../utils/invoiceCounts";
 import styles from "../../pages/Freelance/Freelance.module.scss";
 import ownStyles from "./FreelanceDashboard.module.scss";
+import {draftCommand} from "../../utils/agentDraft";
 import ReceivablesAgeing from "./ReceivablesAgeing";
 import {formatPdfMoney} from "../../utils/currencySymbol";
 import {isMoneyMasked, MONEY_DIGITS_MASK} from "../WealthDigest/formatters.ts";
@@ -429,12 +430,9 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [dashboardData, fxVersion]);
 
+    // ak-71dv slice 5: the prompt fills the Assistant input; the user sends.
     const dispatchAgent = useCallback((payload: string) => {
-        setAgentCommand({
-            type: "send_message",
-            payload,
-            timestamp: Date.now(),
-        });
+        setAgentCommand(draftCommand(payload));
     }, [setAgentCommand]);
 
     // ak-h8ab (FE-17): build the FY summary PDF for the CA. FE-side
