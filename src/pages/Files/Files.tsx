@@ -40,6 +40,7 @@ const isCoarsePointer = (): boolean =>
     typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches === true;
 const isPhoneWidth = (): boolean =>
     typeof window !== 'undefined' && window.matchMedia?.('(max-width: 600px)').matches === true;
+import {activityDate} from '../../utils/displayFormat';
 
 // ──────────────────────────────── FE-10 (ak-2o3x) PII containment ─────────
 // Document-type classification from filename + label + extension. This is
@@ -193,6 +194,18 @@ const Files = () => {
     //     identity thumbnails render by default — effectively a
     //     session-scoped "I'm alone, show everything" affordance.
     const [coversOff, setCoversOff] = useState(false);
+    // ak-71dv (design Files.dc.html "Names hidden / Names shown"): the same
+    // toggle also covers NAMES. Hidden (the default): an unlabelled file reads
+    // as its document type ("PAN card", "PDF document") everywhere it is named:
+    // cards, trash, dialogs, toasts, preview. Shown: the real filename. A label
+    // the Overseer typed always wins. Downloads and search still use the real
+    // filename (search placeholder: "Search filename or label…").
+    const namesHidden = !coversOff;
+    const nameOf = useCallback(
+        (f: {original_filename?: string | null; label?: string | null; file_extension?: string | null}) =>
+            vaultCardTitle(f, namesHidden),
+        [namesHidden],
+    );
 
     // ak-cw3d (FE-20): watermark-on-download modal for identity docs.
     // When the overseer clicks Download on an identity-category file
@@ -426,11 +439,11 @@ const Files = () => {
             // so the restored card is there when the overseer
             // flips back.
             await loadFiles(currentFolderId, true);
-            setPayload({type: 'success', message: `Restored ${file.original_filename}`});
+            setPayload({type: 'success', message: `Restored ${nameOf(file)}`});
         } catch {
-            setPayload({type: 'error', message: `Failed to restore ${file.original_filename}`});
+            setPayload({type: 'error', message: `Failed to restore ${nameOf(file)}`});
         }
-    }, [setPayload, loadFiles, currentFolderId]);
+    }, [setPayload, loadFiles, currentFolderId, nameOf]);
 
     // ak-iqa6: hard-delete from trash — EXACT-match confirm_id
     // required BY BE AND enforced in the modal below. Modal's
@@ -448,19 +461,19 @@ const Files = () => {
             setTrashCount((n) => Math.max(0, n - 1));
             setPayload({
                 type: 'success',
-                message: `Permanently deleted ${hardDeleteFile.original_filename}`,
+                message: `Permanently deleted ${nameOf(hardDeleteFile)}`,
             });
             setHardDeleteFile(null);
             setHardDeleteConfirmInput("");
         } catch {
             setPayload({
                 type: 'error',
-                message: `Failed to hard-delete ${hardDeleteFile.original_filename}`,
+                message: `Failed to hard-delete ${nameOf(hardDeleteFile)}`,
             });
         } finally {
             setHardDeleting(false);
         }
-    }, [hardDeleteFile, hardDeleteConfirmInput, setPayload]);
+    }, [hardDeleteFile, hardDeleteConfirmInput, setPayload, nameOf]);
 
     // Esc-to-cancel on the hard-delete modal. Blocked mid-flight so
     // the user doesn't accidentally drop a half-sent DELETE.
@@ -1218,22 +1231,22 @@ const Files = () => {
                                 <span>List</span>
                             </button>
                         </div>
-                        {/* ak-015p (3) Covers on/off: second privacy gate on
-                            identity-document previews (PII rule — hidden by
-                            default). The design's "Names hidden" label/filename
-                            swap is held for the Overseer (lead, ak-aukp), so
-                            this keeps the live Covers semantics. */}
+                        {/* ak-015p (3) + ak-71dv: one privacy toggle, as in the
+                            design ("Names hidden" / "Names shown"). Hidden (the
+                            default) covers identity previews AND names unlabelled
+                            files by their document type; shown reveals both for
+                            this session. */}
                         <button
                             type="button"
                             onClick={() => setCoversOff((v) => !v)}
                             className={`btn btn-secondary ${style.coversToggleBtn}`}
                             aria-pressed={coversOff}
                             title={coversOff
-                                ? 'Covers off — identity previews revealed for this session'
-                                : 'Covers on — identity previews hidden'}
+                                ? 'Names shown: filenames and identity previews are visible for this session'
+                                : 'Names hidden: unlabelled documents show their type, identity previews stay covered'}
                         >
                             <i className={`ph ${coversOff ? 'ph-eye' : 'ph-eye-slash'}`} aria-hidden/>
-                            <span>{coversOff ? 'Covers off' : 'Covers on'}</span>
+                            <span>{coversOff ? 'Names shown' : 'Names hidden'}</span>
                         </button>
                     </>)}
                     {/* ak-iqa6 / ak-aukp: single toggle into the Trash view. */}
@@ -1443,8 +1456,8 @@ const Files = () => {
                                             <i className={`ph ${iconForExtension(file.file_extension)}`} aria-hidden/>
                                         </div>
                                         <div className={style.trashItemBody}>
-                                            <div className={style.trashItemName} title={file.original_filename}>
-                                                {file.original_filename}
+                                            <div className={style.trashItemName} title={nameOf(file)}>
+                                                {nameOf(file)}
                                             </div>
                                             <div className={style.trashItemMeta}>
                                                 {formatFileSize(file.file_size)}
@@ -1610,7 +1623,7 @@ const Files = () => {
                                                 className={style.thumbnailContainer}
                                                 role="button"
                                                 tabIndex={0}
-                                                aria-label={`Peek at ${vaultCardTitle(file, false)}`}
+                                                aria-label={`Peek at ${nameOf(file)}`}
                                                 onClick={() => setPeekFile(file)}
                                                 onKeyDown={(e) => {
                                                     if (e.key === 'Enter' || e.key === ' ') {
@@ -1672,7 +1685,7 @@ const Files = () => {
                                                         }}
                                                         title={file.label ? 'Click to rename' : 'Click to add a label'}
                                                     >
-                                                        {vaultCardTitle(file, false)}
+                                                        {nameOf(file)}
                                                     </button>
                                                 )}
                                                 <div className={style.fileMeta}>
@@ -1782,7 +1795,7 @@ const Files = () => {
                             <span>Destructive action</span>
                         </div>
                         <div className={style.confirmTitle}>
-                            Delete "{deleteConfirmFile.original_filename}"?
+                            Delete "{nameOf(deleteConfirmFile)}"?
                         </div>
                         {/* ak-aukp: copy matches the BE — delete is a SOFT delete
                             (fileStorageService.delete_file sets deleted_at); the
@@ -1878,7 +1891,7 @@ const Files = () => {
                         <div key={`file:${file.id}`} className={style.undoToast}>
                             <i className="ph ph-trash" aria-hidden/>
                             <span className={style.undoToastText}>
-                                "{file.original_filename}" will be deleted in 5s
+                                "{nameOf(file)}" will be deleted in 5s
                             </span>
                             <button
                                 type="button"
@@ -1924,7 +1937,7 @@ const Files = () => {
                         onClick={(e) => e.stopPropagation()}
                     >
                         <div className={style.contextMenuTitle}>
-                            {contextMenu.file ? vaultCardTitle(contextMenu.file, false) : contextMenu.folder?.name}
+                            {contextMenu.file ? nameOf(contextMenu.file) : contextMenu.folder?.name}
                         </div>
                         {contextMenu.file && (
                             <>
@@ -2011,7 +2024,7 @@ const Files = () => {
                         aria-labelledby="vault-move-title"
                     >
                         <div className={style.uploadDialogHeader}>
-                            <h3 id="vault-move-title">Move "{movingFile.original_filename}"</h3>
+                            <h3 id="vault-move-title">Move "{nameOf(movingFile)}"</h3>
                             <button type="button" onClick={() => setMovingFile(null)} aria-label="Close">&times;</button>
                         </div>
                         <div className={style.moveList} role="listbox" aria-label="Destination folder">
@@ -2284,7 +2297,7 @@ const Files = () => {
                         aria-label="File peek"
                     >
                         <div className={style.previewHeader}>
-                            <span>Peek · {peekFile.original_filename}</span>
+                            <span>Peek · {nameOf(peekFile)}</span>
                             <div className={style.previewActions}>
                                 <button
                                     type="button"
@@ -2599,10 +2612,20 @@ const Files = () => {
                             <div className={style.hardDeleteBody}>
                                 <p className={style.hardDeleteLead}>
                                     <span className={style.hardDeleteFilename}>
-                                        {hardDeleteFile.original_filename}
+                                        {nameOf(hardDeleteFile)}
                                     </span>
                                     {" "}will be removed from the vault immediately
                                     and cannot be restored.
+                                </p>
+                                {/* ak-71dv review: names may be hidden, so two unlabelled
+                                    files of one type read the same here. Upload date +
+                                    size tell them apart inside this irreversible step. */}
+                                <p className={style.hardDeleteMeta}>
+                                    Uploaded {activityDate(hardDeleteFile.created_at) || '—'}
+                                    {' '}· {formatFileSize(hardDeleteFile.file_size)}
+                                    {hardDeleteFile.deleted_at
+                                        ? <> · deleted {activityDate(hardDeleteFile.deleted_at) || '—'}</>
+                                        : null}
                                 </p>
                                 {/* ak-5tbv (audit ak-5pas): the gate was typing the
                                     file's UUID, which a phone keyboard can't do
@@ -2681,7 +2704,7 @@ const Files = () => {
                     aria-labelledby="vault-preview-title"
                 >
                     <div className={style.previewHeader}>
-                        <span id="vault-preview-title">{previewFile.original_filename}</span>
+                        <span id="vault-preview-title">{nameOf(previewFile)}</span>
                         <div className={style.previewActions}>
                             <button type="button" onClick={() => handleDownload(previewFile)}>Download</button>
                             <button type="button" className={style.closeBtn} onClick={closePreview} aria-label="Close preview">
@@ -2694,9 +2717,9 @@ const Files = () => {
                             <div className={style.previewLoading}>Loading preview...</div>
                         ) : previewUrl ? (
                             isImage(previewFile.file_type) ? (
-                                <img src={previewUrl} alt={previewFile.original_filename} />
+                                <img src={previewUrl} alt={nameOf(previewFile)} />
                             ) : (
-                                <iframe src={previewUrl} title={previewFile.original_filename} />
+                                <iframe src={previewUrl} title={nameOf(previewFile)} />
                             )
                         ) : null}
                     </div>
