@@ -77,6 +77,37 @@ export function moneyColor(value: number, gain: string, loss: string): string | 
   return value >= 0 ? gain : loss;
 }
 
+/** ak-71dv slice 3 (L10/D16): design `col(v)` zero colour (neutral-500). */
+export const MONEY_NEUTRAL = "var(--color-neutral-500)";
+
+/** Below half a paisa the amount renders as ₹0.00, so it reads as zero. */
+const isZeroMoney = (value: number): boolean => Math.abs(value) < 0.005;
+const isKnownMoney = (value: number | null | undefined): value is number =>
+  typeof value === "number" && Number.isFinite(value);
+
+/**
+ * ak-71dv slice 3 (L10/D16): design `sinr` with an unknown state. Not loaded
+ * / unknown → "—"; zero → "₹0.00" with no sign; otherwise signedMoney.
+ * Display only: the value is never changed. "—" is shown even while amounts
+ * are hidden (it carries no figure).
+ */
+export function signedMoneyOrDash(value: number | null | undefined, opts: {compact?: boolean} = {}): string {
+  if (!isKnownMoney(value)) return "—";
+  if (moneyMasked) return `₹${MONEY_DIGITS_MASK}`;
+  if (isZeroMoney(value)) return `₹${opts.compact ? formatCompactRaw(0) : formatCurrencyRaw(0)}`;
+  return signedMoney(value, opts);
+}
+
+/**
+ * ak-71dv slice 3 (L10/D16): design `col(v)`: gain / loss, neutral for zero
+ * or unknown; undefined (inherit) while amounts are hidden.
+ */
+export function moneyColorOrNeutral(value: number | null | undefined, gain: string, loss: string): string | undefined {
+  if (moneyMasked) return undefined;
+  if (!isKnownMoney(value) || isZeroMoney(value)) return MONEY_NEUTRAL;
+  return value > 0 ? gain : loss;
+}
+
 /** "gain" / "loss" for class-based colouring, or null while hidden. */
 export function moneyTone(value: number): "gain" | "loss" | null {
   if (moneyMasked) return null;

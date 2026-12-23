@@ -16,7 +16,7 @@ import {assetHeroGate} from "../../utils/portfolioTotals.ts";
 // Investments landing cards show the same CAGR / Return as this page.
 import {deriveHero, getAccountAge} from "../../utils/epgHero.ts";
 import {epgReturnMetric} from "../../utils/serverInvestments.ts";
-import {formatCurrency, isMoneyMasked, moneyColor, moneyTone, signedMoney} from "../WealthDigest/formatters.ts";
+import {formatCurrency, isMoneyMasked, moneyColorOrNeutral, moneyTone, signedMoney, signedMoneyOrDash} from "../WealthDigest/formatters.ts";
 import {formatDateString} from "../../utils/util.tsx";
 import type {EPGResponse} from "../../utils/interfaces.ts";
 import style from "./EPGHome.module.scss";
@@ -441,8 +441,9 @@ const EPGHome = () => {
                                                 <div key={index} className={`${style.tableRow} ${cols}`}>
                                                     <span>{fmtEpgDate(item.date)}</span>
                                                     <span className={style.num}>₹{formatCurrency(item.amount)}</span>
-                                                    <span className={style.num} style={{color: moneyColor(profit, CLR_GAIN, CLR_LOSS)}}>
-                                                        {signedMoney(profit)}
+                                                    {/* ak-71dv slice 3 (D16): a zero month reads neutral, unsigned. */}
+                                                    <span className={style.num} style={{color: moneyColorOrNeutral(profit, CLR_GAIN, CLR_LOSS)}}>
+                                                        {signedMoneyOrDash(profit)}
                                                     </span>
                                                 </div>
                                             );
@@ -484,8 +485,9 @@ const EPGHome = () => {
                                         {profit === null ? (
                                             <span className={`${style.num} ${style.tableMuted}`} title="Gold rate unavailable">—</span>
                                         ) : (
-                                            <span className={style.num} style={{color: moneyColor(profit, CLR_GAIN, CLR_LOSS)}}>
-                                                {signedMoney(profit)}
+                                            // ak-71dv slice 3 (D16): zero profit neutral and unsigned (was green +₹0.00).
+                                            <span className={style.num} style={{color: moneyColorOrNeutral(profit, CLR_GAIN, CLR_LOSS)}}>
+                                                {signedMoneyOrDash(profit)}
                                             </span>
                                         )}
                                         {isGold && <span className={style.num}>{item.quantity}g</span>}

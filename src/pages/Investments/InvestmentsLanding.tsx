@@ -27,7 +27,7 @@ import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext.tsx";
 import FileUploadDialog, {type UploadAsset} from "../../components/FileUploadComponent/FileUpload.tsx";
 import RatesModal from "../../components/RatesModal.tsx";
 import {deriveHero, type EpgAssetKey} from "../../utils/epgHero.ts";
-import {formatCompact, formatCurrency, moneyColor, signedMoney} from "../../components/WealthDigest/formatters.ts";
+import {formatCompact, formatCurrency, moneyColor, moneyColorOrNeutral, signedMoney, signedMoneyOrDash} from "../../components/WealthDigest/formatters.ts";
 import KiteMonitoring from "../../components/KiteMonitoring/KiteMonitoring.tsx";
 import OrderDrillDownModal from "../../components/OrderDrillDownModal/OrderDrillDownModal.tsx";
 import ReconciliationDialog from "../../components/ReconciliationDialog/ReconciliationDialog.tsx";
@@ -1082,8 +1082,10 @@ const InvestmentsLanding = () => {
                                 {realized?.tradeCount ?? 0}
                             </span>
                         </span>
-                        <span style={{color: moneyColor(realized?.netRealizedPnL ?? 0, CLR_GAIN, CLR_LOSS)}}>
-                            {signedMoney(realized?.netRealizedPnL ?? 0)}
+                        {/* ak-71dv slice 3 (L10): "—" until loaded (was a green
+                            +₹0.00), and a zero reads neutral with no sign. */}
+                        <span style={{color: moneyColorOrNeutral(realized?.netRealizedPnL, CLR_GAIN, CLR_LOSS)}}>
+                            {signedMoneyOrDash(realized?.netRealizedPnL)}
                         </span>
                     </div>
                     <div className={style.statusLine}>
@@ -1093,8 +1095,8 @@ const InvestmentsLanding = () => {
                                 {fo?.tradeCount ?? 0}
                             </span>
                         </span>
-                        <span style={{color: moneyColor(fo?.netPnL ?? 0, CLR_GAIN, CLR_LOSS)}}>
-                            {signedMoney(fo?.netPnL ?? 0)}
+                        <span style={{color: moneyColorOrNeutral(fo?.netPnL, CLR_GAIN, CLR_LOSS)}}>
+                            {signedMoneyOrDash(fo?.netPnL)}
                         </span>
                     </div>
                 </div>
