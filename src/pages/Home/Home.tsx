@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useState} from "react";
+import {useCallback, useEffect, useMemo, useState} from "react";
 import {useNavigate, useSearchParams} from "react-router-dom";
 import {
     makeDriveTokenRequest,
@@ -14,6 +14,7 @@ import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext.tsx";
 import {fetchFreelanceDashboard} from "../../services/freelanceService.ts";
 import {fetchTransactions} from "../../services/transactionService.ts";
 import {useAllAssetTrend} from "../../hooks/useAllAssetTrend.ts";
+import {useMainAssistantMutations} from "../../hooks/useMainAssistantMutations.ts";
 import {refreshReconIssuesCount, setReconIssuesCount, useReconIssuesCount} from "../../services/reconCountStore.ts";
 import {refreshStatementAttention, useStatementAttention} from "../../services/statementAttentionStore.ts";
 import {fetchOptedBanks} from "../../services/transactionService.ts";
@@ -189,9 +190,14 @@ const Home = () => {
     const [accountCount, setAccountCount] = useState<number | null>(null);
     const [vaultCounts, setVaultCounts] = useState<{files: number; folders: number} | null>(null);
     const [reconDialogOpen, setReconDialogOpen] = useState<boolean>(false);
+    // ak-sd3k m1: bumped when the app-wide main Assistant reports a write, so
+    // the KPIs, net worth and activity re-read the server (cache bypassed
+    // after the first load).
+    const [reloadTick, setReloadTick] = useState<number>(0);
 
     useEffect(() => {
         let cancelled = false;
+        const fresh = reloadTick > 0;
         fetchFreelanceDashboard()
             .then((d) => {
                 if (!cancelled) setFreelance(d);
@@ -201,7 +207,7 @@ const Home = () => {
             });
         // ak-f9kg: ask for NEWEST first. Without `sorted` the BE returned page
         // 1 in its default order, so "Recent activity" showed months-old rows.
-        fetchTransactions({Page: 1, Filter: {sorted: {column: "date", order: "desc"}, limit: 10}})
+        fetchTransactions({Page: 1, Filter: {sorted: {column: "date", order: "desc"}, limit: 10}}, fresh)
             .then((res) => {
                 if (cancelled) return;
                 setRecentTx(res.results || []);
@@ -231,12 +237,12 @@ const Home = () => {
         void refreshReconIssuesCount();
         // ak-h5jk: jump-to counts. Read-only, axios-cached; failures just
         // fall back to the generic sublabel.
-        fetchOptedBanks()
+        fetchOptedBanks(fresh)
             .then((banks) => {
                 if (!cancelled) setAccountCount(Array.isArray(banks) ? banks.length : null);
             })
             .catch(() => undefined);
-        listVaultFiles(null)
+        listVaultFiles(null, fresh)
             .then((v) => {
                 if (!cancelled) setVaultCounts({files: v.files?.length ?? 0, folders: v.folders?.length ?? 0});
             })
@@ -244,7 +250,7 @@ const Home = () => {
         return () => {
             cancelled = true;
         };
-    }, []);
+    }, [reloadTick]);
 
     // ── derived state ──────────────────────────────────────────────────
     // ak-s74k: Home never loaded the summaries, so a cold /home summed the
@@ -255,6 +261,7 @@ const Home = () => {
         totals: portfolioTotals,
         stale: portfolioStale,
         retry: retryPortfolio,
+        reload: reloadPortfolio,
     } = useInvestmentSummaries();
     // ak-3qom (audit P0-4): "Today" needs ALL three MSN holdings lists. The
     // MSN context only holds the list of the asset page last visited, so Home
@@ -265,7 +272,7 @@ const Home = () => {
     useEffect(() => {
         let live = true;
         (Object.entries(DAY_CHANGE_SERVICES) as [MsnListKey, string][]).forEach(([key, serviceType]) => {
-            fetchUserSecurities(serviceType)
+            fetchUserSecurities(serviceType, reloadTick > 0)
                 .then((res) => {
                     if (live) setDayLists((prev) => ({...prev, [key]: Array.isArray(res.data) ? res.data : []}));
                 })
@@ -276,7 +283,15 @@ const Home = () => {
         return () => {
             live = false;
         };
-    }, []);
+    }, [reloadTick]);
+    // ak-sd3k m1: a write from the main Assistant (the one on Home) refreshes
+    // net worth + every KPI, as the domain pages do for their own drawers.
+    const handleMainMutation = useCallback(() => {
+        reloadPortfolio();
+        void refreshStatementAttention();
+        setReloadTick((t) => t + 1);
+    }, [reloadPortfolio]);
+    useMainAssistantMutations(handleMainMutation);
     const {dayChange, dayChangeKnown} = useMemo(() => aggregateDayChange(dayLists), [dayLists]);
     const spark = useMemo(() => sparklinePath((trend || []).map((p) => p.value)), [trend]);
     const trendIsSample = spark === null; // dashed 'Sample trend' chip mirrors design

@@ -55,6 +55,8 @@ export interface InvestmentSummariesState {
      * cache), so the "may be stale" hint has a working refresh (ak-h5jk).
      */
     retry: () => void;
+    /** ak-sd3k m1: refetch all six bypassing the cache (after an Assistant write). */
+    reload: () => void;
 }
 
 export function useInvestmentSummaries(
@@ -96,11 +98,16 @@ export function useInvestmentSummaries(
         });
     }, [state.summaryStatus, load]);
 
+    const reload = useCallback(() => {
+        KEYS.forEach((k) => load(k, true));
+    }, [load]);
+
     return {
         readiness,
         totals,
         stale: summariesStale(state.summaryStatus),
         status: state.summaryStatus,
         retry,
+        reload,
     };
 }

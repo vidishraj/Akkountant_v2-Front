@@ -6,6 +6,7 @@ import React, {
   useRef,
   ReactNode,
 } from "react";
+import { createMutationBus, MutationBus } from "../utils/mutationBus";
 import { CommandLike, isDuplicateSend } from "../utils/commandDedupe";
 import { AgentType, Conversation } from "../services/agentService";
 
@@ -52,6 +53,11 @@ interface AgentChatBridgeContextType {
   // A drawer that opens claims this; any other open drawer closes itself.
   openAgent: AgentType | null;
   setOpenAgent: (agentType: AgentType | null) => void;
+
+  // ── ak-sd3k: main Assistant writes → the mounted page refreshes ─────────
+  // MainAssistant publishes its done.mutations; domain pages subscribe via
+  // useMainAssistantMutations.
+  mainMutations: MutationBus;
 }
 
 const EMPTY: Conversation[] = [];
@@ -70,6 +76,8 @@ const AgentChatBridgeProvider: React.FC<AgentChatBridgeProviderProps> = ({
   const [command, setCommandState] = useState<AgentChatCommand | null>(null);
   const [lists, setLists] = useState<Partial<Record<AgentType, Conversation[]>>>({});
   const [openAgent, setOpenAgent] = useState<AgentType | null>(null);
+  // Stable for the provider's lifetime (a ref, so no re-render on publish).
+  const mainMutations = useRef<MutationBus>(createMutationBus()).current;
 
   // ak-y35w: drop an identical send_message arriving within the dedupe
   // window (human double-tap on a dispatchAgent caller). Timed with the
@@ -123,6 +131,7 @@ const AgentChatBridgeProvider: React.FC<AgentChatBridgeProviderProps> = ({
         removeConversation,
         openAgent,
         setOpenAgent,
+        mainMutations,
       }}
     >
       {children}

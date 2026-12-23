@@ -15,18 +15,18 @@ import {MAIN_AGENT} from "../../utils/agentCommandTarget.ts";
  * Once mounted it stays mounted across pages, so the thread survives
  * navigation.
  *
- * S1 is read-only (no writes, so no page data to refresh); onMutation is a
- * no-op until the write slice (S3). Attachments are off for main in the FE
+ * ak-sd3k (BE ak-ajn2 S3): main can write now (every write behind a confirm
+ * card). Its done.mutations go to the bridge's mainMutations bus, and the
+ * mounted domain page (Transactions / Investments / Freelance) refreshes as
+ * it does for its own drawer. Attachments are off for main in the FE
  * until the Overseer enables them (attachmentPolicy).
  *
  * ak-6rh5: signing out disarms it, so the next user session starts unmounted
  * (no chunk, no conversation fetch) until the Assistant is opened again.
  */
-const noMutation = () => {};
-
 const MainAssistant = () => {
     const {currentUser} = useAuth();
-    const {command} = useAgentChatBridge();
+    const {command, mainMutations} = useAgentChatBridge();
     const [armed, setArmed] = useState(false);
 
     useEffect(() => {
@@ -37,7 +37,7 @@ const MainAssistant = () => {
     }, [currentUser]);
 
     if (!currentUser || !armed) return null;
-    return <LazyAgentChat agentType={MAIN_AGENT} onMutation={noMutation}/>;
+    return <LazyAgentChat agentType={MAIN_AGENT} onMutation={mainMutations.publish}/>;
 };
 
 export default MainAssistant;

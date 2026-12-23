@@ -4,6 +4,7 @@ import style from "../Investments/Investments.module.scss";
 import {useMSNContext} from "../../contexts/MSNContext.tsx";
 import {useInvestmentSummaries} from "../../hooks/useInvestmentSummaries.ts";
 import AgentChat from "../../components/AgentChat/LazyAgentChat.tsx";
+import {useMainAssistantMutations} from "../../hooks/useMainAssistantMutations.ts";
 
 /**
  * Shell for the /investments route tree (hq-6hos Option B, re-ported onto
@@ -44,6 +45,8 @@ const Investments = () => {
         AllInfoForEpf("Gold", false);
         AllInfoForEpf("PF", false);
     }, [fetchAndSetSummary, AllInfoForEpf]);
+    // ak-sd3k: a write from the app-wide main Assistant refreshes this page too.
+    useMainAssistantMutations(handleAgentMutation);
 
     return (
         <div className={style.investmentsParentContainer}>

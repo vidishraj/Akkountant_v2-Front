@@ -12,6 +12,7 @@ import {FreelanceDashboard as DashboardData, InvoiceData} from "../../utils/inte
 import {fetchFreelanceDashboard} from "../../services/freelanceService";
 import styles from "./Freelance.module.scss";
 import {readStatusCounts} from "../../utils/invoiceCounts";
+import {useMainAssistantMutations} from "../../hooks/useMainAssistantMutations.ts";
 
 /**
  * FE-9 (ak-55ks) shell + ak-zyli Invoices-hub consolidation.
@@ -218,6 +219,8 @@ const Freelance = () => {
     const handleAgentMutation = useCallback(() => {
         setRefreshTrigger((prev) => prev + 1);
     }, []);
+    // ak-sd3k: a write from the app-wide main Assistant refreshes this page too.
+    useMainAssistantMutations(handleAgentMutation);
 
     // ak-zyli: sub-content renderer for the Invoices hub. Returns one
     // of the 4 consolidated child components by current sub-tab.
