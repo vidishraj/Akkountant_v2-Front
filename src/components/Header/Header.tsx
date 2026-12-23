@@ -15,6 +15,8 @@ import PortfolioVisitorsModal from "../PortfolioVisitorsModal/PortfolioVisitorsM
 import FileTimestampsDialog from "../FileTimestampsDialog/FileTimestampsDialog";
 import SignOutDialog from "../AccountDialog/SignOutDialog";
 import KiteConnectDialog from "./KiteConnectDialog";
+import NotificationsDialog from "../Push/NotificationsDialog";
+import {forgetPushHere} from "../../services/pushService";
 import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext";
 import {useAttentionItems} from "../../hooks/useAttentionItems";
 import styles from "./Header.module.scss";
@@ -112,6 +114,8 @@ const Header = () => {
     const [visitorsOpen, setVisitorsOpen] = useState(false);
     // ak-c2f9: "Connect to Zerodha Kite" confirm (design dlg "kite").
     const [kiteDialogOpen, setKiteDialogOpen] = useState(false);
+    // ak-w1o4: Settings › Notifications (push).
+    const [notificationsOpen, setNotificationsOpen] = useState(false);
     const headerRef = useRef<HTMLElement | null>(null);
 
     // Per-page agent input — same gating as before: null on Home (omni lives
@@ -216,7 +220,10 @@ const Header = () => {
     // ak-recs: Sign out now confirms first (AccountMenu.dc.html dSignout);
     // the confirmed action is the same Firebase signOut → "/" as before.
     const [signOutOpen, setSignOutOpen] = useState(false);
-    const signOut = () => {
+    const signOut = async () => {
+        // ak-w1o4 review m1: this device stops getting pushes (names can show
+        // on the lock screen) — removed server-side while still signed in.
+        await forgetPushHere().catch(() => undefined);
         // ak-ev73: deliberate sign-out commits at once (no grace hold).
         markExplicitSignOut();
         getAuth()
@@ -574,6 +581,20 @@ const Header = () => {
                         <i className={`ph ${includeLiabilities.value ? "ph-check-square" : "ph-square"}`} aria-hidden="true"/>
                         <span>Subtract loans and card dues from net worth</span>
                     </button>
+                    {/* ak-w1o4: push notification settings for this account + device. */}
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setAvatarOpen(false);
+                            setNotificationsOpen(true);
+                        }}
+                        className={styles.popoverAvatarSignOut}
+                        role="menuitem"
+                        tabIndex={-1}
+                    >
+                        <i className="ph ph-bell-ringing"/>
+                        <span>Notifications</span>
+                    </button>
                     {/* ak-3w6f: 'Change password' preserved from the retired
                         Settings drawer so the auth-rule capability survives.
                         Close-popover-then-open-dialog matches the sign-out
@@ -647,6 +668,10 @@ const Header = () => {
                 open={kiteDialogOpen}
                 onClose={() => setKiteDialogOpen(false)}
                 onConnect={beginReconnect}
+            />
+            <NotificationsDialog
+                open={notificationsOpen}
+                onClose={() => setNotificationsOpen(false)}
             />
             <SignOutDialog
                 open={signOutOpen}

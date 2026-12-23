@@ -29,6 +29,7 @@ import {MSNProvider} from "./contexts/MSNContext.tsx";
 import {MessageProvider} from "./contexts/MessageContext.tsx";
 import {AgentChatBridgeProvider} from "./contexts/AgentChatBridgeContext.tsx";
 import MainAssistant from "./components/AgentChat/MainAssistant.tsx";
+import PushBridge from "./components/Push/PushBridge.tsx";
 import {WealthDigestProvider} from "./contexts/WealthDigestContext.tsx";
 import {KiteProvider} from "./contexts/KiteContext.tsx";
 import {PrivacyProvider} from "./contexts/PrivacyContext.tsx";
@@ -70,6 +71,8 @@ createRoot(document.getElementById("root")!).render(
                                                         <App/>
                                                         {/* ak-8yzz: the app-wide main Assistant drawer. */}
                                                         <MainAssistant/>
+                                                        {/* ak-w1o4: notification taps + push re-registration. */}
+                                                        <PushBridge/>
                                                         {/* ak-p612: app-wide re-auth prompt. */}
                                                         <SessionExpiredDialog/>
                                                     </div>

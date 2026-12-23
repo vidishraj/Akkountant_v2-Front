@@ -3,6 +3,7 @@
 // worth"), default false. Pure helpers; the service does the I/O.
 
 import type {UserSettings} from "./interfaces.ts";
+import {readPushPrefs} from "./push.ts";
 
 export const DEFAULT_USER_SETTINGS: UserSettings = {include_liabilities: false};
 
@@ -11,7 +12,9 @@ export function readUserSettings(raw: unknown): UserSettings | null {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
     const v = (raw as Record<string, unknown>).include_liabilities;
     if (typeof v !== "boolean") return null;
-    return {include_liabilities: v};
+    // ak-w1o4: the push keys ride along when the server has them (ak-nzm7).
+    const push = readPushPrefs(raw);
+    return push ? {include_liabilities: v, ...push} : {include_liabilities: v};
 }
 
 /** Short error text for a failed PUT (BE 400 carries a short message). */

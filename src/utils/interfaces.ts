@@ -1,3 +1,4 @@
+import type {PushPrefs} from './push.ts';
 // Shared interfaces for requests and responses
 export interface DateRange {
     dateFrom?: string;
@@ -1461,7 +1462,7 @@ export interface NetWorthResponse {
 }
 
 /** ak-bfc3 GET/PUT /userSettings (server-held, per user). */
-export interface UserSettings {
+export interface UserSettings extends Partial<PushPrefs> {
     include_liabilities: boolean;
 }
 
