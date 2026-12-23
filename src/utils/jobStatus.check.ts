@@ -3,7 +3,8 @@
 //     --outfile=node_modules/.cache/jobStatus.check.mjs && node node_modules/.cache/jobStatus.check.mjs
 import {
     DOMINANT_PRIORITY, STATUS_COLORS, STATUS_ORDER, deferredCount, dominantStatus,
-    isTerminalRunStatus, problemCount, runToast, statusLabel, successRate, summaryTotal,
+    isTerminalRunStatus, lastNDatesIst, problemCount, runPollShouldGiveUp, runToast, statusLabel,
+    successRate, summaryTotal,
 } from "./jobStatus.ts";
 import type {JobSummary} from "../services/jobService.ts";
 
@@ -57,6 +58,16 @@ check("only deferred / nothing recorded → 0", [
     successRate(job({pending_count: 0, completed_count: 0})),
 ], [0, 0]);
 check("failed + overdue still are", problemCount(job({failed_count: 2, overdue_count: 1, deferred_count: 4})), 3);
+
+// ak-5tbv: run-now polling stops on a 404 (run unknown after a BE restart) or after 5 failures.
+check("404 → give up at once", runPollShouldGiveUp({response: {status: 404}}, 1), true);
+check("network error → retry, then give up at 5", [1, 4, 5].map((n) => runPollShouldGiveUp(new Error("Network Error"), n)), [false, false, true]);
+check("500 → retry", runPollShouldGiveUp({response: {status: 500}}, 2), false);
+// ak-5tbv: the 90-day grid keys are IST dates. 2026-03-13 20:00 UTC = 2026-03-14 01:30 IST.
+const late = new Date("2026-03-13T20:00:00Z");
+check("IST today after midnight IST (still the 13th in UTC)", lastNDatesIst(1, late), ["2026-03-14"]);
+check("3 days, oldest first", lastNDatesIst(3, late), ["2026-03-12", "2026-03-13", "2026-03-14"]);
+check("90 entries, unique, last is today", (() => { const d = lastNDatesIst(90, late); return [d.length, new Set(d).size, d[89]]; })(), [90, 90, "2026-03-14"]);
 
 if (failures > 0) {
     console.log(`\n${failures} jobStatus check(s) FAILED`);

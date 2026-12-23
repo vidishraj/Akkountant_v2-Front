@@ -1,5 +1,5 @@
 import {labelSuggestion, vaultCardTitle, vaultDocType} from "../../utils/vaultDocType.ts";
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import style from './Files.module.scss';
 import {TrashedFileData, UserFileData, UserFolderData} from '../../utils/interfaces';
 import {
@@ -19,6 +19,27 @@ import {
 } from '../../services/fileStorageService';
 import {useMessage} from '../../contexts/MessageContext';
 import useModalA11y from '../../hooks/useModalA11y';
+import useMenuKeyboard from '../../hooks/useMenuKeyboard';
+import {
+    clampMenuPosition,
+    collectFolderTree,
+    FolderOption,
+    HARD_DELETE_WORD,
+    hardDeleteConfirmed,
+    partitionUploads,
+    SkippedUpload,
+    skippedSummary,
+    uploadErrorText,
+    VAULT_ALLOWED_EXTENSIONS,
+    VAULT_MAX_BYTES,
+} from '../../utils/vaultFiles';
+
+// ak-5tbv (mobile S-C4): touch devices get tap-friendly behaviour (no
+// accidental rename on a title tap). Read at event time, not render time.
+const isCoarsePointer = (): boolean =>
+    typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches === true;
+const isPhoneWidth = (): boolean =>
+    typeof window !== 'undefined' && window.matchMedia?.('(max-width: 600px)').matches === true;
 
 // ──────────────────────────────── FE-10 (ak-2o3x) PII containment ─────────
 // Document-type classification from filename + label + extension. This is
@@ -81,7 +102,7 @@ function iconForExtension(ext: string): string {
     return 'ph-file';
 }
 
-const ALLOWED_EXTENSIONS = ['pdf', 'png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'zip'];
+const ALLOWED_EXTENSIONS = VAULT_ALLOWED_EXTENSIONS;
 
 function formatFileSize(bytes: number): string {
     if (bytes < 1024) return `${bytes} B`;
@@ -102,6 +123,11 @@ const Files = () => {
 
     // Folder navigation
     const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
+    // ak-5tbv (audit ak-5pas): the folder on screen NOW, for async work that
+    // finishes later (the 5 s delete timers reloaded the folder they were
+    // started in into whatever folder was open by then).
+    const currentFolderIdRef = useRef<string | null>(null);
+    currentFolderIdRef.current = currentFolderId;
     const [breadcrumbs, setBreadcrumbs] = useState<BreadcrumbItem[]>([{id: null, name: 'Root'}]);
 
     // Upload dialog
@@ -112,6 +138,10 @@ const Files = () => {
     const [label, setLabel] = useState('');
     const [uploading, setUploading] = useState(false);
     const [uploadProgress, setUploadProgress] = useState('');
+    // ak-5tbv (audit ak-5pas): files a folder pick left out, and per-file
+    // upload failures with the BE's reason (both used to vanish silently).
+    const [skippedUploads, setSkippedUploads] = useState<SkippedUpload[]>([]);
+    const [uploadErrors, setUploadErrors] = useState<{name: string; message: string}[]>([]);
     const [dragging, setDragging] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const folderInputRef = useRef<HTMLInputElement>(null);
@@ -134,10 +164,17 @@ const Files = () => {
     // Move file dialog
     const [movingFile, setMovingFile] = useState<UserFileData | null>(null);
     const [moveTargetFolderId, setMoveTargetFolderId] = useState<string | null>(null);
-    const [allFolders, setAllFolders] = useState<UserFolderData[]>([]);
+    // ak-5tbv: every folder (nested too), not only the top level.
+    const [allFolders, setAllFolders] = useState<FolderOption[]>([]);
+    const [allFoldersLoading, setAllFoldersLoading] = useState(false);
 
     // Context menu
     const [contextMenu, setContextMenu] = useState<{x: number; y: number; file?: UserFileData; folder?: UserFolderData} | null>(null);
+    // ak-5tbv (mobile S-C4): measured, viewport-clamped position (null until
+    // measured, so the menu never flashes off-screen). Phones use a sheet.
+    const [menuPos, setMenuPos] = useState<{left: number; top: number} | null>(null);
+    const menuRef = useRef<HTMLDivElement>(null);
+    const menuTriggerRef = useRef<HTMLElement | null>(null);
 
     // ─── FE-22 (ak-015p) polish-bundle state ─────────────────────────────
     // (1) Scan-from-phone dialog: stub UX surface that explains the
@@ -297,12 +334,15 @@ const Files = () => {
     const loadFiles = useCallback(async (folderId: string | null = currentFolderId, clearCache = false) => {
         try {
             const data = await listVaultFiles(folderId, clearCache);
+            // ak-5tbv: drop a response for a folder that's no longer open.
+            if (folderId !== currentFolderIdRef.current) return;
             setFiles(data.files);
             setFolders(data.folders);
         } catch {
+            if (folderId !== currentFolderIdRef.current) return;
             setPayload({type: 'error', message: 'Failed to load files'});
         } finally {
-            setLoading(false);
+            if (folderId === currentFolderIdRef.current) setLoading(false);
         }
     }, [setPayload, currentFolderId]);
 
@@ -352,6 +392,16 @@ const Files = () => {
     // that resolves after unmount / vaultView flip doesn't
     // setState into the dead component. Matches the same guard
     // ak-oc5s / ak-2k93 use in their auto-fire effects.
+    // ak-5tbv (audit ak-5pas): the "Recently deleted · n" count stayed blank
+    // until the trash was opened. Fetch the count once, quietly.
+    useEffect(() => {
+        let cancelled = false;
+        listTrash(false)
+            .then((data) => { if (!cancelled) setTrashCount(data.count); })
+            .catch(() => undefined);
+        return () => { cancelled = true; };
+    }, []);
+
     const trashLoadedForViewRef = useRef<boolean>(false);
     useEffect(() => {
         if (vaultView === 'trash' && !trashLoadedForViewRef.current) {
@@ -388,10 +438,12 @@ const Files = () => {
     // input === file.id (so a mis-type can never reach the wire).
     const handleHardDelete = useCallback(async () => {
         if (!hardDeleteFile) return;
-        if (hardDeleteConfirmInput !== hardDeleteFile.id) return; // UX gate
+        // ak-5tbv: the gate is typing "delete" (a UUID can't be typed on a
+        // phone). The BE still gets the exact file id as confirm_id.
+        if (!hardDeleteConfirmed(hardDeleteConfirmInput)) return; // UX gate
         setHardDeleting(true);
         try {
-            await hardDeleteTrashedFile(hardDeleteFile.id, hardDeleteConfirmInput);
+            await hardDeleteTrashedFile(hardDeleteFile.id, hardDeleteFile.id);
             setTrashedFiles((prev) => prev.filter((f) => f.id !== hardDeleteFile.id));
             setTrashCount((n) => Math.max(0, n - 1));
             setPayload({
@@ -439,6 +491,21 @@ const Files = () => {
         setLoading(true);
     };
 
+    const resetUploadState = () => {
+        setSelectedFile(null);
+        setSelectedFiles([]);
+        setLabel('');
+        setUploadProgress('');
+        setSkippedUploads([]);
+        setUploadErrors([]);
+    };
+
+    const closeUpload = () => {
+        if (uploading) return;
+        setShowUpload(false);
+        resetUploadState();
+    };
+
     // Upload single file or folder of files
     const handleUpload = async () => {
         const filesToUpload = uploadMode === 'folder' ? selectedFiles : selectedFile ? [selectedFile] : [];
@@ -451,38 +518,49 @@ const Files = () => {
                 setPayload({type: 'error', message: `File type .${ext} is not allowed (${file.name})`});
                 return;
             }
-            if (file.size > 10 * 1024 * 1024) {
+            if (file.size > VAULT_MAX_BYTES) {
                 setPayload({type: 'error', message: `${file.name} exceeds 10 MB limit`});
                 return;
             }
         }
 
+        // ak-5tbv: upload into the folder that was open when Upload was pressed.
+        const targetFolderId = currentFolderId;
         setUploading(true);
+        setUploadErrors([]);
         let uploaded = 0;
-        let failed = 0;
+        const failedFiles: File[] = [];
+        const errors: {name: string; message: string}[] = [];
         try {
             for (const file of filesToUpload) {
                 try {
-                    setUploadProgress(`Uploading ${uploaded + 1}/${filesToUpload.length}: ${file.name}`);
-                    await uploadVaultFile(file, uploadMode === 'file' ? (label || undefined) : undefined, currentFolderId);
+                    setUploadProgress(`Uploading ${uploaded + failedFiles.length + 1}/${filesToUpload.length}: ${file.name}`);
+                    await uploadVaultFile(file, uploadMode === 'file' ? (label || undefined) : undefined, targetFolderId);
                     uploaded++;
-                } catch {
-                    failed++;
+                } catch (err) {
+                    // ak-5tbv (audit ak-5pas): keep the BE's reason and the file.
+                    failedFiles.push(file);
+                    errors.push({name: file.name, message: uploadErrorText(err)});
                 }
             }
-            if (failed === 0) {
+            if (failedFiles.length === 0) {
                 setPayload({type: 'success', message: `${uploaded} file${uploaded > 1 ? 's' : ''} uploaded`});
+                setShowUpload(false);
+                resetUploadState();
             } else {
-                setPayload({type: 'error', message: `${uploaded} uploaded, ${failed} failed`});
+                // Keep the dialog open with ONLY the failed files still
+                // selected, so a retry doesn't re-upload the successes.
+                setPayload({
+                    type: 'error',
+                    message: errors.length === 1 && uploaded === 0
+                        ? errors[0].message
+                        : `${uploaded} uploaded, ${failedFiles.length} failed`,
+                });
+                setUploadErrors(errors);
+                if (uploadMode === 'folder') setSelectedFiles(failedFiles);
+                setUploadProgress('');
             }
-            setShowUpload(false);
-            setSelectedFile(null);
-            setSelectedFiles([]);
-            setLabel('');
-            setUploadProgress('');
-            await loadFiles(currentFolderId, true);
-        } catch {
-            setPayload({type: 'error', message: 'Upload failed'});
+            if (uploaded > 0) await loadFiles(currentFolderIdRef.current, true);
         } finally {
             setUploading(false);
             setUploadProgress('');
@@ -686,11 +764,11 @@ const Files = () => {
             try {
                 await deleteVaultFile(file.id);
                 setPayload({type: 'success', message: 'File deleted'});
-                await loadFiles(currentFolderId, true);
+                await loadFiles(currentFolderIdRef.current, true);
             } catch {
                 setPayload({type: 'error', message: 'Delete failed'});
                 // Restore the card — the BE never actually deleted it.
-                await loadFiles(currentFolderId, true);
+                await loadFiles(currentFolderIdRef.current, true);
             }
         }, 5000);
 
@@ -707,7 +785,10 @@ const Files = () => {
         window.clearTimeout(entry.timerId);
         // Restore the file into the local list; its position may shift
         // but the user's mental model is "the card came back" — accurate.
-        setFiles((prev) => [entry.file, ...prev]);
+        // ak-5tbv: only if its folder is still the one on screen.
+        if ((entry.file.folder_id ?? null) === currentFolderIdRef.current) {
+            setFiles((prev) => [entry.file, ...prev]);
+        }
         setPendingDeletes((prev) => {
             const next = new Map(prev);
             next.delete(fileId);
@@ -817,11 +898,11 @@ const Files = () => {
             try {
                 await deleteFolder(folder.id);
                 setPayload({type: 'success', message: 'Folder deleted'});
-                await loadFiles(currentFolderId, true);
+                await loadFiles(currentFolderIdRef.current, true);
             } catch {
                 setPayload({type: 'error', message: 'Failed to delete folder'});
                 // Restore — the BE never actually deleted it.
-                await loadFiles(currentFolderId, true);
+                await loadFiles(currentFolderIdRef.current, true);
             }
         }, 5000);
 
@@ -836,7 +917,9 @@ const Files = () => {
         const entry = pendingFolderDeletes.get(folderId);
         if (!entry) return;
         window.clearTimeout(entry.timerId);
-        setFolders((prev) => [entry.folder, ...prev]);
+        if ((entry.folder.parent_folder_id ?? null) === currentFolderIdRef.current) {
+            setFolders((prev) => [entry.folder, ...prev]);
+        }
         setPendingFolderDeletes((prev) => {
             const next = new Map(prev);
             next.delete(folderId);
@@ -860,13 +943,17 @@ const Files = () => {
 
     const openMoveDialog = async (file: UserFileData) => {
         setMovingFile(file);
-        setMoveTargetFolderId(null);
-        // Load root-level folders for the move dialog
+        setMoveTargetFolderId(file.folder_id ?? null);
+        // ak-5tbv (audit ak-5pas): list every folder, nested ones included
+        // (it listed only the top level). The BE lists one level per call.
+        setAllFolders([]);
+        setAllFoldersLoading(true);
         try {
-            const data = await listVaultFiles(null);
-            setAllFolders(data.folders);
+            setAllFolders(await collectFolderTree(async (parentId) => (await listVaultFiles(parentId)).folders));
         } catch {
             setAllFolders([]);
+        } finally {
+            setAllFoldersLoading(false);
         }
     };
 
@@ -874,16 +961,47 @@ const Files = () => {
     const handleContextMenu = (e: React.MouseEvent, file?: UserFileData, folder?: UserFolderData) => {
         e.preventDefault();
         e.stopPropagation();
-        setContextMenu({x: e.clientX, y: e.clientY, file, folder});
+        // ak-5tbv (mobile S-C4): anchor to the ⋯ button when it was the
+        // trigger (a keyboard "click" reports 0,0); otherwise the tap point.
+        const trigger = e.currentTarget as HTMLElement;
+        menuTriggerRef.current = trigger;
+        let x = e.clientX;
+        let y = e.clientY;
+        if (trigger.tagName === 'BUTTON') {
+            const r = trigger.getBoundingClientRect();
+            x = r.right;
+            y = r.bottom + 4;
+        }
+        setMenuPos(null);
+        setContextMenu({x, y, file, folder});
     };
 
-    const closeContextMenu = () => setContextMenu(null);
+    const closeContextMenu = useCallback(() => setContextMenu(null), []);
+
+    // ak-5tbv (mobile S-C4): the menu opened at the raw tap point, so near
+    // the right or bottom edge Preview/Move/Rename/Delete were off-screen.
+    // Measure it, then flip/clamp into the viewport. Phones get a bottom
+    // sheet from CSS instead, so no position is applied there.
+    useLayoutEffect(() => {
+        if (!contextMenu || !menuRef.current) return;
+        if (isPhoneWidth()) {
+            setMenuPos({left: 0, top: 0});
+            return;
+        }
+        const r = menuRef.current.getBoundingClientRect();
+        // A ⋯ trigger anchors the menu's right edge to the button's right.
+        const fromButton = menuTriggerRef.current?.tagName === 'BUTTON';
+        const x = fromButton ? contextMenu.x - r.width : contextMenu.x;
+        setMenuPos(clampMenuPosition(x, contextMenu.y, r.width, r.height, window.innerWidth, window.innerHeight));
+    }, [contextMenu]);
+
+    useMenuKeyboard(contextMenu !== null && menuPos !== null, menuRef, menuTriggerRef, closeContextMenu);
 
     useEffect(() => {
         const handler = () => closeContextMenu();
         window.addEventListener('click', handler);
         return () => window.removeEventListener('click', handler);
-    }, []);
+    }, [closeContextMenu]);
 
     // ak-cw3d: Esc-to-cancel on the watermark modal. Blocked while a
     // watermark render is in flight so the user doesn't accidentally
@@ -899,6 +1017,50 @@ const Files = () => {
         return () => document.removeEventListener('keydown', onKey);
     }, [downloadWatermarkFile, watermarking]);
 
+    // ak-5tbv (audit ak-5pas): the create-folder, move, upload, peek,
+    // preview, watermark and scan overlays had no dialog role, no Esc and no
+    // focus trap. Each panel gets useModalA11y; one Esc handler closes the
+    // topmost. (Watermark and hard-delete keep their own Esc handlers,
+    // which also guard an in-flight action, so this one stands aside.)
+    const createFolderPanelRef = useRef<HTMLDivElement>(null);
+    const movePanelRef = useRef<HTMLDivElement>(null);
+    const uploadPanelRef = useRef<HTMLDivElement>(null);
+    const peekPanelRef = useRef<HTMLDivElement>(null);
+    const previewPanelRef = useRef<HTMLDivElement>(null);
+    const watermarkPanelRef = useRef<HTMLDivElement>(null);
+    const scanPanelRef = useRef<HTMLDivElement>(null);
+    useModalA11y({open: showCreateFolder, panelRef: createFolderPanelRef as React.RefObject<HTMLElement>});
+    useModalA11y({open: movingFile !== null, panelRef: movePanelRef as React.RefObject<HTMLElement>});
+    useModalA11y({open: showUpload, panelRef: uploadPanelRef as React.RefObject<HTMLElement>});
+    useModalA11y({open: peekFile !== null, panelRef: peekPanelRef as React.RefObject<HTMLElement>});
+    useModalA11y({open: previewFile !== null, panelRef: previewPanelRef as React.RefObject<HTMLElement>});
+    useModalA11y({open: downloadWatermarkFile !== null, panelRef: watermarkPanelRef as React.RefObject<HTMLElement>});
+    useModalA11y({open: showScanFromPhone, panelRef: scanPanelRef as React.RefObject<HTMLElement>});
+
+    const closeTopOverlayRef = useRef<() => boolean>(() => false);
+    closeTopOverlayRef.current = () => {
+        if (downloadWatermarkFile || hardDeleteFile) return false;
+        if (previewFile) { closePreview(); return true; }
+        if (peekFile) { setPeekFile(null); return true; }
+        if (deleteConfirmFile) { setDeleteConfirmFile(null); return true; }
+        if (deleteConfirmFolder) { setDeleteConfirmFolder(null); return true; }
+        if (showScanFromPhone) { setShowScanFromPhone(false); return true; }
+        if (showUpload) { if (!uploading) closeUpload(); return true; }
+        if (movingFile) { setMovingFile(null); return true; }
+        if (showCreateFolder) { setShowCreateFolder(false); setNewFolderName(''); return true; }
+        return false;
+    };
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key !== 'Escape' || e.defaultPrevented) return;
+            // An inline rename/label input handles its own Esc.
+            if ((e.target as HTMLElement | null)?.closest?.('input') && !(e.target as HTMLElement).closest('[role="dialog"], [role="alertdialog"]')) return;
+            if (closeTopOverlayRef.current()) e.preventDefault();
+        };
+        document.addEventListener('keydown', onKey);
+        return () => document.removeEventListener('keydown', onKey);
+    }, []);
+
     // Drag and drop
     const handleDragOver = (e: React.DragEvent) => {
         e.preventDefault();
@@ -909,9 +1071,13 @@ const Files = () => {
         e.preventDefault();
         setDragging(false);
         const droppedFiles = Array.from(e.dataTransfer.files);
+        setUploadErrors([]);
         if (droppedFiles.length > 1) {
+            // ak-5tbv: same skipped-file reporting as a folder pick.
+            const {accepted, skipped} = partitionUploads(droppedFiles);
             setUploadMode('folder');
-            setSelectedFiles(droppedFiles);
+            setSelectedFiles(accepted);
+            setSkippedUploads(skipped);
             setSelectedFile(null);
         } else if (droppedFiles.length === 1) {
             setUploadMode('file');
@@ -988,7 +1154,7 @@ const Files = () => {
                             <button
                                 type="button"
                                 onClick={() => setShowScanFromPhone(true)}
-                                className="btn btn-secondary"
+                                className={`btn btn-secondary ${style.phoneHidden}`}
                             >
                                 <i className="ph ph-device-mobile-camera" aria-hidden/>
                                 <span>Scan from phone</span>
@@ -1091,7 +1257,7 @@ const Files = () => {
                 each card says so honestly; "Read from document" needs a BE
                 expiry reader and is shown disabled until one exists. */}
             {vaultView === 'active' && breadcrumbs.length <= 1 && !searchTerm && (
-                <section className={style.renewals} aria-label="Renewals">
+                <section className={`${style.renewals} ${style.phoneHidden}`} aria-label="Renewals">
                     <div className={style.renewalsHead}>
                         <h4 className={style.renewalsTitle}>Renewals</h4>
                         <span className={style.renewalsSub}>Documents that expire — add dates once and get nudged ahead of time</span>
@@ -1197,7 +1363,7 @@ const Files = () => {
                         </button>
                     </div>
                     <div
-                        className={`${style.folderDrop} ${dragging ? style.folderDropActive : ''}`}
+                        className={`${style.folderDrop} ${style.touchHidden} ${dragging ? style.folderDropActive : ''}`}
                         onDragOver={handleDragOver}
                         onDragLeave={handleDragLeave}
                         onDrop={(e) => {
@@ -1229,7 +1395,7 @@ const Files = () => {
                             Files here are restorable until the retention
                             window expires — then they're purged
                             permanently. Use "Delete permanently" to
-                            remove a file now (requires typing the id).
+                            remove a file now (you'll type "{HARD_DELETE_WORD}" to confirm).
                         </span>
                     </div>
                     {trashLoading ? (
@@ -1350,34 +1516,38 @@ const Files = () => {
                     {/* Folders (unchanged position, now with Phosphor icon) */}
                     {!searchTerm && folders.length > 0 && (
                         <div className={style.folderGrid}>
-                            {folders.map((folder) => (
+                            {folders.map((folder) => renamingFolderId === folder.id ? (
+                                // ak-5tbv (audit ak-5pas): the rename input used to sit
+                                // inside the folder <button> (invalid, and a tap on the
+                                // input also opened the folder).
+                                <div key={folder.id} className={style.folderCard}>
+                                    <i className={`ph ph-folder-simple ${style.folderIconPh}`} aria-hidden/>
+                                    <input
+                                        autoFocus
+                                        className={style.renameInput}
+                                        value={renameFolderValue}
+                                        aria-label="Folder name"
+                                        onClick={(e) => e.stopPropagation()}
+                                        onChange={(e) => setRenameFolderValue(e.target.value)}
+                                        onBlur={() => handleRenameFolder(folder.id)}
+                                        onKeyDown={(e) => {
+                                            if (e.key === 'Enter') handleRenameFolder(folder.id);
+                                            if (e.key === 'Escape') setRenamingFolderId(null);
+                                        }}
+                                    />
+                                </div>
+                            ) : (
                                 <button
                                     type="button"
                                     key={folder.id}
                                     className={style.folderCard}
-                                    onDoubleClick={() => navigateToFolder(folder)}
                                     onClick={() => navigateToFolder(folder)}
                                     onContextMenu={(e) => handleContextMenu(e, undefined, folder)}
                                 >
                                     <i className={`ph ph-folder-simple ${style.folderIconPh}`} aria-hidden/>
-                                    {renamingFolderId === folder.id ? (
-                                        <input
-                                            autoFocus
-                                            className={style.renameInput}
-                                            value={renameFolderValue}
-                                            onClick={(e) => e.stopPropagation()}
-                                            onChange={(e) => setRenameFolderValue(e.target.value)}
-                                            onBlur={() => handleRenameFolder(folder.id)}
-                                            onKeyDown={(e) => {
-                                                if (e.key === 'Enter') handleRenameFolder(folder.id);
-                                                if (e.key === 'Escape') setRenamingFolderId(null);
-                                            }}
-                                        />
-                                    ) : (
-                                        <div className={style.folderName} title={folder.name}>
-                                            {folder.name}
-                                        </div>
-                                    )}
+                                    <div className={style.folderName} title={folder.name}>
+                                        {folder.name}
+                                    </div>
                                 </button>
                             ))}
                         </div>
@@ -1433,7 +1603,22 @@ const Files = () => {
                                                 badge; body = label as title (Names hidden → never
                                                 the filename), "type · size", "Label as X?"
                                                 suggestion; actions = Download + Delete + More. */}
-                                            <div className={style.thumbnailContainer}>
+                                            {/* ak-5tbv (audit ak-5pas): the cover is the
+                                                keyboard/tap target for Peek (card bodies
+                                                weren't focusable). */}
+                                            <div
+                                                className={style.thumbnailContainer}
+                                                role="button"
+                                                tabIndex={0}
+                                                aria-label={`Peek at ${vaultCardTitle(file, false)}`}
+                                                onClick={() => setPeekFile(file)}
+                                                onKeyDown={(e) => {
+                                                    if (e.key === 'Enter' || e.key === ' ') {
+                                                        e.preventDefault();
+                                                        setPeekFile(file);
+                                                    }
+                                                }}
+                                            >
                                                 {revealed && file.thumbnail ? (
                                                     <img
                                                         src={`data:image/png;base64,${file.thumbnail}`}
@@ -1475,6 +1660,13 @@ const Files = () => {
                                                         type="button"
                                                         className={style.fileTitle}
                                                         onClick={() => {
+                                                            // ak-5tbv: on touch a title tap opened
+                                                            // rename by accident; it peeks instead
+                                                            // (rename is "Edit label" in ⋯).
+                                                            if (isCoarsePointer()) {
+                                                                setPeekFile(file);
+                                                                return;
+                                                            }
                                                             setEditingLabelId(file.id);
                                                             setEditLabelValue(file.label || '');
                                                         }}
@@ -1539,7 +1731,7 @@ const Files = () => {
                         the overseer can distinguish mock from live at a
                         glance; swap the array for a BE-fed list when the
                         audit endpoint lands. */}
-                    <section className={style.accessLogSection}>
+                    <section className={`${style.accessLogSection} ${style.phoneHidden}`}>
                         <h3 className={style.accessLogHeading}>
                             <i className="ph ph-clock-counter-clockwise" aria-hidden/>
                             <span>Access log</span>
@@ -1715,56 +1907,77 @@ const Files = () => {
                 </div>
             )}
 
-            {/* Context Menu */}
+            {/* Context Menu. ak-5tbv (mobile S-C4): clamped to the viewport on
+                desktop; a bottom sheet with a backdrop on phones; role=menu with
+                arrow keys / Esc (useMenuKeyboard). */}
             {contextMenu && (
-                <div
-                    className={style.contextMenu}
-                    style={{top: contextMenu.y, left: contextMenu.x}}
-                    onClick={(e) => e.stopPropagation()}
-                >
-                    {contextMenu.file && (
-                        <>
-                            <button onClick={() => { handlePreview(contextMenu.file!); closeContextMenu(); }}>Preview</button>
-                            {/* ak-aukp: the card face keeps only Download / Delete /
-                                More, so reveal + label edit live here too. */}
-                            <button onClick={() => { toggleReveal(contextMenu.file!.id); closeContextMenu(); }}>
-                                {revealedIds.has(contextMenu.file!.id) ? 'Hide preview' : 'Show preview (5 s)'}
-                            </button>
-                            <button onClick={() => {
-                                setEditingLabelId(contextMenu.file!.id);
-                                setEditLabelValue(contextMenu.file!.label || '');
-                                closeContextMenu();
-                            }}>Edit label</button>
-                            <button onClick={() => { handleDownload(contextMenu.file!); closeContextMenu(); }}>Download</button>
-                            <button onClick={() => { openMoveDialog(contextMenu.file!); closeContextMenu(); }}>Move to...</button>
-                            <button onClick={() => { handleDelete(contextMenu.file!); closeContextMenu(); }}>Delete</button>
-                        </>
-                    )}
-                    {contextMenu.folder && (
-                        <>
-                            <button onClick={() => { navigateToFolder(contextMenu.folder!); closeContextMenu(); }}>Open</button>
-                            <button onClick={() => {
-                                setRenamingFolderId(contextMenu.folder!.id);
-                                setRenameFolderValue(contextMenu.folder!.name);
-                                closeContextMenu();
-                            }}>Rename</button>
-                            <button onClick={() => { handleDeleteFolder(contextMenu.folder!); closeContextMenu(); }}>Delete</button>
-                        </>
-                    )}
-                </div>
+                <>
+                    <div className={style.contextMenuBackdrop} aria-hidden="true"/>
+                    <div
+                        ref={menuRef}
+                        className={style.contextMenu}
+                        role="menu"
+                        aria-label={contextMenu.file ? 'File actions' : 'Folder actions'}
+                        style={menuPos
+                            ? {top: menuPos.top, left: menuPos.left}
+                            : {top: 0, left: 0, visibility: 'hidden'}}
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className={style.contextMenuTitle}>
+                            {contextMenu.file ? vaultCardTitle(contextMenu.file, false) : contextMenu.folder?.name}
+                        </div>
+                        {contextMenu.file && (
+                            <>
+                                <button type="button" role="menuitem" onClick={() => { handlePreview(contextMenu.file!); closeContextMenu(); }}>Preview</button>
+                                {/* ak-aukp: the card face keeps only Download / Delete /
+                                    More, so reveal + label edit live here too. */}
+                                <button type="button" role="menuitem" onClick={() => { toggleReveal(contextMenu.file!.id); closeContextMenu(); }}>
+                                    {revealedIds.has(contextMenu.file!.id) ? 'Hide preview' : 'Show preview (5 s)'}
+                                </button>
+                                <button type="button" role="menuitem" onClick={() => {
+                                    setEditingLabelId(contextMenu.file!.id);
+                                    setEditLabelValue(contextMenu.file!.label || '');
+                                    closeContextMenu();
+                                }}>Edit label</button>
+                                <button type="button" role="menuitem" onClick={() => { handleDownload(contextMenu.file!); closeContextMenu(); }}>Download</button>
+                                <button type="button" role="menuitem" onClick={() => { openMoveDialog(contextMenu.file!); closeContextMenu(); }}>Move to...</button>
+                                <button type="button" role="menuitem" onClick={() => { handleDelete(contextMenu.file!); closeContextMenu(); }}>Delete</button>
+                            </>
+                        )}
+                        {contextMenu.folder && (
+                            <>
+                                <button type="button" role="menuitem" onClick={() => { navigateToFolder(contextMenu.folder!); closeContextMenu(); }}>Open</button>
+                                <button type="button" role="menuitem" onClick={() => {
+                                    setRenamingFolderId(contextMenu.folder!.id);
+                                    setRenameFolderValue(contextMenu.folder!.name);
+                                    closeContextMenu();
+                                }}>Rename</button>
+                                <button type="button" role="menuitem" onClick={() => { handleDeleteFolder(contextMenu.folder!); closeContextMenu(); }}>Delete</button>
+                            </>
+                        )}
+                    </div>
+                </>
             )}
 
             {/* Create Folder Dialog */}
             {showCreateFolder && (
-                <div className={style.uploadOverlay} onClick={() => setShowCreateFolder(false)}>
-                    <div className={style.uploadDialog} onClick={(e) => e.stopPropagation()}>
+                <div className={style.uploadOverlay} onClick={() => setShowCreateFolder(false)} role="presentation">
+                    <div
+                        ref={createFolderPanelRef}
+                        className={style.uploadDialog}
+                        onClick={(e) => e.stopPropagation()}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="vault-create-folder-title"
+                    >
                         <div className={style.uploadDialogHeader}>
-                            <h3>Create Folder</h3>
-                            <button onClick={() => setShowCreateFolder(false)}>&times;</button>
+                            <h3 id="vault-create-folder-title">Create Folder</h3>
+                            <button type="button" onClick={() => setShowCreateFolder(false)} aria-label="Close">&times;</button>
                         </div>
                         <div className={style.labelInput}>
-                            <label>Folder Name</label>
+                            <label htmlFor="vault-new-folder-name">Folder Name</label>
                             <input
+                                id="vault-new-folder-name"
                                 autoFocus
                                 value={newFolderName}
                                 onChange={(e) => setNewFolderName(e.target.value)}
@@ -1788,32 +2001,57 @@ const Files = () => {
 
             {/* Move File Dialog */}
             {movingFile && (
-                <div className={style.uploadOverlay} onClick={() => setMovingFile(null)}>
-                    <div className={style.uploadDialog} onClick={(e) => e.stopPropagation()}>
+                <div className={style.uploadOverlay} onClick={() => setMovingFile(null)} role="presentation">
+                    <div
+                        ref={movePanelRef}
+                        className={style.uploadDialog}
+                        onClick={(e) => e.stopPropagation()}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="vault-move-title"
+                    >
                         <div className={style.uploadDialogHeader}>
-                            <h3>Move "{movingFile.original_filename}"</h3>
-                            <button onClick={() => setMovingFile(null)}>&times;</button>
+                            <h3 id="vault-move-title">Move "{movingFile.original_filename}"</h3>
+                            <button type="button" onClick={() => setMovingFile(null)} aria-label="Close">&times;</button>
                         </div>
-                        <div className={style.moveList}>
+                        <div className={style.moveList} role="listbox" aria-label="Destination folder">
                             <button
+                                type="button"
+                                role="option"
+                                aria-selected={moveTargetFolderId === null}
                                 className={`${style.moveItem} ${moveTargetFolderId === null ? style.moveItemActive : ''}`}
                                 onClick={() => setMoveTargetFolderId(null)}
                             >
-                                Root
+                                All documents
                             </button>
                             {allFolders.map(f => (
                                 <button
+                                    type="button"
+                                    role="option"
+                                    aria-selected={moveTargetFolderId === f.id}
                                     key={f.id}
                                     className={`${style.moveItem} ${moveTargetFolderId === f.id ? style.moveItemActive : ''}`}
+                                    style={{paddingLeft: 12 + f.depth * 16}}
                                     onClick={() => setMoveTargetFolderId(f.id)}
+                                    title={f.path}
                                 >
-                                    📁 {f.name}
+                                    <i className="ph ph-folder-simple" aria-hidden/> {f.path.split(' / ').pop()}
                                 </button>
                             ))}
+                            {allFoldersLoading && (
+                                <span className={style.moveListNote}>Loading folders…</span>
+                            )}
                         </div>
                         <div className={style.uploadActions}>
-                            <button className={style.cancelBtn} onClick={() => setMovingFile(null)}>Cancel</button>
-                            <button className={style.submitBtn} onClick={handleMoveFile}>Move</button>
+                            <button type="button" className={style.cancelBtn} onClick={() => setMovingFile(null)}>Cancel</button>
+                            <button
+                                type="button"
+                                className={style.submitBtn}
+                                onClick={handleMoveFile}
+                                disabled={moveTargetFolderId === (movingFile.folder_id ?? null)}
+                            >
+                                Move
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -1821,23 +2059,34 @@ const Files = () => {
 
             {/* Upload Dialog */}
             {showUpload && (
-                <div className={style.uploadOverlay} onClick={() => setShowUpload(false)}>
-                    <div className={style.uploadDialog} onClick={(e) => e.stopPropagation()}>
+                <div className={style.uploadOverlay} onClick={closeUpload} role="presentation">
+                    <div
+                        ref={uploadPanelRef}
+                        className={style.uploadDialog}
+                        onClick={(e) => e.stopPropagation()}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="vault-upload-title"
+                    >
                         <div className={style.uploadDialogHeader}>
-                            <h3>Upload {uploadMode === 'folder' ? 'Folder' : 'File'}</h3>
-                            <button onClick={() => setShowUpload(false)}>&times;</button>
+                            <h3 id="vault-upload-title">Upload {uploadMode === 'folder' ? 'Folder' : 'File'}</h3>
+                            <button type="button" onClick={closeUpload} aria-label="Close" disabled={uploading}>&times;</button>
                         </div>
 
-                        <div className={style.uploadModeTabs}>
+                        {/* ak-5tbv: folder upload (webkitdirectory) isn't usable on
+                            touch devices, so the tabs are hidden there. */}
+                        <div className={`${style.uploadModeTabs} ${style.touchHidden}`}>
                             <button
+                                type="button"
                                 className={uploadMode === 'file' ? style.activeTab : ''}
-                                onClick={() => { setUploadMode('file'); setSelectedFiles([]); }}
+                                onClick={() => { setUploadMode('file'); setSelectedFiles([]); setSkippedUploads([]); setUploadErrors([]); }}
                             >
                                 File
                             </button>
                             <button
+                                type="button"
                                 className={uploadMode === 'folder' ? style.activeTab : ''}
-                                onClick={() => { setUploadMode('folder'); setSelectedFile(null); }}
+                                onClick={() => { setUploadMode('folder'); setSelectedFile(null); setUploadErrors([]); }}
                             >
                                 Folder
                             </button>
@@ -1852,8 +2101,17 @@ const Files = () => {
                                         onDragLeave={handleDragLeave}
                                         onDrop={handleDrop}
                                         onClick={() => fileInputRef.current?.click()}
+                                        role="button"
+                                        tabIndex={0}
+                                        onKeyDown={(e) => {
+                                            if (e.key === 'Enter' || e.key === ' ') {
+                                                e.preventDefault();
+                                                fileInputRef.current?.click();
+                                            }
+                                        }}
                                     >
-                                        Drop a file here or click to browse
+                                        <span className={style.fineOnly}>Drop a file here or click to browse</span>
+                                        <span className={style.coarseOnly}>Tap to choose a file</span>
                                         <br />
                                         <small>PDF, PNG, JPG, GIF, BMP, WebP, ZIP (max 10 MB)</small>
                                         <input
@@ -1863,18 +2121,26 @@ const Files = () => {
                                             style={{display: 'none'}}
                                             onChange={(e) => {
                                                 if (e.target.files?.[0]) setSelectedFile(e.target.files[0]);
+                                                setUploadErrors([]);
                                             }}
                                         />
                                     </div>
                                 ) : (
                                     <div className={style.selectedFile}>
                                         <span>{selectedFile.name}</span>
-                                        <button onClick={() => setSelectedFile(null)}>&times;</button>
+                                        <button
+                                            type="button"
+                                            onClick={() => { setSelectedFile(null); setUploadErrors([]); }}
+                                            aria-label="Remove selected file"
+                                        >
+                                            &times;
+                                        </button>
                                     </div>
                                 )}
                                 <div className={style.labelInput}>
-                                    <label>Label (optional)</label>
+                                    <label htmlFor="vault-upload-label">Label (optional)</label>
                                     <input
+                                        id="vault-upload-label"
                                         value={label}
                                         onChange={(e) => setLabel(e.target.value)}
                                         placeholder="e.g. Driving Licence, PAN Card"
@@ -1890,10 +2156,18 @@ const Files = () => {
                                         onDragLeave={handleDragLeave}
                                         onDrop={handleDrop}
                                         onClick={() => folderInputRef.current?.click()}
+                                        role="button"
+                                        tabIndex={0}
+                                        onKeyDown={(e) => {
+                                            if (e.key === 'Enter' || e.key === ' ') {
+                                                e.preventDefault();
+                                                folderInputRef.current?.click();
+                                            }
+                                        }}
                                     >
                                         Click to select a folder
                                         <br />
-                                        <small>All supported files in the folder will be uploaded</small>
+                                        <small>Supported files in the folder (and its subfolders) are uploaded here, side by side. Anything else is listed as skipped.</small>
                                         <input
                                             ref={folderInputRef}
                                             type="file"
@@ -1903,11 +2177,12 @@ const Files = () => {
                                             style={{display: 'none'}}
                                             onChange={(e) => {
                                                 if (e.target.files) {
-                                                    const files = Array.from(e.target.files).filter(f => {
-                                                        const ext = f.name.split('.').pop()?.toLowerCase() || '';
-                                                        return ALLOWED_EXTENSIONS.includes(ext) && f.size <= 10 * 1024 * 1024;
-                                                    });
-                                                    setSelectedFiles(files);
+                                                    // ak-5tbv (audit ak-5pas): say what was
+                                                    // left out instead of dropping it silently.
+                                                    const {accepted, skipped} = partitionUploads(Array.from(e.target.files));
+                                                    setSelectedFiles(accepted);
+                                                    setSkippedUploads(skipped);
+                                                    setUploadErrors([]);
                                                 }
                                             }}
                                         />
@@ -1915,10 +2190,42 @@ const Files = () => {
                                 ) : (
                                     <div className={style.selectedFile}>
                                         <span>{selectedFiles.length} file{selectedFiles.length > 1 ? 's' : ''} selected</span>
-                                        <button onClick={() => setSelectedFiles([])}>&times;</button>
+                                        <button
+                                            type="button"
+                                            onClick={() => { setSelectedFiles([]); setSkippedUploads([]); setUploadErrors([]); }}
+                                            aria-label="Clear selected files"
+                                        >
+                                            &times;
+                                        </button>
                                     </div>
                                 )}
+                                {skippedUploads.length > 0 && (
+                                    <details className={style.uploadNotice}>
+                                        <summary>{skippedSummary(skippedUploads)}</summary>
+                                        <ul>
+                                            {skippedUploads.map((f, i) => (
+                                                <li key={`${f.name}-${i}`}>
+                                                    {f.name} · {f.reason === 'size' ? 'over 10 MB' : 'type not supported'}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </details>
+                                )}
                             </>
+                        )}
+
+                        {uploadErrors.length > 0 && (
+                            <div className={style.uploadErrorBox} role="alert">
+                                <strong>
+                                    {uploadErrors.length === 1 ? "This file wasn't uploaded:" : `${uploadErrors.length} files weren't uploaded:`}
+                                </strong>
+                                <ul>
+                                    {uploadErrors.map((f, i) => (
+                                        <li key={`${f.name}-${i}`}>{f.name}: {f.message}</li>
+                                    ))}
+                                </ul>
+                                <span>They're still selected, so Upload retries just these.</span>
+                            </div>
                         )}
 
                         {currentFolderId && (
@@ -1935,23 +2242,20 @@ const Files = () => {
 
                         <div className={style.uploadActions}>
                             <button
+                                type="button"
                                 className={style.cancelBtn}
-                                onClick={() => {
-                                    setShowUpload(false);
-                                    setSelectedFile(null);
-                                    setSelectedFiles([]);
-                                    setLabel('');
-                                    setUploadProgress('');
-                                }}
+                                onClick={closeUpload}
+                                disabled={uploading}
                             >
                                 Cancel
                             </button>
                             <button
+                                type="button"
                                 className={style.submitBtn}
                                 disabled={(uploadMode === 'file' ? !selectedFile : selectedFiles.length === 0) || uploading}
                                 onClick={handleUpload}
                             >
-                                {uploading ? 'Uploading...' : uploadMode === 'folder' ? `Upload ${selectedFiles.length} files` : 'Upload'}
+                                {uploading ? 'Uploading...' : uploadMode === 'folder' ? `Upload ${selectedFiles.length} file${selectedFiles.length === 1 ? '' : 's'}` : 'Upload'}
                             </button>
                         </div>
                     </div>
@@ -1972,6 +2276,7 @@ const Files = () => {
                     role="presentation"
                 >
                     <div
+                        ref={peekPanelRef}
                         className={style.peekPanel}
                         onClick={(e) => e.stopPropagation()}
                         role="dialog"
@@ -1982,6 +2287,7 @@ const Files = () => {
                             <span>Peek · {peekFile.original_filename}</span>
                             <div className={style.previewActions}>
                                 <button
+                                    type="button"
                                     onClick={() => {
                                         const f = peekFile;
                                         setPeekFile(null);
@@ -1991,6 +2297,7 @@ const Files = () => {
                                     Open full
                                 </button>
                                 <button
+                                    type="button"
                                     className={style.closeBtn}
                                     onClick={() => setPeekFile(null)}
                                     aria-label="Close peek"
@@ -2091,11 +2398,14 @@ const Files = () => {
                 deliberate-share friction + opt-out at the same affordance. */}
             {downloadWatermarkFile && (
                 <div
-                    className={style.previewOverlay}
+                    // ak-5tbv (audit ak-5pas): Download from Preview opened this
+                    // BEHIND the preview (same layer, earlier in the DOM).
+                    className={`${style.previewOverlay} ${style.overlayAbovePreview}`}
                     onClick={() => !watermarking && setDownloadWatermarkFile(null)}
                     role="presentation"
                 >
                     <div
+                        ref={watermarkPanelRef}
                         className={style.watermarkDialog}
                         onClick={(e) => e.stopPropagation()}
                         role="dialog"
@@ -2105,6 +2415,7 @@ const Files = () => {
                         <div className={style.previewHeader}>
                             <span id="ak-cw3d-title">Download with watermark?</span>
                             <button
+                                type="button"
                                 className={style.closeBtn}
                                 onClick={() => !watermarking && setDownloadWatermarkFile(null)}
                                 aria-label="Cancel download"
@@ -2196,6 +2507,7 @@ const Files = () => {
                     role="presentation"
                 >
                     <div
+                        ref={scanPanelRef}
                         className={style.scanFromPhoneDialog}
                         onClick={(e) => e.stopPropagation()}
                         role="dialog"
@@ -2205,6 +2517,7 @@ const Files = () => {
                         <div className={style.previewHeader}>
                             <span>Scan from phone</span>
                             <button
+                                type="button"
                                 className={style.closeBtn}
                                 onClick={() => setShowScanFromPhone(false)}
                                 aria-label="Close scan from phone"
@@ -2244,7 +2557,7 @@ const Files = () => {
                 a hard-delete is in flight so the overseer can't drop
                 a half-sent DELETE on the floor). */}
             {hardDeleteFile && (() => {
-                const matches = hardDeleteConfirmInput === hardDeleteFile.id;
+                const matches = hardDeleteConfirmed(hardDeleteConfirmInput);
                 return (
                     <div
                         className={style.previewOverlay}
@@ -2291,19 +2604,24 @@ const Files = () => {
                                     {" "}will be removed from the vault immediately
                                     and cannot be restored.
                                 </p>
+                                {/* ak-5tbv (audit ak-5pas): the gate was typing the
+                                    file's UUID, which a phone keyboard can't do
+                                    sensibly. It's a word now; the BE still gets
+                                    the exact file id. */}
                                 <p className={style.hardDeleteExplainer}>
-                                    To confirm, type the file id below exactly
-                                    (this is the destructive-gate pattern —
-                                    it prevents stray clicks from reaching
-                                    the hard-delete endpoint):
+                                    To confirm, type <strong>{HARD_DELETE_WORD}</strong> below.
+                                    This keeps a stray tap from deleting it.
                                 </p>
-                                <div className={style.hardDeleteIdBlock}>
-                                    <code className={style.hardDeleteId}>{hardDeleteFile.id}</code>
-                                </div>
                                 <label className={style.hardDeleteInputLabel}>
-                                    Type the id to confirm
+                                    Type "{HARD_DELETE_WORD}" to confirm
                                     <input
                                         autoFocus
+                                        autoCapitalize="none"
+                                        autoCorrect="off"
+                                        enterKeyHint="done"
+                                        onKeyDown={(e) => {
+                                            if (e.key === 'Enter' && matches && !hardDeleting) void handleHardDelete();
+                                        }}
                                         type="text"
                                         value={hardDeleteConfirmInput}
                                         onChange={(e) => setHardDeleteConfirmInput(e.target.value)}
@@ -2355,12 +2673,18 @@ const Files = () => {
 
             {/* Preview Modal */}
             {previewFile && (
-                <div className={style.previewOverlay}>
+                <div
+                    ref={previewPanelRef}
+                    className={style.previewOverlay}
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="vault-preview-title"
+                >
                     <div className={style.previewHeader}>
-                        <span>{previewFile.original_filename}</span>
+                        <span id="vault-preview-title">{previewFile.original_filename}</span>
                         <div className={style.previewActions}>
-                            <button onClick={() => handleDownload(previewFile)}>Download</button>
-                            <button className={style.closeBtn} onClick={closePreview}>
+                            <button type="button" onClick={() => handleDownload(previewFile)}>Download</button>
+                            <button type="button" className={style.closeBtn} onClick={closePreview} aria-label="Close preview">
                                 &times;
                             </button>
                         </div>

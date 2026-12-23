@@ -81,6 +81,18 @@ const ChangepasswordDialog: React.FC<ChangePasswordDialogProps> = ({open, onClos
                     void save();
                 }}
             >
+                {/* ak-5tbv: password managers (iOS Keychain, Chrome) save the new
+                    password against the account only if the form names it. */}
+                <input
+                    type="text"
+                    name="username"
+                    autoComplete="username"
+                    value={auth.currentUser?.email ?? ""}
+                    readOnly
+                    hidden
+                    aria-hidden="true"
+                    tabIndex={-1}
+                />
                 <div className="field">
                     <label htmlFor="cp-new">New password</label>
                     <input

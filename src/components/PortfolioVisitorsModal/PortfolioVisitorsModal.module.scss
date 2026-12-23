@@ -573,3 +573,43 @@
     cursor: not-allowed;
   }
 }
+
+/* ─── ak-5tbv (mobile S-C4): phones ─────────────────────────────────── */
+
+/* The per-row reveal button was the last of 8 columns, off-screen on a
+   phone: pin it to the right edge of the scrolling table. */
+.table .stickyRevealCol {
+  position: sticky;
+  right: 0;
+  background: var(--color-bg);
+  box-shadow: -1px 0 0 var(--color-divider);
+}
+
+.body {
+  overscroll-behavior: contain;
+}
+
+/* Nested 320px scrollers inside the full-screen scroller trap the thumb on
+   a phone; let the page body do the scrolling. */
+@media (max-width: 600px) {
+  .innerTable {
+    max-height: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .iconBtn,
+  .revealRowBtn,
+  .pagerBtn {
+    min-height: 40px;
+    min-width: 40px;
+    box-sizing: border-box;
+  }
+
+  .pagerSelect {
+    min-height: 36px;
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+  }
+}

@@ -22,7 +22,10 @@ import {
     deferredCount,
     dominantStatus,
     isTerminalRunStatus,
+    lastNDatesIst,
     problemCount,
+    RUN_LOST_MESSAGE,
+    runPollShouldGiveUp,
     runToast,
     successRate,
     statusLabel,
@@ -87,6 +90,8 @@ interface ExpandedJobType {
     totalJobs: number;
     selectedJobs: Set<number>;
     loading: boolean;
+    /** ak-5tbv: the load failed or came back non-success (was "Loading…" forever). */
+    error?: boolean;
 }
 
 const HISTORY_DAYS = 90;
@@ -111,16 +116,8 @@ const STATUS_CELL_CLASS: Record<string, string> = {
 /**
  * Generate an array of date strings for the last N days (oldest first).
  */
-function generateDateRange(days: number): string[] {
-    const dates: string[] = [];
-    const now = new Date();
-    for (let i = days - 1; i >= 0; i--) {
-        const d = new Date(now);
-        d.setDate(d.getDate() - i);
-        dates.push(d.toISOString().slice(0, 10));
-    }
-    return dates;
-}
+// ak-5tbv: IST calendar dates (were UTC; see lastNDatesIst).
+const generateDateRange = (days: number): string[] => lastNDatesIst(days);
 
 // ak-4vsp: dominantStatus (worst wins, now Failed > Overdue > Deferred >
 // Pending > Completed) lives in utils/jobStatus.
@@ -195,9 +192,11 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
             ...prev,
             [runId]: {run_id: runId, job_id: 0, title, status: 'running', started_at: new Date().toISOString()},
         }));
+        let consecutiveFailures = 0;
         pollRefs.current[runId] = setInterval(async () => {
             try {
                 const status = await getRunStatus(runId);
+                consecutiveFailures = 0;
                 setActiveRuns(prev => ({...prev, [runId]: status}));
                 // ak-4vsp: 'Deferred' (AI usage limit) also ends the run — it
                 // used to poll forever — and is an info toast, not an error.
@@ -221,8 +220,25 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
                         });
                     }, 15000);
                 }
-            } catch {
-                // Polling failed — will retry next interval
+            } catch (err) {
+                // ak-5tbv (audit ak-5pas): a 404 (the BE restarted and forgot
+                // the run) or repeated failures used to poll every 3 s forever.
+                consecutiveFailures += 1;
+                if (!runPollShouldGiveUp(err, consecutiveFailures)) return;
+                clearInterval(pollRefs.current[runId]);
+                delete pollRefs.current[runId];
+                setActiveRuns(prev => prev[runId] ? {
+                    ...prev,
+                    [runId]: {...prev[runId], status: 'Unknown', error: RUN_LOST_MESSAGE},
+                } : prev);
+                loadJobsSummary(true);
+                setTimeout(() => {
+                    setActiveRuns(prev => {
+                        const next = {...prev};
+                        delete next[runId];
+                        return next;
+                    });
+                }, 30000);
             }
         }, 3000);
     }, [setPayload]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -307,6 +323,11 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
                         loading: false
                     }
                 }));
+            } else {
+                setExpandedJobs(prev => ({
+                    ...prev,
+                    [key]: {...prev[key], loading: false, error: true},
+                }));
             }
         } catch (error) {
             setPayload({
@@ -318,7 +339,8 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
                 ...prev,
                 [key]: {
                     ...prev[key],
-                    loading: false
+                    loading: false,
+                    error: true,
                 }
             }));
         }
@@ -533,7 +555,7 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
                                     {isHovered && (
                                         <div className={cardStyles.dayTooltip}>
                                             <div className={cardStyles.tooltipDate}>
-                                                {new Date(date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                                                {new Date(date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })}
                                             </div>
                                             <div style={{ color: 'var(--color-neutral-600)' }}>No jobs</div>
                                         </div>
@@ -564,7 +586,7 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
                                 {isHovered && (
                                     <div className={cardStyles.dayTooltip}>
                                         <div className={cardStyles.tooltipDate}>
-                                            {new Date(date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                                            {new Date(date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })}
                                         </div>
                                         {Object.entries(dayData).map(([status, count]) => (
                                             <div key={status} className={cardStyles.tooltipRow}>
@@ -582,7 +604,7 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
                     })}
                 </div>
                 <div className={cardStyles.timelineLabels}>
-                    <span>{new Date(dateRange[0]).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
+                    <span>{new Date(dateRange[0]).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })}</span>
                     <span>Today</span>
                 </div>
             </div>
@@ -671,7 +693,7 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
                                         ? cardStyles.activeRunStatusCompleted
                                         : run.status === 'Failed'
                                             ? cardStyles.activeRunStatusFailed
-                                            : run.status === 'Deferred'
+                                            : run.status === 'Deferred' || run.status === 'Unknown'
                                                 ? cardStyles.activeRunStatusDeferred
                                                 : cardStyles.activeRunStatusRunning;
                                 return (
@@ -683,7 +705,9 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
                                             <span className={`${cardStyles.activeRunStatus} ${statusClass}`}>
                                                 {run.status === 'running'
                                                     ? 'Running…'
-                                                    : `${statusLabel(run.status)} (${run.duration_seconds}s)`}
+                                                    : run.duration_seconds == null
+                                                        ? statusLabel(run.status)
+                                                        : `${statusLabel(run.status)} (${run.duration_seconds}s)`}
                                             </span>
                                         </div>
                                         {run.status === 'running' && (
@@ -828,7 +852,7 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
                                                                 <th>Failures</th>
                                                                 <th>Result</th>
                                                                 <th>Status</th>
-                                                                {canCancel && <th>Actions</th>}
+                                                                {canCancel && <th className={cardStyles.stickyActionCol}>Actions</th>}
                                                             </tr>
                                                         </thead>
                                                         <tbody>
@@ -839,6 +863,22 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
                                                                         colSpan={canCancel ? 8 : 6}
                                                                     >
                                                                         Loading…
+                                                                    </td>
+                                                                </tr>
+                                                            ) : jobData.error ? (
+                                                                <tr>
+                                                                    <td
+                                                                        className={cardStyles.tableLoadingCell}
+                                                                        colSpan={canCancel ? 8 : 6}
+                                                                    >
+                                                                        Couldn't load these jobs.{' '}
+                                                                        <button
+                                                                            type="button"
+                                                                            className={cardStyles.retryLink}
+                                                                            onClick={() => loadJobDetails(job.title, status, jobData.page || 1)}
+                                                                        >
+                                                                            Try again
+                                                                        </button>
                                                                     </td>
                                                                 </tr>
                                                             ) : jobData.jobs.map((jobDetail) => (
@@ -878,7 +918,7 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
                                                                         </span>
                                                                     </td>
                                                                     {canCancel && (
-                                                                        <td>
+                                                                        <td className={cardStyles.stickyActionCol}>
                                                                             <button
                                                                                 type="button"
                                                                                 className={cardStyles.cancelIconBtn}

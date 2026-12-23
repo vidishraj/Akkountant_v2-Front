@@ -50,7 +50,8 @@ const Hero = () => {
 
         // If user is already authenticated and this is NOT a Kite callback, redirect to home
         if (!loading && currentUser && !isKiteCallback) {
-            navigate("/home");
+            // ak-5tbv: replace, so Back from Home doesn't bounce via the landing.
+            navigate("/home", {replace: true});
         }
     }, [currentUser, loading, navigate]);
 

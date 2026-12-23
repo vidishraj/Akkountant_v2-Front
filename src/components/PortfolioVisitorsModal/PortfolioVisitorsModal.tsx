@@ -545,7 +545,7 @@ const PortfolioVisitorsModal: React.FC<PortfolioVisitorsModalProps> = ({open, on
                                             <th>ISP</th>
                                             <th>Browser</th>
                                             <th>Type</th>
-                                            <th aria-label="Reveal"/>
+                                            <th aria-label="Reveal" className={style.stickyRevealCol}/>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -590,7 +590,7 @@ const PortfolioVisitorsModal: React.FC<PortfolioVisitorsModalProps> = ({open, on
                                                                 {v.is_backfill ? 'Log' : 'Live'}
                                                             </span>
                                                         </td>
-                                                        <td>
+                                                        <td className={style.stickyRevealCol}>
                                                             <button
                                                                 type="button"
                                                                 className={style.revealRowBtn}

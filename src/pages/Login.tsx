@@ -24,6 +24,12 @@ import {useUser} from '../contexts/GlobalContext';
 import {auth} from '../components/FirebaseConfig.tsx';
 import {useAuth} from '../contexts/AuthContext';
 import style from './Login.module.scss';
+import {safeReturnPath, signInErrorMessage} from '../utils/signIn.ts';
+
+// ak-5tbv: autofocus opens the keyboard on load on a phone (and zooms on
+// iOS), covering half the card; focus the email field on desktop only.
+const finePointer = (): boolean =>
+    typeof window !== 'undefined' && window.matchMedia?.('(pointer: fine)').matches === true;
 
 const Login = () => {
     const [email, setEmail] = useState('');
@@ -35,7 +41,9 @@ const Login = () => {
     const navigate = useNavigate();
     const {currentUser, loading: authLoading} = useAuth();
     const [searchParams] = useSearchParams();
-    const returnUrl = searchParams.get('returnUrl');
+    // ak-5tbv (audit ak-5pas): useSearchParams already decodes once (it was
+    // decoded twice), and only same-app paths are followed.
+    const returnPath = safeReturnPath(searchParams.get('returnUrl'));
 
     const handleLogin = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -52,10 +60,10 @@ const Login = () => {
                 password
             );
             setUser(userCredential.user);
-            navigate(returnUrl ? decodeURIComponent(returnUrl) : '/home');
+            // replace: Back from the landing page must not return to sign-in.
+            navigate(returnPath, {replace: true});
         } catch (error: unknown) {
-            const msg = error instanceof Error ? error.message : 'Login failed';
-            setError(msg.replace('Firebase: ', ''));
+            setError(signInErrorMessage(error));
         } finally {
             setLoading(false);
         }
@@ -64,9 +72,9 @@ const Login = () => {
     useEffect(() => {
         if (!authLoading && currentUser) {
             setUser(currentUser);
-            navigate(returnUrl ? decodeURIComponent(returnUrl) : '/home');
+            navigate(returnPath, {replace: true});
         }
-    }, [currentUser, authLoading, navigate, returnUrl, setUser]);
+    }, [currentUser, authLoading, navigate, returnPath, setUser]);
 
     // Show the Nocturne-grounded loader while Firebase resolves the
     // persisted session on first paint — prevents the pre-auth flash.
@@ -94,8 +102,12 @@ const Login = () => {
                         <input
                             id="login-email"
                             type="email"
-                            autoComplete="email"
-                            autoFocus
+                            inputMode="email"
+                            autoComplete="username"
+                            autoCapitalize="none"
+                            autoCorrect="off"
+                            spellCheck={false}
+                            autoFocus={finePointer()}
                             required
                             className="input"
                             value={email}

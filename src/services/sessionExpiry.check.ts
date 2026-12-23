@@ -5,6 +5,7 @@
 import {
     clearSessionExpired,
     currentSessionExpiry,
+    isNetworkAuthError,
     isSessionUnauthorized,
     notifySessionExpired,
     onSessionExpired,
@@ -32,7 +33,7 @@ const fakeUser = (script: ("ok" | "fail")[]) => {
         getIdToken: async (force?: boolean) => {
             calls.push(!!force);
             const step = script[calls.length - 1] ?? "fail";
-            if (step === "fail") throw new Error("auth/network-request-failed");
+            if (step === "fail") throw Object.assign(new Error("token refresh failed"), {code: "auth/user-token-expired"});
             return force ? "jwt-fresh" : "jwt-cached";
         },
     };
@@ -56,6 +57,21 @@ const fakeUser = (script: ("ok" | "fail")[]) => {
     check("both fail → NEVER the uid", r3 === UID, false);
     check("exactly one forced retry (no loop)", u3.calls, [false, true]);
     check("session-expired raised once", unavailable, 1);
+
+    // ak-5tbv: offline / network failures never raise "session expired".
+    const netErrUser = {
+        getIdToken: async () => {
+            throw Object.assign(new Error("Firebase: Error (auth/network-request-failed)."), {code: "auth/network-request-failed"});
+        },
+    };
+    const before = unavailable;
+    check("network-coded refresh failure → null", await resolveIdToken(netErrUser, onUnavail, () => false), null);
+    check("network-coded failure does NOT raise expiry", unavailable, before);
+    check("offline → null", await resolveIdToken(fakeUser(["fail", "fail"]), onUnavail, () => true), null);
+    check("offline does NOT raise expiry", unavailable, before);
+    await resolveIdToken(fakeUser(["fail", "fail"]), onUnavail, () => false);
+    check("online, non-network failure still raises expiry", unavailable, before + 1);
+    check("isNetworkAuthError reads the code only", [isNetworkAuthError({code: "auth/network-request-failed"}), isNetworkAuthError(new Error("auth/network-request-failed")), isNetworkAuthError(null)], [true, false, false]);
 
     // Default handler raises the app-wide state; repeated failures don't spam.
     clearSessionExpired();

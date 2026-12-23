@@ -248,7 +248,8 @@ export interface RunStatusResponse {
     job_id: number;
     title: string;
     // ak-1492: 'Deferred' = an AI usage/rate limit; retried later, not a failure.
-    status: 'running' | 'Completed' | 'Failed' | 'Deferred';
+    // ak-5tbv: 'Unknown' is FE-only: polling gave up (run lost after a BE restart).
+    status: 'running' | 'Completed' | 'Failed' | 'Deferred' | 'Unknown';
     started_at: string;
     completed_at?: string;
     duration_seconds?: number;

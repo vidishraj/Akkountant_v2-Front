@@ -81,3 +81,32 @@ export function successRate(job: JobSummary): number {
 
 /** Counted against health: failures + overdue only. Deferred is not a problem state. */
 export const problemCount = (job: JobSummary): number => job.failed_count + job.overdue_count;
+
+/**
+ * ak-5tbv (audit ak-5pas): when a run-now poll should stop instead of
+ * retrying. A 404 means the BE no longer knows the run (it restarted), so
+ * polling every 3 s would go on forever; other errors get a few retries.
+ */
+export const RUN_POLL_MAX_FAILURES = 5;
+
+export function runPollShouldGiveUp(err: unknown, consecutiveFailures: number): boolean {
+    const status = (err as {response?: {status?: unknown}} | null)?.response?.status;
+    if (status === 404) return true;
+    return consecutiveFailures >= RUN_POLL_MAX_FAILURES;
+}
+
+export const RUN_LOST_MESSAGE = "Lost track of this run (the server may have restarted). Check the job's history below.";
+
+/**
+ * The last `days` calendar dates in IST, oldest first, as YYYY-MM-DD. The
+ * 90-day grid used UTC dates, so between 00:00 and 05:30 IST "today" was
+ * yesterday's cell.
+ */
+export function lastNDatesIst(days: number, now: Date = new Date()): string[] {
+    const fmt = new Intl.DateTimeFormat("en-CA", {timeZone: "Asia/Kolkata"});
+    const dates: string[] = [];
+    for (let i = days - 1; i >= 0; i--) {
+        dates.push(fmt.format(new Date(now.getTime() - i * 86_400_000)));
+    }
+    return dates;
+}

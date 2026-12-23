@@ -76,15 +76,28 @@ export interface IdTokenSource {
 export async function resolveIdToken(
     user: IdTokenSource,
     onUnavailable: () => void = () => notifySessionExpired("token_unavailable"),
+    isOffline: () => boolean = browserOffline,
 ): Promise<string | null> {
     try {
         return await user.getIdToken(false);
     } catch {
         try {
             return await user.getIdToken(true);
-        } catch {
-            onUnavailable();
+        } catch (err) {
+            // ak-5tbv (audit ak-5pas): offline is not "expired". The dialog's
+            // only action signs out, which can't be undone without a network.
+            // Return no token; the request then fails as a network error.
+            if (!isOffline() && !isNetworkAuthError(err)) onUnavailable();
             return null;
         }
     }
+}
+
+function browserOffline(): boolean {
+    return typeof navigator !== "undefined" && navigator.onLine === false;
+}
+
+/** Firebase's code for a token refresh that couldn't reach the network. */
+export function isNetworkAuthError(err: unknown): boolean {
+    return (err as {code?: unknown} | null)?.code === "auth/network-request-failed";
 }

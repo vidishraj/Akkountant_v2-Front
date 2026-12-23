@@ -147,16 +147,8 @@
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
   gap: 20px;
   padding: 20px 24px;
-
-  @media (max-width: 600px) {
-    grid-template-columns: repeat(2, 1fr);
-    gap: 10px;
-    padding: 10px;
-  }
-
-  @media (max-width: 380px) {
-    grid-template-columns: 1fr;
-  }
+  /* ak-5tbv: the old 2-column / 1-column phone rules here were dead (the
+     ak-aukp block below redefines the columns with the same specificity). */
 }
 
 // Folder card
@@ -240,10 +232,6 @@
     max-width: 100%;
     max-height: 100%;
     object-fit: contain;
-  }
-
-  @media (max-width: 600px) {
-    height: 120px;
   }
 }
 
@@ -1655,21 +1643,6 @@
   line-height: 1.5;
 }
 
-.hardDeleteIdBlock {
-  padding: 8px 12px;
-  background: color-mix(in srgb, var(--color-text) 4%, transparent);
-  border-radius: var(--radius-sm);
-  overflow-x: auto;
-}
-
-.hardDeleteId {
-  font-family: ui-monospace, "SF Mono", Consolas, "Roboto Mono", monospace;
-  font-size: 12px;
-  color: var(--color-accent-200);
-  white-space: nowrap;
-  user-select: all;
-}
-
 .hardDeleteInputLabel {
   display: flex;
   flex-direction: column;
@@ -2070,4 +2043,240 @@
   border-color: var(--color-accent);
   color: var(--color-text);
   background: color-mix(in srgb, var(--color-accent) 6%, transparent);
+}
+
+/* ─────────────── ak-5tbv (mobile S-C4): phones, touch, dialogs ─────────────── */
+
+/* Stub / sample surfaces (Scan from phone, Renewals, Access log) are hidden
+   on phones (audit ak-5pas); desktop keeps them with their Sample labels. */
+@media (max-width: 600px) {
+  .phoneHidden { display: none !important; }
+}
+
+/* Drag-and-drop and folder upload don't exist on touch screens. */
+.coarseOnly { display: none; }
+@media (pointer: coarse) {
+  .touchHidden { display: none !important; }
+  .fineOnly { display: none; }
+  .coarseOnly { display: inline; }
+}
+
+/* Upload / create-folder / move dialogs: scroll inside instead of being
+   cut off top and bottom in landscape. */
+.uploadDialog {
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-sizing: border-box;
+
+  @media (max-width: 600px) {
+    width: calc(100% - 24px);
+    padding: 18px 16px;
+  }
+}
+
+.uploadNotice {
+  font-size: 12.5px;
+  color: var(--color-neutral-400);
+
+  summary { cursor: pointer; }
+
+  ul {
+    margin: 6px 0 0;
+    padding-left: 18px;
+    max-height: 120px;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+  }
+}
+
+.uploadErrorBox {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--fv-error) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fv-error) 45%, transparent);
+  font-size: 12.5px;
+  color: var(--color-text);
+
+  ul {
+    margin: 0;
+    padding-left: 18px;
+    max-height: 140px;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+  }
+
+  > span { color: var(--color-neutral-400); }
+}
+
+.moveListNote {
+  padding: 8px 12px;
+  font-size: 12.5px;
+  color: var(--color-neutral-500);
+}
+
+.moveItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &:disabled { opacity: 0.5; }
+}
+
+.uploadActions .submitBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Watermark dialog opened from Preview must sit above it. */
+.overlayAbovePreview {
+  z-index: 1200;
+}
+
+/* Dynamic-viewport heights so the URL bar doesn't hide the bottom. */
+.peekPanel { max-height: 80dvh; }
+.peekImg { max-height: 60dvh; }
+.watermarkDialog { max-height: 85dvh; }
+.hardDeleteDialog { max-height: 85dvh; }
+
+.previewOverlay {
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  overscroll-behavior: contain;
+
+  /* Centre the floating panels (peek, watermark, scan, hard delete); the
+     full Preview stretches its header + content as before. */
+  &[role="presentation"] {
+    align-items: center;
+    justify-content: center;
+  }
+}
+
+.previewHeader {
+  gap: 8px;
+
+  @media (max-width: 600px) {
+    padding: 10px 12px;
+  }
+}
+
+.previewContent {
+  @media (max-width: 600px) {
+    padding: 8px;
+
+    img, iframe { width: 100%; max-width: 100%; }
+    iframe { height: 100%; }
+  }
+}
+
+/* Context menu: titled sheet on phones, the title hidden on desktop. */
+.contextMenuTitle {
+  display: none;
+}
+
+.contextMenuBackdrop {
+  display: none;
+}
+
+.contextMenu {
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+
+  button:focus-visible {
+    outline: 2px solid var(--fv-accent);
+    outline-offset: -2px;
+  }
+}
+
+@media (max-width: 600px) {
+  .contextMenuBackdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 1999;
+    background: color-mix(in srgb, var(--color-bg) 60%, transparent);
+  }
+
+  .contextMenu {
+    top: auto !important;
+    left: 12px !important;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    min-width: 0;
+    max-height: 70dvh;
+    border-radius: var(--radius-md);
+    padding: 6px 0;
+
+    button {
+      font-size: 15px;
+      padding: 12px 18px;
+    }
+  }
+
+  .contextMenuTitle {
+    display: block;
+    padding: 8px 18px 10px;
+    font-size: 12px;
+    color: var(--color-neutral-500);
+    border-bottom: 1px solid var(--color-divider);
+    margin-bottom: 4px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+/* Touch targets (audit: card icons 32, search clear 22, menu items ~32,
+   trash buttons ~26, dialog closes ~24). */
+@media (pointer: coarse) {
+  .contextMenu button,
+  .moveItem {
+    min-height: 44px;
+  }
+
+  .iconActionBtn {
+    width: 40px !important;
+    height: 40px !important;
+  }
+
+  .fileActions .downloadBtn,
+  .trashActionBtn,
+  .segmentBtn,
+  .trashToggle,
+  .coversToggleBtn,
+  .suggestChip {
+    min-height: 40px;
+    box-sizing: border-box;
+  }
+
+  .searchClear {
+    width: 40px;
+    height: 40px;
+    margin-right: -8px;
+  }
+
+  .uploadDialogHeader button,
+  .selectedFile button,
+  .previewActions button,
+  .previewActions .closeBtn {
+    min-height: 40px;
+    min-width: 40px;
+  }
+
+  .uploadActions button,
+  .hardDeleteActions :global(.btn),
+  .confirmActions button {
+    min-height: 44px;
+  }
+
+  .confirmYesDestructive {
+    display: inline-flex;
+    align-items: center;
+  }
 }

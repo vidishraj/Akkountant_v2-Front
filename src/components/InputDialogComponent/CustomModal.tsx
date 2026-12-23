@@ -10,6 +10,7 @@ import {
     MenuItem,
     Select,
     TextField,
+    useMediaQuery,
 } from "@mui/material";
 import {ReactSearchAutocomplete} from "react-search-autocomplete";
 import styles from "./CustomModal.module.scss";
@@ -106,9 +107,14 @@ const CustomModal: React.FC<Props> = ({
         }
     };
 
+    // ak-5tbv (mobile S-C4): full screen on phones (was a 296px panel at 360).
+    const fullScreen = useMediaQuery("(max-width:600px)");
+
     return (
         <Dialog
             open={open}
+            fullScreen={fullScreen}
+            PaperProps={{className: styles.paper}}
             onClose={(e: any) => {
                 e.stopPropagation();
                 onCancel()
