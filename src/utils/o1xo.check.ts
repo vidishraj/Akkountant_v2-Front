@@ -2,7 +2,7 @@
 //   npx esbuild src/utils/o1xo.check.ts --bundle --platform=node --format=esm \
 //     --outfile=/tmp/o1xo.check.mjs && node /tmp/o1xo.check.mjs
 // Synthetic values only.
-import {unwrapKiteMargins} from "./kiteMargins.ts";
+import {kiteAvailableFunds, unwrapKiteMargins} from "./kiteMargins.ts";
 import {TRANSACTIONS_TEXT, transactionsTabState} from "./holdingTransactions.ts";
 
 let failures = 0;
@@ -21,7 +21,7 @@ const wrapped = {margins: {equity, commodity: {net: 0}}};
 check("wrapped BE shape → equity.net readable", unwrapKiteMargins(wrapped).equity?.net, 1234.5);
 check("wrapped → commodity kept", unwrapKiteMargins(wrapped).commodity?.net, 0);
 check("bare shape still works", unwrapKiteMargins({equity}).equity?.net, 1234.5);
-check("StocksRail read (equity.net)", unwrapKiteMargins(wrapped).equity?.net ?? null, 1234.5);
+check("net still readable after unwrap", unwrapKiteMargins(wrapped).equity?.net ?? null, 1234.5);
 check("landing read (equity.available.live_balance)", unwrapKiteMargins(wrapped).equity?.available?.live_balance ?? null, 10);
 check("garbage → {} (tiles show —)", [unwrapKiteMargins(null), unwrapKiteMargins("x"), unwrapKiteMargins({margins: []})],
     [{}, {}, {margins: []}]);
@@ -37,6 +37,13 @@ check("statement lot with no rows → plain empty", st(0, false, false, "B1"), "
 check("numeric buyId → plain empty", st(0, false, false, 42), "empty");
 check("review m1: CUSTOM- id outside Stocks → plain empty (no Kite label)", st(0, false, false, "CUSTOM-ab12", false), "empty");
 check("kite copy", TRANSACTIONS_TEXT["empty-kite"], "Synced from Kite — no trade history recorded.");
+
+// ── ak-71dv slice 3 (L8): one "Available funds" field everywhere ──
+check("available funds = live_balance (not net)", kiteAvailableFunds(equity), 10);
+check("falls back to cash", kiteAvailableFunds({available: {cash: 55.5}, net: 999}), 55.5);
+check("live_balance 0 is a real 0, not a fallback", kiteAvailableFunds({available: {live_balance: 0, cash: 40}}), 0);
+check("net alone is not read", kiteAvailableFunds({net: 999}), null);
+check("missing / non-finite -> null", [kiteAvailableFunds(undefined), kiteAvailableFunds({available: {live_balance: NaN}})], [null, null]);
 
 if (failures > 0) {
     console.log(`\n${failures} o1xo check(s) FAILED`);

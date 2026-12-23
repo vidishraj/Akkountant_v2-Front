@@ -954,12 +954,11 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
                                             <td>{invoice.invoiceNumber}</td>
                                             <td>{invoice.clientName}</td>
                                             <td className={ownStyles.right}>
-                                                {invoice.status === "paid"
-                                                    // ak-jd7i: status-only paid (paidAmount null) keeps its own currency, never "₹" on a USD amount.
-                                                    ? (typeof invoice.paidAmount === "number" && invoice.paidAmount > 0
-                                                        ? formatBaseCurrency(invoice.paidAmount)
-                                                        : formatCurrency(invoice.amount, invoice.currency || "INR"))
-                                                    : formatCurrency(invoice.amount, invoice.currency || "INR")}
+                                                {/* ak-71dv slice 3 (#8, Overseer 12-23): every row shows the
+                                                    invoice total in its own currency; a paid invoice's INR
+                                                    received stays in the invoice detail (was shown here,
+                                                    so one column mixed totals and receipts). */}
+                                                {formatCurrency(invoice.amount, invoice.currency || "INR")}
                                             </td>
                                             <td className={ownStyles.center}>
                                                 <span className={`${ownStyles.pill} ${ownStyles[`pill_${pill.tone}`]}`}>{pill.label}</span>

@@ -26,6 +26,7 @@ import {
     isKiteUnpriced,
     isRowUnpriced,
     npsRowPricing,
+    npsWeekChange,
 } from "./holdings.ts";
 import {MSNListResponse, MSNRateResponse} from "./interfaces.ts";
 import {normalizePortfolioTrendPoints} from "../services/wealthDigestNormalizers.ts";
@@ -552,6 +553,15 @@ check("nps: no name → priced, name null", npsRowPricing({nav: 11, lastWeek: 11
 check("nps: nav 0 → unpriced (never ₹0 value / −100%)", npsRowPricing({nav: 0, lastWeek: 10}).price, null);
 check("nps: nav missing → unpriced", npsRowPricing({lastWeek: 10}), {name: null, price: null, weekChangePercent: null});
 check("nps: lastWeek 0 → 1W unknown (no ÷0)", npsRowPricing({nav: 11, lastWeek: 0}).weekChangePercent, null);
+
+// ak-71dv slice 3 (D9): the expanded NPS change is vs last week, same basis as the 1W row.
+check("nps week change: ₹ per unit + the row's 1W %", npsWeekChange({nav: "11", lastWeek: "10"}), {change: 1, pct: 10});
+check("nps week change: fall", npsWeekChange({nav: 9.5, lastWeek: 10}), {change: -0.5, pct: -5});
+check("nps week change: % equals the row 1W %",
+    npsWeekChange({nav: 23.4567, lastWeek: 22.1})?.pct, npsRowPricing({nav: 23.4567, lastWeek: 22.1}).weekChangePercent);
+check("nps week change: yesterday is not used", npsWeekChange({nav: 11, lastWeek: 10, yesterday: 5} as {nav: number; lastWeek: number}), {change: 1, pct: 10});
+check("nps week change: missing / zero lastWeek → null", [npsWeekChange({nav: 11}), npsWeekChange({nav: 11, lastWeek: 0})], [null, null]);
+check("nps week change: no NAV → null", npsWeekChange({lastWeek: 10}), null);
 check("nps: null info", npsRowPricing(null), {name: null, price: null, weekChangePercent: null});
 {
     // The F2 row: lastWeek missing used to give value 0 and P&L −100%.

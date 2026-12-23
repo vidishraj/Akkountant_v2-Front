@@ -35,6 +35,7 @@ import Watchlist from "../../components/Watchlist/Watchlist.tsx";
 import {getReconciliationIssues} from "../../services/reconciliationService.ts";
 import type {EPGResponse, KiteOrder, KiteTrade} from "../../utils/interfaces.ts";
 import style from "./InvestmentsLanding.module.scss";
+import {kiteAvailableFunds} from "../../utils/kiteMargins.ts";
 
 /**
  * FE-3 (ak-ff9r) Investments landing. Replaces the pre-FE-3 stack of
@@ -973,8 +974,8 @@ const InvestmentsLanding = () => {
                         typeof v === 'number' && Number.isFinite(v) ? v : null;
                     const equity = marginsData?.equity;
                     const commodity = marginsData?.commodity;
-                    const equityAvail = n(equity?.available?.live_balance)
-                        ?? n(equity?.available?.cash);
+                    // ak-71dv slice 3 (L8): shared with the Stocks rail + Digest.
+                    const equityAvail = kiteAvailableFunds(equity);
                     const commodityAvail = n(commodity?.available?.live_balance)
                         ?? n(commodity?.available?.cash);
                     const equityUtilised = n(equity?.utilised?.debits);

@@ -51,6 +51,7 @@ import {
 } from "../../components/WealthDigest/formatters.ts";
 import wdStyle from "../../components/WealthDigest/WealthDigest.module.scss";
 import {istDayKey, shiftDayKey} from "../../utils/istDate.ts";
+import {kiteAvailableFunds} from "../../utils/kiteMargins.ts";
 
 const SNOOZE_LOCAL_KEY = "wealthDigestSnoozedUntil";
 const ACTION_DONE_LOCAL_KEY_PREFIX = "wealthDigestActionsDone:";
@@ -111,10 +112,8 @@ function todayInIST(): string {
  */
 type KiteFundsView = { value: string; sub: string; title?: string; muted: boolean };
 function deriveKiteFunds(kite: ReturnType<typeof useKite>["state"]): KiteFundsView {
-  const n = (v: unknown): number | null =>
-    typeof v === "number" && Number.isFinite(v) ? v : null;
   const equity = kite.margins.data?.equity;
-  const avail = n(equity?.available?.live_balance) ?? n(equity?.available?.cash);
+  const avail = kiteAvailableFunds(equity);
   if (!kite.isAuthenticated) {
     return {
       value: "—",

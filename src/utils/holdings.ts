@@ -490,3 +490,15 @@ export const npsRowPricing = (info: {nav?: unknown; lastWeek?: unknown; name?: u
     const name = typeof info?.name === "string" && info.name.trim() ? info.name : null;
     return {name, price, weekChangePercent};
 };
+
+/**
+ * ak-71dv slice 3 (D9, Overseer 12-23): NPS reads "vs last week" in both the
+ * row (1W column) and the expanded detail, which compared to yesterday's NAV.
+ * Per-unit ₹ change vs last week's NAV, plus the row's own 1W % (one basis,
+ * so the two can't disagree). null when either NAV is missing.
+ */
+export const npsWeekChange = (info: {nav?: unknown; lastWeek?: unknown} | null | undefined): {change: number; pct: number} | null => {
+    const {price, weekChangePercent} = npsRowPricing(info);
+    if (price === null || weekChangePercent === null) return null;
+    return {change: price - Number(info?.lastWeek), pct: weekChangePercent};
+};

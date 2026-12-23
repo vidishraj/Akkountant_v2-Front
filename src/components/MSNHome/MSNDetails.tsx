@@ -12,6 +12,7 @@ import {
     getRowStale,
     getT1Quantity,
     isRowUnpriced,
+    npsWeekChange,
     type CostBasisDivergence,
     type PledgeInfo,
 } from "../../utils/holdings.ts";
@@ -134,16 +135,9 @@ const MSNDetails: React.FC<MSNDetailsProps> = ({details, displayName, pledge, co
     const pnl = priceUnavailable ? 0 : getRowUnrealizedPnL(details, activePrice);
     const t1 = getT1Quantity(details);
 
-    // NPS change (vs yesterday) is a FE-local compute — there's no BE field
-    // and no helper to defer to; mirrors pre-FE-4 logic byte-for-byte.
-    const npsChange = (() => {
-        if (!state.selectedCard.nps) return null;
-        const nav = Number(details.info.nav);
-        const yesterday = Number(details.info.yesterday);
-        const change = nav - yesterday;
-        const pct = yesterday !== 0 ? (change / yesterday) * 100 : 0;
-        return {change, pct};
-    })();
+    // ak-71dv slice 3 (D9): NPS change is vs LAST WEEK, the same basis as
+    // the row's 1W column (was vs yesterday here). null → no change shown.
+    const npsChange = state.selectedCard.nps ? npsWeekChange(details.info) : null;
 
     // ak-7lj3 consume-not-recompute for the per-row day change display:
     // CONSUME the BE-folded `day_change_amount` (carries T+1) when present;
@@ -305,7 +299,7 @@ const MSNDetails: React.FC<MSNDetailsProps> = ({details, displayName, pledge, co
                                 >
                                     {heroDayChange.rupee}
                                     {heroDayChange.percent ? ` (${heroDayChange.percent})` : ""}
-                                    {isNps ? " vs yesterday" : ""}
+                                    {isNps ? " vs last week" : ""}
                                     {heroDayChange.disagree && (
                                         <i
                                             className={`ph ph-warning ${style.sourcesDisagree}`}

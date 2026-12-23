@@ -6,12 +6,14 @@ import ReconciliationDialog from "../ReconciliationDialog/ReconciliationDialog.t
 import {formatCurrency} from "../WealthDigest/formatters.ts";
 import type {KiteGtt, ReconciliationIssue} from "../../utils/interfaces.ts";
 import style from "./StocksRail.module.scss";
+import {kiteAvailableFunds} from "../../utils/kiteMargins.ts";
 
 /**
  * ak-v6xr: Stocks right rail per Akkountant Redesign.dc.html (L467-499):
  * Kite card · Monitoring (GTT triggers + price alerts, read-only) ·
  * Reconciliation. REAL data (the design's rows are samples):
- * - Kite: /kite/margins equity — Available funds = `net`, Used margin =
+ * - Kite: /kite/margins equity — Available funds = kiteAvailableFunds (cash /
+ *   live balance, as on the landing), Used margin =
  *   `utilised.debits`; "—" until connected + fetched.
  * - Monitoring: /kite/gtts (active only, BE-enriched `monitor.distance_pct`)
  *   and /kite/alerts — the same data KiteMonitoring shows on the landing.
@@ -92,7 +94,8 @@ const StocksRail: React.FC = () => {
     }, []);
 
     const equity = kite.margins.data?.equity;
-    const available = connected && kite.margins.checked ? (equity?.net ?? null) : null;
+    // ak-71dv slice 3 (L8): the same field as the landing / Digest (was `net`).
+    const available = connected && kite.margins.checked ? kiteAvailableFunds(equity) : null;
     const used = connected && kite.margins.checked ? (equity?.utilised?.debits ?? null) : null;
 
     const gtts = (kite.gtts.data || []).filter((g) => !g.status || g.status === "active").slice(0, MAX_GTT);
