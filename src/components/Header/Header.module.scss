@@ -3,8 +3,11 @@
  *
  * Breakpoints match the shared scope §36:
  *   1280 / 880 / 720 / 480
- * ak-b0lt: the collapse point is 1000px (design); below it, the full primary nav collapses
- * into a ph-list button that opens a dropdown of every link.
+ * ak-b0lt: below the collapse point the full primary nav collapses into a ph-list
+ * button that opens a dropdown of every link.
+ * ak-dxx5: the collapse point is 1240px (was 1000px). At 1001-1199px (iPad landscape)
+ * the full row overflowed and, with coarse-pointer overflow-x hidden, clipped the eye,
+ * bell and avatar off-screen.
  */
 
 .header {
@@ -97,7 +100,7 @@
     flex: none;
     margin-left: 8px;
 
-    @media (max-width: 1000px) {
+    @media (max-width: 1240px) {
         display: none;
     }
 }
@@ -151,13 +154,13 @@
     display: inline-block;
 }
 
-/* Mobile menu button — hidden by default, shown ≤1000px (design collapse, ak-b0lt). */
+/* Mobile menu button — hidden by default, shown ≤1240px (collapse, ak-b0lt / ak-dxx5). */
 .menuBtn {
     display: none !important;
     font-size: 13px;
     padding: 5px 10px;
 
-    @media (max-width: 1000px) {
+    @media (max-width: 1240px) {
         display: inline-flex !important;
     }
 
@@ -198,7 +201,7 @@
         color: var(--color-accent);
     }
 
-    @media (max-width: 1000px) {
+    @media (max-width: 1240px) {
         span {
             display: none;
         }
@@ -222,11 +225,9 @@
     max-width: 100%;
     min-width: 0;
 
-    @media (max-width: 1200px) {
-        /* Narrow desktops: let the input shrink before the 1000px collapse. */
-        flex: 0 1 180px;
-    }
-    @media (max-width: 1000px) {
+    /* ak-dxx5: the old ≤1200px 180px basis is gone — the input is hidden at
+     * ≤1240px, and above that it shrinks from 280px (min-width: 0). */
+    @media (max-width: 1240px) {
         /* Below the primary-nav collapse, hide the per-page input entirely —
          * the mobile menu dropdown lets the user route to the page where the
          * in-page omni / agent surface takes over. Prevents the header from
@@ -567,7 +568,7 @@
 
     /* Mobile: keep the icon, drop the text so the header stays compact.
      * The tooltip still carries the daily-6AM explanation. */
-    @media screen and (max-width: 1000px) {
+    @media screen and (max-width: 1240px) {
         padding: 5px 7px;
 
         span {

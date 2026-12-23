@@ -361,7 +361,7 @@ const Header = () => {
                     type="button"
                     className={`btn btn-secondary ${styles.assistantPill}`}
                     onClick={() => setCommand({type: "open_drawer", payload: "", timestamp: Date.now(), target: activeAgentType})}
-                    // ak-b0lt (A5): the text collapses to icon-only ≤1000px,
+                    // ak-b0lt (A5): the text collapses to icon-only ≤1240px,
                     // so the button carries its own accessible name + tooltip.
                     aria-label={ASSISTANT_LABEL[activeAgentType]}
                     title={ASSISTANT_LABEL[activeAgentType]}
