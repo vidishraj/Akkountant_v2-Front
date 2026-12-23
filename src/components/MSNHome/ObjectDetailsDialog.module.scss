@@ -142,8 +142,8 @@
 /* ak-cyue (mobile S-C1, P2): dialog close on touch screens. */
 @media (pointer: coarse) {
     .closeBtn {
-        min-width: 40px;
-        min-height: 40px;
+        min-width: 44px;
+        min-height: 44px;
     }
 
     /* min-height needs a box: these are inline (all: unset) or unset display. */

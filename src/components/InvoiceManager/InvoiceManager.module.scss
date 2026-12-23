@@ -1167,7 +1167,7 @@ $m-bad: oklch(0.74 0.15 25);
   }
 
   .linkBtn {
-    min-height: 32px;
+    min-height: 44px;
     display: inline-flex;
     align-items: center;
   }
@@ -1181,6 +1181,19 @@ $m-bad: oklch(0.74 0.15 25);
   .table input[type="checkbox"] {
     width: 22px;
     height: 22px;
+  }
+
+  // ak-cgxj P2-1: drawer Close and Status select (were 31x27 and 30 tall).
+  .drawerHeader .iconBtn {
+    min-width: 44px;
+    min-height: 44px;
+    box-sizing: border-box;
+  }
+
+  .drawerStatusSelect {
+    min-height: 44px;
+    box-sizing: border-box;
+    font-size: 16px;
   }
 
   .btn12 {

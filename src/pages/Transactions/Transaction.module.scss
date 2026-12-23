@@ -362,7 +362,7 @@ $dock-w: 380px;
     }
 
     @media (pointer: coarse) {
-        min-height: 32px;
+        min-height: 44px;
     }
 }
 
@@ -1147,5 +1147,14 @@ $dock-w: 380px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
+    }
+}
+
+/* ak-cgxj P2-1: Add menu items and the statement-password button at 44px. */
+@media (pointer: coarse) {
+    .addMenuItem,
+    .ingestPwBtn {
+        min-height: 44px;
+        box-sizing: border-box;
     }
 }

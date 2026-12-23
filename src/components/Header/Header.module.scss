@@ -325,6 +325,41 @@
     padding: 6px 12px;
 }
 
+/* ak-cgxj P2-1: 44px touch targets on touch screens (phones and tablets).
+ * The avatar keeps its 30-34px circle; an invisible hit area reaches 44px. */
+@media (pointer: coarse) {
+    .brand,
+    .navLink,
+    .navLinkSecondary,
+    .popoverLink {
+        min-height: 44px;
+        box-sizing: border-box;
+    }
+
+    .brand,
+    .navLink,
+    .navLinkSecondary {
+        min-width: 44px;
+        justify-content: center;
+    }
+
+    .navLink,
+    .navLinkSecondary {
+        display: inline-flex;
+        align-items: center;
+    }
+
+    .avatar {
+        position: relative;
+
+        &::after {
+            content: "";
+            position: absolute;
+            inset: -7px;
+        }
+    }
+}
+
 /* ──────────────────────────── Popovers ──────────────────────────── */
 
 /* Common popover surface — Nocturne .card analog at shadow-md elevation. */

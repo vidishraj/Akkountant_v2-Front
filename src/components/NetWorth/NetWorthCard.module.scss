@@ -151,3 +151,11 @@
     min-width: 0;
     font-size: 12.5px;
 }
+
+/* ak-cgxj P2-1: "needs you" rows are 44px tall on touch screens. */
+@media (pointer: coarse) {
+    .item {
+        min-height: 44px;
+        box-sizing: border-box;
+    }
+}

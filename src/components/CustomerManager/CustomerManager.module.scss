@@ -1535,7 +1535,22 @@ $cm-warn: oklch(0.82 0.12 75);
   .cdTab {
     display: inline-flex;
     align-items: center;
-    min-height: 40px;
+    min-height: 44px;
     box-sizing: border-box;
+  }
+}
+
+/* ak-cgxj P2-1: customer detail tabs at 44px. */
+@media (pointer: coarse) {
+  .cdTab {
+    min-height: 44px;
+    box-sizing: border-box;
+  }
+
+  /* min-height needs a box: these are all: unset (inline). */
+  .cdTab {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
   }
 }

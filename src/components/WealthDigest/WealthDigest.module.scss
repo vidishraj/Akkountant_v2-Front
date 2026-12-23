@@ -1310,7 +1310,7 @@ a.newsSource {
    "done" box keeps its look but gets a 40px hit area. */
 @media (pointer: coarse) {
   .promptChip {
-    min-height: 36px;
+    min-height: 44px;
   }
 
   .kebabBtn,
@@ -1322,11 +1322,31 @@ a.newsSource {
   .actionCheckbox {
     position: relative;
 
+    /* ak-cgxj P2-1: 18px box + 13px each side = a 44px hit area. */
     &::after {
       content: "";
       position: absolute;
-      inset: -11px;
+      inset: -13px;
     }
+  }
+
+  /* ak-cgxj P2-1: rows, menu items and chips at 44px. */
+  .donutLegendRow,
+  .kebabItem,
+  .archiveListItem,
+  .newsChipsRow button {
+    min-height: 44px;
+    box-sizing: border-box;
+  }
+
+  .archiveListItem {
+    display: flex;
+    align-items: center;
+  }
+
+  .newsChipsRow button {
+    display: inline-flex;
+    align-items: center;
   }
 
   /* min-height needs a box: these are inline (all: unset) or unset display. */

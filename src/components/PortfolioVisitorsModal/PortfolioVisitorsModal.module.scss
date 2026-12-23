@@ -601,15 +601,30 @@
   .iconBtn,
   .revealRowBtn,
   .pagerBtn {
-    min-height: 40px;
-    min-width: 40px;
+    min-height: 44px;
+    min-width: 44px;
     box-sizing: border-box;
   }
 
   .pagerSelect {
-    min-height: 36px;
+    min-height: 44px;
     box-sizing: border-box;
     display: inline-flex;
     align-items: center;
+  }
+}
+
+/* ak-cgxj P2-1: Visitors tabs at 44px. */
+@media (pointer: coarse) {
+  .tab {
+    min-height: 44px;
+    box-sizing: border-box;
+  }
+
+  /* min-height needs a box: these are all: unset (inline). */
+  .tab {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
   }
 }

@@ -875,7 +875,17 @@
 /* ak-cyue (mobile S-C1, P2): holdings / realized sort chips on touch screens. */
 @media (pointer: coarse) {
     .sortChip {
-        min-height: 36px;
+        min-height: 44px;
         padding-inline: 12px;
+    }
+}
+
+/* ak-cgxj P2-1: Name / P&L / Value / Day segments at 44px. */
+@media (pointer: coarse) {
+    .segment {
+        min-height: 44px;
+        min-width: 44px; /* "Day" was 42 wide */
+        justify-content: center;
+        box-sizing: border-box;
     }
 }

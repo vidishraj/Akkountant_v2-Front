@@ -281,3 +281,11 @@
         padding: 14px 16px 10px;
     }
 }
+
+/* ak-cgxj P2-1: GTTs / Alerts tabs at 44px. */
+@media (pointer: coarse) {
+    .tab {
+        min-height: 44px;
+        box-sizing: border-box;
+    }
+}

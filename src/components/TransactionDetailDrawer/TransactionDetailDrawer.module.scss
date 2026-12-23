@@ -229,8 +229,8 @@ $loss-text: oklch(0.80 0.12 25);
 /* ak-mpps (mobile S-C2, P2): touch targets on touch screens (desktop unchanged). */
 @media (pointer: coarse) {
     .closeBtn {
-        min-height: 40px;
-        min-width: 40px;
+        min-height: 44px;
+        min-width: 44px;
         box-sizing: border-box;
     }
 

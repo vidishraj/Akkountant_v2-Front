@@ -720,8 +720,8 @@
     }
 
     .assetCardActionBtn {
-        width: 40px !important;
-        height: 40px !important;
+        width: 44px !important;
+        height: 44px !important;
 
         i {
             font-size: 17px;
@@ -865,15 +865,34 @@
     .statusTileButton,
     .heroRetry,
     .assetCardOpen {
-        min-height: 36px;
+        min-height: 44px;
     }
 
     .trendRangeOpt {
         padding-inline: 12px;
+        min-width: 44px; /* ak-cgxj P2-1: "1Y" was 39 wide */
+        box-sizing: border-box;
+    }
+
+    /* ak-cgxj P2-1 */
+    .tradesHeader,
+    .assetCardName {
+        min-height: 44px;
+        box-sizing: border-box;
+    }
+
+    .tradesHeader {
+        align-items: center;
+    }
+
+    .assetCardName {
+        display: inline-flex;
+        align-items: center;
+        min-width: 44px; /* "EPF" was 27 wide */
     }
 
     .allocationLegendItem {
-        min-height: 32px;
+        min-height: 44px;
     }
 
     /* min-height needs a box: these are inline (all: unset) or unset display. */

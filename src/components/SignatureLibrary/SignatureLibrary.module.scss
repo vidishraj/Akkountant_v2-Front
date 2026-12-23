@@ -279,3 +279,18 @@ $warn-text: oklch(0.80 0.12 25);
     min-height: 44px;
   }
 }
+
+/* ak-cgxj P2-1: Upload / Draw modes at 44px. */
+@media (pointer: coarse) {
+  .mode {
+  min-height: 44px;
+  box-sizing: border-box;
+  }
+
+  /* min-height needs a box: these are all: unset (inline). */
+  .mode {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  }
+}

@@ -2247,9 +2247,19 @@
     min-height: 44px;
   }
 
+  /* ak-cgxj P2-1: the file name (tap = rename) gets a 44px-tall target
+   * without moving the card: padding out, negative margin back. */
+  .fileTitle {
+    display: block;
+    padding-block: 11px;
+    margin-block: -11px;
+    position: relative; /* above the meta line, which would paint over the padding */
+    z-index: 1;
+  }
+
   .iconActionBtn {
-    width: 40px !important;
-    height: 40px !important;
+    width: 44px !important;
+    height: 44px !important;
   }
 
   .fileActions .downloadBtn,
@@ -2258,13 +2268,13 @@
   .trashToggle,
   .coversToggleBtn,
   .suggestChip {
-    min-height: 40px;
+    min-height: 44px;
     box-sizing: border-box;
   }
 
   .searchClear {
-    width: 40px;
-    height: 40px;
+    width: 44px;
+    height: 44px;
     margin-right: -8px;
   }
 
@@ -2272,8 +2282,8 @@
   .selectedFile button,
   .previewActions button,
   .previewActions .closeBtn {
-    min-height: 40px;
-    min-width: 40px;
+    min-height: 44px;
+    min-width: 44px;
   }
 
   .uploadActions button,

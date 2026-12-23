@@ -64,6 +64,12 @@
         min-height: 44px;
         min-width: 44px;
     }
+
+    /* ak-cgxj P2-1: Nocturne selects are 36px (.input); filter, sort and
+     * account pickers are tap targets. select.input outranks module .input. */
+    select.input {
+        min-height: 44px;
+    }
 }
 
 /* ak-oebz: on touch screens the DOCUMENT scrolls, not .content. Chrome on

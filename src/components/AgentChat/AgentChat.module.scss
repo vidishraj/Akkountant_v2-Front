@@ -1149,6 +1149,38 @@
   }
 }
 
+/* ak-cgxj P2-1: 44px drawer targets on touch screens: New, history chips
+ * (title and delete), capability prompts and prompt chips. */
+@media (pointer: coarse) {
+  .newChatBtn,
+  .historyChip,
+  .capPrompt,
+  .promptChip {
+    min-height: 44px;
+    box-sizing: border-box;
+  }
+
+  .historyChip {
+    padding-block: 0;
+  }
+
+  .chipTitle {
+    align-self: stretch;
+    display: flex;
+    align-items: center;
+  }
+
+  .chipDelete {
+    width: 44px;
+    height: 44px;
+  }
+
+  .promptChip {
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
 .inputArea {
   display: flex;
   gap: 6px;

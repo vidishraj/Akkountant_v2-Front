@@ -250,6 +250,12 @@
     min-height: 44px;
     box-sizing: border-box;
   }
+
+  // ak-cgxj P2-1: the icon-only phone tabs (Dashboard/Export/Settings) were 37px wide.
+  .segTab {
+    min-width: 44px;
+    justify-content: center;
+  }
 }
 
 // ak-oebz: on touch screens the document scrolls (mobile-baseline.css), so

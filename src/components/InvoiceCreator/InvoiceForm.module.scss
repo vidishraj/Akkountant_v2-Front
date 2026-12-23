@@ -829,3 +829,11 @@ $f-ok: oklch(0.80 0.13 155);
     padding: 0 6px;
   }
 }
+
+/* ak-cgxj P2-1: Invoice details / PDF preview modes at 44px. */
+@media (pointer: coarse) {
+  .mode {
+  min-height: 44px;
+  box-sizing: border-box;
+  }
+}

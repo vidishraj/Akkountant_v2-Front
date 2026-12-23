@@ -144,9 +144,30 @@
 /* ak-mpps (mobile S-C2, P2): touch targets on touch screens (desktop unchanged). */
 @media (pointer: coarse) {
     .navBtn {
-        min-height: 40px;
-        min-width: 40px;
+        min-height: 44px;
+        min-width: 44px;
         box-sizing: border-box;
+    }
+
+    /* ak-cgxj P2-1: day cells (7 columns of 1fr) and bank legend chips. */
+    .day,
+    .legendChip {
+        min-height: 44px;
+        box-sizing: border-box;
+    }
+
+    /* The cells keep their column width (7 x 1fr); with aspect-ratio 1, a
+     * 44px min-height would also force 44px width and push Saturday past a
+     * narrow side panel. Taller-than-wide on touch instead. */
+    .day {
+        aspect-ratio: auto;
+    }
+
+    .legendChip {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 44px;
     }
 
     /* min-height needs a box: these are inline (all: unset) or unset display. */

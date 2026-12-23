@@ -322,11 +322,16 @@
 @media (pointer: coarse) {
   .dropdownTrigger {
     min-height: 44px;
+    padding-block: 0; /* ak-cgxj P2-1: the button inside carries the 44px */
+  }
+
+  .selectButton {
+    min-height: 44px;
   }
 
   .searchInput {
     font-size: 16px;
-    min-height: 40px;
+    min-height: 44px;
   }
 
   .customerItem {

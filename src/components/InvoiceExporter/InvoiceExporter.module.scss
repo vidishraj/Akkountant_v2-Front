@@ -69,3 +69,18 @@
   align-self: flex-start;
   font-size: 13px;
 }
+
+/* ak-cgxj P2-1: quick range chips at 44px. */
+@media (pointer: coarse) {
+  .chip {
+  min-height: 44px;
+  box-sizing: border-box;
+  }
+
+  /* min-height needs a box: these are all: unset (inline). */
+  .chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  }
+}

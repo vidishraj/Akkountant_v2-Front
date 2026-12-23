@@ -287,8 +287,8 @@
 @media (pointer: coarse) {
     .deleteBtn,
     .noteBtn {
-        min-width: 40px;
-        min-height: 40px;
+        min-width: 44px;
+        min-height: 44px;
     }
 
     /* min-height needs a box: these are inline (all: unset) or unset display. */
@@ -296,5 +296,13 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
+    }
+}
+
+/* ak-cgxj P2-1: the note (tap to edit) at 44px. */
+@media (pointer: coarse) {
+    .noteDisplay {
+        min-height: 44px;
+        box-sizing: border-box;
     }
 }

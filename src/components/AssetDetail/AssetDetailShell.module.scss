@@ -256,3 +256,19 @@
   padding-block: 0;
   min-height: 0;
 }
+
+/* ak-cgxj P2-1: asset pills and the Holdings/Purchases headings at 44px. */
+@media (pointer: coarse) {
+    .pill,
+    .viewHeading {
+        min-height: 44px;
+        box-sizing: border-box;
+    }
+
+    /* min-height needs a box: these are all: unset (inline). */
+    .viewHeading {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+}
