@@ -1,4 +1,4 @@
-import React, {useEffect, useCallback} from "react";
+import React, {useEffect, useCallback, useId, useState} from "react";
 import {bankName} from "../../utils/bankLabels.ts";
 import {debounce} from "lodash";
 import {TransactionSource, useFilterContext} from "../../contexts/FilterContext.tsx";
@@ -29,6 +29,13 @@ const SearchFilterCompact = ({apply, isMobile, setDrawerState, trailing}: {
     const {searchTerm, startDate, endDate, bank, month, source} = state;
     const {optedBanks} = useUser();
     const months = getLast5Months();
+    // ak-mpps (mobile S-C2, P2): on phones the advanced filters sit behind a
+    // "Filters" toggle so the ledger isn't two screens down.
+    const [filtersOpen, setFiltersOpen] = useState(false);
+    const advancedId = useId();
+    // A chosen month sets the from/to dates itself, so the dates only count
+    // separately when no month is picked.
+    const activeFilters = ((startDate || endDate) && !month ? 1 : 0) + (bank ? 1 : 0) + (month ? 1 : 0) + (source !== "all" ? 1 : 0);
 
     // Update fetchData only when relevant state values change (use specific state properties instead of `state` directly)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -84,6 +91,21 @@ const SearchFilterCompact = ({apply, isMobile, setDrawerState, trailing}: {
                 />
             </div>
 
+            {/* ak-mpps: phones only (hidden on wider screens by CSS). */}
+            <button
+                type="button"
+                className={`btn btn-secondary ${styles.filtersToggle}`}
+                aria-expanded={filtersOpen}
+                aria-controls={advancedId}
+                onClick={() => setFiltersOpen((o) => !o)}
+            >
+                <i className="ph ph-sliders-horizontal" aria-hidden="true"/>
+                Filters{activeFilters > 0 ? ` (${activeFilters})` : ""}
+            </button>
+
+            {/* Desktop: display:contents (the row is unchanged). Phones: a 2-up
+                panel, collapsed unless toggled open. */}
+            <div id={advancedId} className={`${styles.advanced} ${filtersOpen ? styles.advancedOpen : ""}`}>
             <input
                 type="date"
                 title="From"
@@ -160,6 +182,7 @@ const SearchFilterCompact = ({apply, isMobile, setDrawerState, trailing}: {
                 <i className="ph ph-funnel-x" aria-hidden="true"/>
                 Clear
             </button>
+            </div>
             <button
                 type="button"
                 className={`btn btn-secondary btn-icon ${styles.iconBtn}`}

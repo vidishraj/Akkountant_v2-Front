@@ -98,3 +98,81 @@
   width: 160px;
   flex: none;
 }
+
+/* ak-mpps (mobile S-C2, P2): at 360-414 the filter row wrapped to 5-6
+   rows (search 180, two 150px dates, account 170, month 140, source,
+   Clear…) and pushed the ledger ~2 screens down. Wider screens keep the
+   single row (.advanced is display:contents, the toggle is hidden); under
+   600px the advanced filters collapse behind a "Filters" toggle and open as
+   a 2-up panel. */
+.filtersToggle {
+  display: none;
+  flex: none;
+  gap: 6px;
+}
+
+.advanced {
+  display: contents;
+}
+
+@media (max-width: 600px) {
+  .filtersToggle {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .advanced {
+    display: none;
+  }
+
+  .advancedOpen {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    flex-basis: 100%;
+    padding: 10px;
+    border-radius: var(--radius-md);
+    box-shadow: inset 0 0 0 1px var(--color-divider);
+
+    .dateInput,
+    .bankSelect,
+    .monthSelect {
+      width: 100%;
+      min-width: 0;
+    }
+
+    /* account | month 2-up, then source, then Clear, each across the row */
+    .bankSelect {
+      grid-column: 1 / 2;
+    }
+
+    .monthSelect {
+      grid-column: 3 / 4;
+    }
+
+    .sourceToggle,
+    .clearBtn {
+      grid-column: 1 / -1;
+      justify-self: start;
+    }
+  }
+
+  .searchWrap {
+    min-width: 0;
+  }
+}
+
+/* ak-mpps (P2): touch targets on touch screens. */
+@media (pointer: coarse) {
+  .sourceBtn {
+    min-height: 40px;
+    box-sizing: border-box;
+  }
+
+  .iconBtn,
+  .clearBtn,
+  .filtersToggle {
+    min-height: 40px;
+  }
+}

@@ -152,3 +152,19 @@ $bad: oklch(0.74 0.15 25);
 .dlBtn {
   color: var(--color-accent);
 }
+
+/* ak-mpps (mobile S-C2, P2): touch targets on touch screens (desktop unchanged). */
+@media (pointer: coarse) {
+    .iconBtn {
+        min-height: 40px;
+        min-width: 40px;
+        box-sizing: border-box;
+    }
+
+    /* min-height needs a box: these are inline (all: unset) or unset display. */
+    .iconBtn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+}

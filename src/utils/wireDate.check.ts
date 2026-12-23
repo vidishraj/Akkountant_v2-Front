@@ -4,7 +4,7 @@
 //     && node node_modules/.cache/wireDate.check.mjs
 // Run it under different TZs to prove TZ-independence, e.g.
 //   TZ=Asia/Kolkata node … ; TZ=America/Los_Angeles node … ; TZ=UTC node …
-import {formatLedgerDay, wireCalendarParts} from "./wireDate.ts";
+import {formatLedgerDay, formatLedgerDayShort, istYear, wireCalendarParts} from "./wireDate.ts";
 
 let failures = 0;
 const check = (label: string, actual: unknown, expected: unknown): void => {
@@ -35,6 +35,14 @@ check("impossible date", formatLedgerDay("Mon, 31 Feb 2026 00:00:00 GMT"), null)
 check("junk", formatLedgerDay("October 1"), null);
 check("empty", formatLedgerDay(""), null);
 check("null", formatLedgerDay(null), null);
+
+// ── ak-mpps: compact phone ledger date ──
+check("short: this year → '1 Oct'", formatLedgerDayShort("2026-10-01", 2026), "1 Oct");
+check("short: other year → '1 Oct 2025'", formatLedgerDayShort("2025-10-01", 2026), "1 Oct 2025");
+check("short: datetime string uses its calendar day (no TZ shift)", formatLedgerDayShort("2026-12-31T23:30:00", 2026), "31 Dec");
+check("short: dd-mm-yyyy wire form", formatLedgerDayShort("05-03-2026", 2026), "5 Mar");
+check("short: garbage → null", [formatLedgerDayShort("x", 2026), formatLedgerDayShort(null, 2026), formatLedgerDayShort("", 2026)], [null, null, null]);
+check("istYear: 20:00 UTC on 31 Dec is next year in IST", istYear(new Date("2026-12-31T20:00:00Z")), 2027);
 
 if (failures > 0) {
     console.log(`\n${failures} wireDate check(s) FAILED`);

@@ -132,3 +132,20 @@ $warn: oklch(0.82 0.12 75);
     animation: none;
   }
 }
+
+/* ak-mpps (mobile S-C2, P2): touch targets on touch screens (desktop unchanged). */
+@media (pointer: coarse) {
+    .actionBtn,
+    .more {
+        min-height: 40px;
+        box-sizing: border-box;
+    }
+
+    /* min-height needs a box: these are inline (all: unset) or unset display. */
+    .actionBtn,
+    .more {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+}

@@ -58,3 +58,21 @@ export function formatLedgerDay(value: string | null | undefined): string | null
     const p = wireCalendarParts(value);
     return p ? LEDGER_FMT.format(new Date(Date.UTC(p.y, p.m - 1, p.d))) : null;
 }
+
+const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** Current calendar year in IST (the ledger's dates are IST calendar days). */
+export const istYear = (now: Date = new Date()): number =>
+    new Date(now.getTime() + 330 * 60_000).getUTCFullYear();
+
+/**
+ * ak-mpps: compact ledger date for phones, "1 Oct" this year or "1 Oct 2025"
+ * otherwise; null when the value isn't a date. Calendar parts only (no TZ
+ * shift), like formatLedgerDay.
+ */
+export function formatLedgerDayShort(value: string | null | undefined, currentYear: number = istYear()): string | null {
+    const p = wireCalendarParts(value);
+    if (!p) return null;
+    const base = `${p.d} ${MONTHS_SHORT[p.m - 1]}`;
+    return p.y === currentYear ? base : `${base} ${p.y}`;
+}

@@ -44,7 +44,7 @@ import useModalA11y from "../../hooks/useModalA11y.ts";
 import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext.tsx";
 import {useMessage} from "../../contexts/MessageContext.tsx";
 import {formatCompact, formatCurrency, signedMoney} from "../../components/WealthDigest/formatters.ts";
-import {formatLedgerDay} from "../../utils/wireDate.ts";
+import {formatLedgerDay, formatLedgerDayShort} from "../../utils/wireDate.ts";
 import type {FileDetails, Transaction} from "../../utils/interfaces.ts";
 import style from "./Transaction.module.scss";
 import React, {useRef} from "react";
@@ -1122,7 +1122,7 @@ const Transactions = () => {
                             <span role="columnheader" aria-label="Bank"/>
                             <span role="columnheader">Description</span>
                             <span role="columnheader" className={style.txnColCategory}>Category</span>
-                            <span role="columnheader">
+                            <span role="columnheader" className={style.txnHeadDate}>
                                 <button type="button" className={style.sortBtn} onClick={() => setSort("date")}>
                                     Date
                                     {sortIcon("date") && <i className={`ph ${sortIcon("date")}`} aria-hidden="true"/>}
@@ -1170,7 +1170,12 @@ const Transactions = () => {
                                         <span className={style.txnDescText}>
                                             {memoText(txn.details) || "—"}
                                         </span>
-                                        <span className={style.txnDescBank}>{bankName(txn.bank)}</span>
+                                        <span className={style.txnDescBank}>
+                                            {bankName(txn.bank)}
+                                            {/* ak-mpps: on a narrow list the date column hides and a
+                                                short date rides on this line instead. */}
+                                            <span className={style.txnDescDate}> · {formatLedgerDayShort(txn.date) ?? "—"}</span>
+                                        </span>
                                     </span>
                                     <span role="gridcell" className={style.txnColCategory}>
                                         {txn.tag ? (

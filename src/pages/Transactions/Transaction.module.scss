@@ -127,6 +127,19 @@
     > .heroTile {
         flex: 1 1 170px;
     }
+
+    /* ak-mpps (mobile S-C2, P2): In / Out tiles 2-up on phones instead of
+       one per row (the ledger starts higher); the scope note takes a row. */
+    @media (max-width: 600px) {
+        > .heroTile {
+            flex: 1 1 calc(50% - 5px);
+            min-width: 0;
+        }
+
+        > .heroScope {
+            flex-basis: 100%;
+        }
+    }
 }
 
 .heroScope {
@@ -433,6 +446,38 @@
     font-size: 12px;
     color: var(--color-neutral-400);
     white-space: nowrap;
+}
+
+/* ak-mpps (mobile S-C2, P1): the short date on the bank sub-line only
+   shows when the list is narrow (the date column hides then). */
+.txnDescDate {
+    display: none;
+}
+
+/* Hook for hiding the header Date cell on narrow lists (no styles of its own). */
+.txnHeadDate {
+    min-width: 0;
+}
+
+/* ak-mpps: at 360-480px the nowrap long date ("Thu, Oct 1, 2026") and the
+   amount left the description ~64-94px. Under 480px the date column goes,
+   a short date ("1 Oct") joins the bank line, and the grid is 26px 1fr auto. */
+@container (max-width: 480px) {
+    .txnHeader,
+    .txnRow {
+        grid-template-columns: 26px minmax(0, 1fr) auto;
+    }
+
+    /* Header Date (sort) cell too; sorting stays in the SortedBy control
+       under the list. */
+    .txnHeader > .txnHeadDate,
+    .txnRow > .txnColDate {
+        display: none;
+    }
+
+    .txnDescDate {
+        display: inline;
+    }
 }
 
 .txnColAmount {
@@ -952,6 +997,31 @@
     gap: 2px;
 }
 
+/* ak-mpps (mobile S-C2, P1): the panel was anchored right:0 to a button
+   that wraps to the left edge on phones, so ~130px of it went off-screen
+   left. Under 600px it's a bottom sheet pinned to the viewport instead,
+   clear of the home indicator. */
+@media (max-width: 600px) {
+    .addMenuPanel {
+        position: fixed;
+        top: auto;
+        left: 12px;
+        right: 12px;
+        bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+        min-width: 0;
+        max-width: none;
+        padding: 8px;
+        box-shadow: var(--shadow-lg, var(--shadow-md));
+    }
+}
+
+@media (pointer: coarse) {
+    .addMenuItem {
+        min-height: 44px;
+        box-sizing: border-box;
+    }
+}
+
 .addMenuItem {
     all: unset;
     cursor: pointer;
@@ -1001,5 +1071,30 @@
     &:hover,
     &:focus-visible {
         text-decoration: underline;
+    }
+}
+
+/* ak-mpps (mobile S-C2, P2): touch targets on touch screens (desktop unchanged). */
+@media (pointer: coarse) {
+    .sidebarCloseBtn,
+    .pagerBtn,
+    .promptPill,
+    .modeToggleBtn {
+        min-height: 40px;
+        box-sizing: border-box;
+    }
+
+    .sidebarCloseBtn,
+    .pagerBtn {
+        min-width: 40px;
+    }
+
+    /* min-height needs a box: these are inline (all: unset) or unset display. */
+    .sidebarCloseBtn,
+    .pagerBtn,
+    .promptPill {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
     }
 }
