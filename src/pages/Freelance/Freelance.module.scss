@@ -859,3 +859,20 @@ p.freelanceContainer {
     box-sizing: border-box;
   }
 }
+
+// ak-oebz: on touch screens the document scrolls (mobile-baseline.css), so
+// the shell grows with its content instead of scrolling inside itself; an
+// inner scroller would block pull-to-refresh again. clip (not hidden) keeps
+// the sideways guard without making a scroll container.
+@media (pointer: coarse) {
+  .page {
+    height: auto;
+    flex: 1 0 auto;
+  }
+
+  .shellContent {
+    flex: 1 0 auto;
+    overflow: visible;
+    overflow-x: clip;
+  }
+}

@@ -617,7 +617,7 @@ $f-ok: oklch(0.80 0.13 155);
   flex: 1 1 280px;
   min-width: 0;
   position: sticky;
-  top: 0;
+  top: var(--app-sticky-top, 0px); /* ak-oebz: below the header when the document scrolls */
   display: flex;
   flex-direction: column;
   gap: 10px;

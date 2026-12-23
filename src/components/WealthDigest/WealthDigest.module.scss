@@ -222,7 +222,7 @@
 
 .actionsRowSticky {
   position: sticky;
-  top: 0;
+  top: var(--app-sticky-top, 0px); /* ak-oebz: below the header when the document scrolls */
   z-index: 4;
 
   /* ak-cyue (mobile S-C1, P1): on phones the bar wraps to 2-3 rows
@@ -554,7 +554,7 @@
   flex: 1 1 320px;
   min-width: 0;
   position: sticky;
-  top: 0;
+  top: var(--app-sticky-top, 0px); /* ak-oebz: below the header when the document scrolls */
 }
 
 .insightsColumn {

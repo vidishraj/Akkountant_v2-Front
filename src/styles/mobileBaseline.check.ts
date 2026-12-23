@@ -28,6 +28,33 @@ check("coarse pointer: 44px .btn / .btn-icon", /\.btn-icon\s*{[^}]*min-height:\s
 check(".dialog capped at 100dvh and scrolls", /\.dialog\s*{[^}]*max-height:\s*calc\(100dvh[^}]*overflow-y:\s*auto/.test(base));
 check("no overscroll-behavior on html/body (keeps pull-to-refresh)", !/(^|[,}\s])(html|body)\s*[,{][^}]*overscroll-behavior/m.test(base) && !/overscroll-behavior/.test(read("src/index.css")));
 
+// ak-oebz: on touch screens the document is the scroller (pull-to-refresh).
+const coarseOebz = base.slice(base.indexOf("ak-oebz"));
+check("touch: html scrolls vertically, not sideways", /html:root\s*{[^}]*overflow-x:\s*hidden;[^}]*overflow-y:\s*auto/.test(coarseOebz));
+check("touch: .content is not a scroller", /\.layout > \.content\s*{[^}]*overflow:\s*visible/.test(coarseOebz));
+check("touch: header sticks at the top", /\.layout > \.header\s*{[^}]*position:\s*sticky;[^}]*top:\s*0/.test(coarseOebz));
+const lockRule = /((?:html:root:has\([^{]+\),?\s*)+){[^}]*overflow:\s*hidden/.exec(coarseOebz)?.[1] ?? "";
+for (const [what, sel] of [
+    ["Nocturne .dialog-backdrop", ".dialog-backdrop"],
+    ["any aria-modal dialog/drawer", '[aria-modal="true"]'],
+    ["open MUI Dialog/Modal/Drawer", ".MuiModal-root:not(.MuiModal-hidden)"],
+    ["overlay assistant", "body.agent-overlay-open"],
+]) {
+    check(`touch: page locked while ${what} is open`, lockRule.includes(`html:root:has(${sel})`));
+}
+check("touch: modal scrollers contain overscroll", /\[aria-modal="true"\] \*,\s*\.MuiModal-root,\s*\.MuiModal-root \*\s*{[^}]*overscroll-behavior:\s*contain/.test(coarseOebz));
+check("docked assistant omits aria-modal (page stays scrollable)", /aria-modal=\{docked \? undefined : true\}/.test(read("src/components/AgentChat/AgentChat.tsx")));
+check("--app-sticky-top is 0 by default, header height on touch", /:root\s*{\s*--app-sticky-top:\s*0px/.test(coarseOebz) && /--app-sticky-top:\s*calc\(54px \+ env\(safe-area-inset-top\)\)/.test(coarseOebz));
+const freelance = read("src/pages/Freelance/Freelance.module.scss");
+check("touch: Freelance shell is not an inner scroller", /ak-oebz[\s\S]*\.shellContent\s*{[^}]*overflow:\s*visible;[^}]*overflow-x:\s*clip/.test(freelance));
+for (const [file, cls] of [
+    ["src/components/WealthDigest/WealthDigest.module.scss", "actionsRowSticky"],
+    ["src/components/WealthDigest/WealthDigest.module.scss", "insightsColumnSlot"],
+    ["src/components/InvoiceCreator/InvoiceForm.module.scss", "rail"],
+]) {
+    check(`page sticky .${cls} sits below the header`, new RegExp(`\\.${cls}\\s*{[^}]*top:\\s*var\\(--app-sticky-top`).test(read(file)));
+}
+
 const main = read("src/main.tsx");
 const iIndex = main.indexOf('import "./index.css"');
 const iBase = main.indexOf('import "./styles/mobile-baseline.css"');

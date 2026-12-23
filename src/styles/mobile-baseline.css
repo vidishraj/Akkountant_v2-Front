@@ -54,3 +54,76 @@
         min-width: 44px;
     }
 }
+
+/* ak-oebz: on touch screens the DOCUMENT scrolls, not .content. Chrome on
+ * Android only pulls to refresh when the root scroller overscrolls, and the
+ * old App.css (html, body { overflow: hidden }) made .content the only
+ * scroller, so the gesture never fired. Desktop keeps the .content scroller.
+ * :root raises specificity over App.css/index.css, which load in either order.
+ *
+ * Page-level `position: sticky` bars stick below the header via
+ * --app-sticky-top (0 on desktop, where .content is their scroller). */
+:root {
+    --app-sticky-top: 0px;
+}
+
+@media (pointer: coarse) {
+    :root {
+        --app-sticky-top: calc(54px + env(safe-area-inset-top));
+    }
+
+    /* html's overflow goes to the viewport: no sideways page scroll, user
+     * vertical scroll on. (App.css's `overflow: hidden` sets both axes.) */
+    html:root {
+        height: auto;
+        overflow-x: hidden;
+        overflow-y: auto;
+    }
+
+    :root > body,
+    :root #root,
+    :root .layout {
+        height: auto;
+        overflow: visible;
+    }
+
+    :root .layout {
+        min-height: 100dvh;
+    }
+
+    /* The header stays on screen while the page scrolls under it. */
+    :root .layout > .header {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+    }
+
+    :root .layout > .content {
+        height: auto;
+        overflow: visible;
+        flex: 1 0 auto;
+    }
+
+    /* Any modal surface open: the page behind doesn't scroll, so a pull
+     * inside a form can't refresh the page and drop unsaved input. Covers
+     * Nocturne .dialog-backdrop dialogs, every role=dialog/alertdialog with
+     * aria-modal (account shell, file upload, drawers, confirm gates), MUI
+     * Dialog/Modal/Drawer/Menu (MUI's own lock is on body, which no longer
+     * reaches the viewport) and the overlay assistant (the docked one omits
+     * aria-modal and keeps the page scrollable). */
+    html:root:has(.dialog-backdrop),
+    html:root:has([aria-modal="true"]),
+    html:root:has(.MuiModal-root:not(.MuiModal-hidden)),
+    html:root:has(body.agent-overlay-open) {
+        overflow: hidden;
+    }
+
+    /* ...and a scroll that hits the end of a modal's own scroller stops
+     * there instead of chaining to the page. */
+    [aria-modal="true"],
+    [aria-modal="true"] *,
+    .MuiModal-root,
+    .MuiModal-root * {
+        overscroll-behavior: contain;
+    }
+}
