@@ -1080,13 +1080,19 @@
     .pagerBtn,
     .promptPill,
     .modeToggleBtn {
-        min-height: 40px;
+        min-height: 44px;
         box-sizing: border-box;
     }
 
     .sidebarCloseBtn,
     .pagerBtn {
-        min-width: 40px;
+        min-width: 44px;
+    }
+
+    /* 16px stops iOS zooming the page when the select is focused. */
+    .pagerSelect {
+        min-height: 44px;
+        font-size: 16px;
     }
 
     /* min-height needs a box: these are inline (all: unset) or unset display. */

@@ -166,13 +166,13 @@
 /* ak-mpps (P2): touch targets on touch screens. */
 @media (pointer: coarse) {
   .sourceBtn {
-    min-height: 40px;
+    min-height: 44px;
     box-sizing: border-box;
   }
 
   .iconBtn,
   .clearBtn,
   .filtersToggle {
-    min-height: 40px;
+    min-height: 44px;
   }
 }
