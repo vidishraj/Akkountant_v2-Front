@@ -230,19 +230,21 @@ const AGENT_SUBTITLES: Record<AgentType, string> = {
 };
 
 // ak-wzgi (I4): empty-state prompt groups. Every prompt maps to a real BE
-// tool for that agent (agent_tools.py). Clicking SENDS at once (live
+// tool for that agent (agent_tools.py). ak-0l9f: re-checked against the
+// ak-v7mb inventory (realized P&L has no fiscal-year filter; opted banks
+// lists supported banks, not the user's own). Clicking SENDS at once (live
 // behaviour, lead: until the Overseer decides on "fill, do not send").
 const CAPABILITIES: Record<AgentType, { label: string; icon: string; items: string[] }[]> = {
   investment: [
     { label: "Record", icon: "ph-plus-circle", items: ["I want to add a new Mutual Fund investment.", "I want to add a new PPF deposit."] },
-    { label: "Read your portfolio", icon: "ph-chart-pie-slice", items: ["What's my MF allocation right now?", "How much have I booked in realized P&L this fiscal year?"] },
+    { label: "Read your portfolio", icon: "ph-chart-pie-slice", items: ["What's my MF allocation right now?", "How much profit have I booked on closed stock trades?"] },
     { label: "Research · cited", icon: "ph-globe-simple", items: ["What news moved my top holding this week?", "What's the current repo rate?"] },
     { label: "Kite & monitoring", icon: "ph-plugs", items: ["My Kite token is expired — give me the reconnect link.", "What are my open GTTs and how close are they to firing?"] },
     { label: "Emails & statements", icon: "ph-envelope-simple", items: ["Find my latest NPS statement email and show me the balance."] },
   ],
   transaction: [
     { label: "Search & sum", icon: "ph-magnifying-glass", items: ["How much did I spend on food delivery last month?", "Show my largest debits this week."] },
-    { label: "Statements & emails", icon: "ph-envelope-simple", items: ["Which banks have I opted into?", "Scan my emails for new transactions."] },
+    { label: "Statements & emails", icon: "ph-envelope-simple", items: ["Which banks can Akkountant read statements from?", "Scan my emails for new transactions."] },
   ],
   freelance: [
     { label: "Invoices", icon: "ph-receipt", items: ["Which invoices are overdue?", "Draft a follow-up for my oldest overdue invoice."] },

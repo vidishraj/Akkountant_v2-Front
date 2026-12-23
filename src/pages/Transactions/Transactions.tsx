@@ -408,10 +408,13 @@ function formatLedgerDate(date: string | null | undefined): string {
  * the text through the shared AgentChatBridge (same imperative-bridge
  * pattern as the drawer Links) — zero new BE contract.
  */
+// ak-0l9f (ak-v7mb inventory): only prompts a Transactions tool can answer.
+// The unreconciled-list prompt had no tool; recurring charges have no
+// dedicated tool, so that one asks for what fetch_transactions can show.
 const SAMPLE_PROMPTS: string[] = [
     "What did I spend on groceries last month?",
-    "Show my unreconciled transactions.",
-    "Flag likely recurring charges from the last 90 days.",
+    "Show my largest debits this week.",
+    "List charges that repeat in my last 90 days of transactions.",
 ];
 
 const AgentOmniBar: React.FC<{onSend: (payload: string) => void}> = ({onSend}) => {
@@ -474,16 +477,14 @@ interface AddMenuOption {
     icon: string;
     payload: string;
 }
+// ak-0l9f (ak-v7mb inventory): "Scan receipt" is gone (no tool can open a
+// scanner). Importing works for a statement PDF attached in the chat
+// (ingest_statement_attachment), so the prompt asks for exactly that.
 const ADD_MENU_OPTIONS: AddMenuOption[] = [
     {
-        label: "Scan receipt",
-        icon: "ph-camera",
-        payload: "I'd like to scan a new receipt. Open the receipt scanner for me.",
-    },
-    {
-        label: "Import statement",
+        label: "Import statement PDF",
         icon: "ph-file-arrow-up",
-        payload: "I'd like to import a bank statement file. Trigger the statement importer.",
+        payload: "I want to import a bank statement PDF. I'll attach it in this chat.",
     },
     {
         label: "Sync email",

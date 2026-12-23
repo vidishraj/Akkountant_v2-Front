@@ -231,7 +231,8 @@ const StocksRail: React.FC = () => {
                         onClick={() =>
                             setCommand({
                                 type: "send_message",
-                                payload: "Help me reconcile my open Kite trades against my statements.",
+                                // ak-0l9f: no reconcile tool; ask for the comparison the tools can make.
+                                payload: "Compare today's Kite trades with the stock trades recorded from my statements.",
                                 timestamp: Date.now(),
                             })}
                     >

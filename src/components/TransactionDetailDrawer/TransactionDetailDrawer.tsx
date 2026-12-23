@@ -384,33 +384,9 @@ const TransactionDetailDrawer: React.FC<Props> = ({txn, onClose, onAgent, onChan
                     )}
                     {catError && <span className={styles.error} role="alert">{catError}</span>}
 
-                    <div className={styles.links}>
-                        <span className={styles.kicker}>Links</span>
-                        <button
-                            type="button"
-                            className={styles.linkBtn}
-                            onClick={() => {
-                                onAgent(`Attach a file from my Files vault to transaction ${ref} (${prompt.memo}, ${prompt.amount}).`);
-                                close();
-                            }}
-                        >
-                            <i className="ph ph-receipt" aria-hidden="true"/>
-                            <span className={styles.linkLabel}>Attach a receipt from Files</span>
-                            <i className="ph ph-plus" aria-hidden="true"/>
-                        </button>
-                        <button
-                            type="button"
-                            className={styles.linkBtn}
-                            onClick={() => {
-                                onAgent(`Link transaction ${ref} (${prompt.memo}, ${prompt.amount}) to an investment holding.`);
-                                close();
-                            }}
-                        >
-                            <i className="ph ph-chart-line-up" aria-hidden="true"/>
-                            <span className={styles.linkLabel}>Link to an investment entry</span>
-                            <i className="ph ph-plus" aria-hidden="true"/>
-                        </button>
-                    </div>
+                    {/* ak-0l9f (ak-v7mb inventory): the "Links" block (attach a
+                        Files-vault receipt / link to an investment holding) is
+                        gone: no assistant tool can do either. */}
 
                     {/* ak-bgbh: own-account transfer link (ak-2oln). */}
                     <TransferSection

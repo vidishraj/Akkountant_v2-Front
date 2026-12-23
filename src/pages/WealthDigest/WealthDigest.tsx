@@ -525,7 +525,9 @@ const WealthDigest = () => {
     watchItems[0];
   const digestPrompts: DigestPrompt[] = displayed
     ? [
-        "What should I act on first today?",
+        // ak-0l9f: no assistant tool reads the digest itself; ask what the
+        // portfolio + news tools can answer.
+        "Which of my holdings moved most today, and why?",
         topWatch
           ? `Tell me more about "${topWatch.title}"`
           : "What moved my portfolio today?",

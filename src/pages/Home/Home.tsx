@@ -404,7 +404,8 @@ const Home = () => {
         {label: "How much did I spend at Agoda in September?", icon: "ph-receipt"},
         {label: "What's my MF allocation right now?", icon: "ph-chart-pie-slice"},
         {label: "Draft a follow-up for my oldest overdue invoice", icon: "ph-briefcase"},
-        {label: "How much have I booked in realized P&L this fiscal year?", icon: "ph-chart-line-up"},
+        // ak-0l9f: fetch_realized_pnl has no fiscal-year filter.
+        {label: "How much profit have I booked on closed stock trades?", icon: "ph-chart-line-up"},
     ];
 
     const topAction = digest?.actions?.[0];
