@@ -30,3 +30,23 @@ export const TRANSACTIONS_TEXT: Record<Exclude<TransactionsTabState, "rows">, st
     "empty-kite": "Synced from Kite — no trade history recorded.",
     empty: "No transactions on record for this holding.",
 };
+
+// ak-nfma (BE ak-z17s): a Kite-synced lot's BUY row is dated the day of the
+// sync, at the Kite average price; Kite doesn't say when the shares were
+// bought. Rows carrying syncedFromKite:true show a note in the Date column
+// instead of that date. Rows without the field (older BE) show their date.
+// The BE flags by buyId, so a later SELL of a Kite lot carries the flag too;
+// its date is real, so only BUY rows get the note.
+export const KITE_DATE_NOTE = "Synced from Kite, real buy date unknown";
+
+export function transactionDateNote(row: {
+    syncedFromKite?: unknown;
+    dateNote?: unknown;
+    transactionType?: unknown;
+}): string | null {
+    if (row.syncedFromKite !== true) return null;
+    if (String(row.transactionType ?? "").toLowerCase() !== "buy") return null;
+    const note = typeof row.dateNote === "string" ? row.dateNote.trim() : "";
+    if (!note) return KITE_DATE_NOTE;
+    return note.charAt(0).toUpperCase() + note.slice(1);
+}

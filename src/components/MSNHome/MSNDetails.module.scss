@@ -257,6 +257,13 @@
     }
 }
 
+// ak-nfma: Date cell of a Kite-synced BUY row (no real buy date).
+.dateNote {
+    color: var(--color-neutral-400);
+    font-size: 11.5px;
+    line-height: 1.35;
+}
+
 .tableEmpty {
     padding: 24px;
     text-align: center;

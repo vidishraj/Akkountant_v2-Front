@@ -20,7 +20,7 @@ import {staleNote} from "../../utils/portfolioTotals.ts";
 import {DELETE_UNCHECKED_LABEL, KITE_UNVERIFIABLE_NOTE} from "../../utils/holdingDelete.ts";
 import style from "./MSNDetails.module.scss";
 import StockTechnicals from "./StockTechnicals.tsx";
-import {TRANSACTIONS_TEXT, transactionsTabState} from "../../utils/holdingTransactions.ts";
+import {TRANSACTIONS_TEXT, transactionDateNote, transactionsTabState} from "../../utils/holdingTransactions.ts";
 import {MONEY_DIGITS_MASK, isMoneyMasked, moneyColor, signedMoney} from "../WealthDigest/formatters.ts";
 
 const PRICE_UNAVAILABLE_TOOLTIP =
@@ -64,6 +64,9 @@ export interface Transaction {
     transactionType: "buy" | "sell";
     securityCode?: string;
     buyId?: string;
+    /** ak-z17s: a Kite-synced lot's BUY row, dated the sync day. Absent on older BE. */
+    syncedFromKite?: boolean;
+    dateNote?: string;
 }
 
 /**
@@ -401,9 +404,15 @@ const MSNDetails: React.FC<MSNDetailsProps> = ({details, displayName, pledge, co
                                 const price = Number(row.price);
                                 const quant = Number(row.quant);
                                 const total = price * quant;
+                                // ak-nfma: never present the Kite sync day as the buy date.
+                                const dateNote = state.selectedCard.stocks ? transactionDateNote(row) : null;
                                 return (
                                     <div className={style.tableRow} key={index}>
-                                        <span>{formatDateString(row.date)}</span>
+                                        {dateNote ? (
+                                            <span className={style.dateNote}>{dateNote}</span>
+                                        ) : (
+                                            <span>{formatDateString(row.date)}</span>
+                                        )}
                                         <span>₹{formatCurrency(price)}</span>
                                         <span>
                                             {quant.toLocaleString("en-IN", {
