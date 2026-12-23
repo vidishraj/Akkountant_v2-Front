@@ -43,6 +43,9 @@ check(`assistant pills go icon-only at ≤${COLLAPSE}px`, /span\s*\{\s*display:\
 check(`Ask input hides at ≤${COLLAPSE}px`, /display:\s*none/.test(mq(block(".agentInputHost"), COLLAPSE)));
 check(`Kite chip drops its label at ≤${COLLAPSE}px`, /span\s*\{\s*display:\s*none/.test(mq(block(".kiteReconnectPill"), COLLAPSE)));
 check("Ask input has no shrink rule inside the collapsed band", !/max-width:\s*1200px/.test(block(".agentInputHost")));
+// Just above the collapse the Ask input was squeezed to 15-75px; with it on
+// the row, the pills go icon-only up to 1400px (other pages keep labels).
+check("pills icon-only next to the Ask input up to 1400px", /\.header:has\(\.agentInputHost\) & span\s*\{\s*display:\s*none/.test(mq(block(".assistantPill"), 1400)));
 
 // Out of scope: Transactions' own isMobile split (ak-fbvd) stays at 1000.
 const tx = readFileSync("src/pages/Transactions/Transactions.tsx", "utf8");
