@@ -54,6 +54,11 @@ for (const [file, cls] of [
 ]) {
     check(`page sticky .${cls} sits below the header`, new RegExp(`\\.${cls}\\s*{[^}]*top:\\s*var\\(--app-sticky-top`).test(read(file)));
 }
+// ak-cgxj P1-1: the digest kebab stays at the right end of the wrapped bar, so
+// its right-anchored menu opens on-screen.
+const digestScss = read("src/components/WealthDigest/WealthDigest.module.scss").replace(/\/\*[\s\S]*?\*\//g, "");
+check("digest kebab hugs the right end of its line", /\.kebabHost\s*{[^}]*margin-left:\s*auto/.test(digestScss));
+check("digest kebab menu is right-anchored and no wider than the screen", /\.kebabMenu\s*{[^}]*right:\s*0[^}]*max-width:\s*calc\(100vw - \d+px\)/.test(digestScss));
 
 // ak-91tv: the Transactions phone/tablet sidebar overlay is viewport-tall.
 // .sidebar has align-self: start (sticky desktop rail); on the fixed overlay

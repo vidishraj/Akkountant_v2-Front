@@ -1033,6 +1033,10 @@ a.newsSource {
 
 .kebabHost {
   position: relative;
+  /* Keep the kebab at the right end of its line even when the bar wraps on
+     phones; otherwise it lands on the left and the right-anchored menu opens
+     past the left edge of the screen. */
+  margin-left: auto;
 }
 
 .kebabMenu {
@@ -1041,6 +1045,7 @@ a.newsSource {
   right: 0;
   margin-top: 6px;
   min-width: 220px;
+  max-width: calc(100vw - 24px);
   display: flex;
   flex-direction: column;
   padding: 6px;
