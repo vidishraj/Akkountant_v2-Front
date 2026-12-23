@@ -22,6 +22,7 @@ import {useAttentionItems} from "../../hooks/useAttentionItems";
 import styles from "./Header.module.scss";
 import {useAmountsHidden} from "../../contexts/PrivacyContext";
 import useMenuKeyboard from "../../hooks/useMenuKeyboard";
+import useMediaQuery from "../../hooks/useMediaQuery";
 import {markExplicitSignOut} from "../../services/authHold";
 import {fetchUserSettings, notifyUserSettingsChanged, saveUserSettings} from "../../services/userSettingsService";
 
@@ -85,6 +86,12 @@ const ASSISTANT_LABEL: Record<AgentType, string> = {
     main: "Assistant",
 };
 
+// ak-dsva (mobile S-B): at phone widths the header keeps the Ak chip, an
+// icon Menu, the main Assistant, the Kite chip, the inbox and the avatar.
+// The page assistant moves into the Menu dropdown and Hide amounts into the
+// avatar menu, so nothing is clipped at 360-414px. Matches the SCSS 600px rule.
+const PHONE_QUERY = "(max-width: 600px)";
+
 const Header = () => {
     const navigate = useNavigate();
     const location = useLocation();
@@ -117,6 +124,7 @@ const Header = () => {
     // ak-w1o4: Settings › Notifications (push).
     const [notificationsOpen, setNotificationsOpen] = useState(false);
     const headerRef = useRef<HTMLElement | null>(null);
+    const compact = useMediaQuery(PHONE_QUERY);
 
     // Per-page agent input — same gating as before: null on Home (omni lives
     // in-page), rendered inline on content pages that have a scoped agent.
@@ -331,7 +339,7 @@ const Header = () => {
                         aria-label="Open navigation"
                         aria-expanded={mobileMenuOpen}
                     >
-                        <i className="ph ph-list"/>
+                        <i className="ph ph-list" aria-hidden="true"/>
                         <span>Menu</span>
                     </button>
                 </>
@@ -348,7 +356,7 @@ const Header = () => {
             )}
             {/* ak-rns8: per-page assistant pill (design). Opens the page's
                 own AgentChat drawer via the bridge, without sending. */}
-            {authReady && activeAgentType && (
+            {authReady && activeAgentType && !compact && (
                 <button
                     type="button"
                     className={`btn btn-secondary ${styles.assistantPill}`}
@@ -412,17 +420,20 @@ const Header = () => {
                             <span className={styles.kiteAction}>Reconnect</span>
                         </button>
                     )}
-                    {/* ak-glom: the ONE app-wide, persistent "Hide amounts" switch. */}
-                    <button
-                        type="button"
-                        onClick={toggleAmountsHidden}
-                        className={`btn btn-icon ${styles.iconBtn} ${amountsHidden ? styles.iconBtnOn : ""}`}
-                        title={amountsHidden ? "Amounts hidden · show amounts" : "Hides rupee amounts on every page and is remembered. Percentages and charts stay visible; exports and PDFs are not masked."}
-                        aria-label="Hide amounts"
-                        aria-pressed={amountsHidden}
-                    >
-                        <i className={`ph ${amountsHidden ? "ph-eye-slash" : "ph-eye"}`} aria-hidden="true"/>
-                    </button>
+                    {/* ak-glom: the ONE app-wide, persistent "Hide amounts" switch.
+                        ak-dsva: on phones it lives in the avatar menu instead. */}
+                    {!compact && (
+                        <button
+                            type="button"
+                            onClick={toggleAmountsHidden}
+                            className={`btn btn-icon ${styles.iconBtn} ${amountsHidden ? styles.iconBtnOn : ""}`}
+                            title={amountsHidden ? "Amounts hidden · show amounts" : "Hides rupee amounts on every page and is remembered. Percentages and charts stay visible; exports and PDFs are not masked."}
+                            aria-label="Hide amounts"
+                            aria-pressed={amountsHidden}
+                        >
+                            <i className={`ph ${amountsHidden ? "ph-eye-slash" : "ph-eye"}`} aria-hidden="true"/>
+                        </button>
+                    )}
                     <button
                         type="button"
                         onClick={openInbox}
@@ -482,6 +493,22 @@ const Header = () => {
                             )}
                         </Link>
                     ))}
+                    {/* ak-dsva: the page assistant's phone entry (its header pill is hidden). */}
+                    {compact && activeAgentType && (
+                        <button
+                            type="button"
+                            className={`${styles.popoverLink} ${styles.popoverAction}`}
+                            role="menuitem"
+                            tabIndex={-1}
+                            onClick={() => {
+                                setMobileMenuOpen(false);
+                                setCommand({type: "open_drawer", payload: "", timestamp: Date.now(), target: activeAgentType});
+                            }}
+                        >
+                            <i className="ph ph-sparkle" aria-hidden="true"/>
+                            {ASSISTANT_LABEL[activeAgentType]}
+                        </button>
+                    )}
                 </div>
             )}
 
@@ -564,6 +591,20 @@ const Header = () => {
                         <i className="ph ph-globe-hemisphere-west"/>
                         <span>Portfolio visitors</span>
                     </button>
+                    {/* ak-dsva: Hide amounts on phones (its header icon is hidden); stays open. */}
+                    {compact && (
+                        <button
+                            type="button"
+                            onClick={toggleAmountsHidden}
+                            className={styles.popoverAvatarSignOut}
+                            role="menuitemcheckbox"
+                            aria-checked={amountsHidden}
+                            tabIndex={-1}
+                        >
+                            <i className={`ph ${amountsHidden ? "ph-eye-slash" : "ph-eye"}`} aria-hidden="true"/>
+                            <span>Hide amounts</span>
+                        </button>
+                    )}
                     {/* ak-0ziu: net-worth setting; stays open so the change is visible. */}
                     <button
                         type="button"
