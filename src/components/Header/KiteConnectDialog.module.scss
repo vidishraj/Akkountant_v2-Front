@@ -21,6 +21,10 @@
   box-shadow: var(--shadow-lg);
   color: var(--color-text);
   outline: none;
+  /* ak-9d0l: fits a landscape phone with the keyboard up; scrolls inside. */
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .title {

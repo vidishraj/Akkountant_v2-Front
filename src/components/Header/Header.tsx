@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
+import {createPortal} from "react-dom";
 import {fetchPersonalName} from "../../services/transactionService";
 import {Link, useLocation, useNavigate} from "react-router-dom";
 import {getAuth} from "firebase/auth";
@@ -607,6 +608,11 @@ const Header = () => {
                 </div>
             )}
 
+            {/* ak-9d0l (mobile S-A): the header dialogs render in a portal on
+                document.body. Inside <header> (position:relative; z-index:20) they
+                were capped at layer 20, so page elements above it (Digest kebab,
+                symbol search) drew over them. */}
+            {createPortal(<>
             {/* ak-recs: Nocturne password dialog (was MUI), mounted at the end of
                 the header tree so its backdrop lives outside headerRef.
                 Click-outside listener for the avatar popover won't fire while
@@ -647,6 +653,7 @@ const Header = () => {
                 onClose={() => setSignOutOpen(false)}
                 onConfirm={signOut}
             />
+            </>, document.body)}
         </header>
     );
 };

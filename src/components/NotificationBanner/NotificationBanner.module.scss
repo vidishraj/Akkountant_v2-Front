@@ -6,8 +6,8 @@ $bad: oklch(0.74 0.15 25);
 
 .region {
   position: fixed;
-  left: 20px;
-  bottom: 20px;
+  left: max(20px, env(safe-area-inset-left));
+  bottom: calc(20px + env(safe-area-inset-bottom)); /* ak-9d0l: above the home indicator */
   z-index: 1300; /* above dialogs/drawers so feedback stays visible */
   display: flex;
   flex-direction: column;

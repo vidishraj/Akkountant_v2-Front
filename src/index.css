@@ -5,7 +5,8 @@
     line-height: 1.5;
     font-weight: 400;
 
-    color-scheme: light dark;
+    /* ak-9d0l: Nocturne is dark-only (mobile-baseline.css sets dark). */
+    color-scheme: dark;
     color: rgba(255, 255, 255, 0.87);
     background-color: #242424;
 
@@ -131,21 +132,8 @@ button:focus-visible {
     color: #fafafa !important;
 }
 
-/* Light mode styles */
-@media (prefers-color-scheme: light) {
-    :root {
-        color: #213547;
-        background-color: #ffffff;
-    }
-
-    a:hover {
-        color: #747bff;
-    }
-
-    button {
-        background-color: #f9f9f9;
-    }
-}
+/* ak-9d0l: the Vite template light-mode block was removed: Nocturne is
+ * dark-only, and it turned unstyled buttons #f9f9f9 on light-mode phones. */
 
 /* ak-wzgi (I1): with the assistant docked (≥1280px) the page keeps a lane
  * free for it instead of being covered. AgentChat toggles the class. */

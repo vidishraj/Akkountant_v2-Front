@@ -13,6 +13,9 @@ import "./styles/nocturne-root.css";
 import "@phosphor-icons/web/regular";
 import "@phosphor-icons/web/fill";
 import "./index.css";
+// ak-9d0l (mobile S-A): phone/touch baseline overrides; after index.css so
+// they win over the legacy Vite defaults.
+import "./styles/mobile-baseline.css";
 import App from "./App.tsx";
 import {AuthProvider} from "./contexts/AuthContext.tsx";
 import {LoadingProvider} from "./contexts/LoadingContext.tsx";

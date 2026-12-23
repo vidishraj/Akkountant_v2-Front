@@ -38,6 +38,10 @@
 .panelFull {
   width: 100vw;
   height: 100vh;
+  height: 100dvh; /* ak-9d0l: the visible viewport on phones */
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  box-sizing: border-box;
   max-height: none;
   border-radius: 0;
   border: none;

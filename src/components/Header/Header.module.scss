@@ -19,6 +19,12 @@
     padding: 0 18px;
     height: 54px;
     flex: none;
+    /* ak-9d0l: clear the notch / status bar and side insets (0 in a normal
+     * tab; real once viewport-fit=cover / standalone). */
+    padding-top: env(safe-area-inset-top);
+    padding-left: max(18px, env(safe-area-inset-left));
+    padding-right: max(18px, env(safe-area-inset-right));
+    height: calc(54px + env(safe-area-inset-top));
     position: relative;
     z-index: 20;
     box-sizing: border-box;
@@ -262,6 +268,7 @@
 %popover {
     position: absolute;
     top: 52px;
+    top: calc(52px + env(safe-area-inset-top)); /* ak-9d0l: follows the taller header */
     display: flex;
     flex-direction: column;
     padding: 6px;

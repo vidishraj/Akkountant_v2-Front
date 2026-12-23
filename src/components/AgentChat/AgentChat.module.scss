@@ -23,6 +23,7 @@
 .messages {
   flex: 1;
   overflow-y: auto;
+  overscroll-behavior: contain; /* ak-9d0l: don't scroll the page behind */
   padding: 16px;
   display: flex;
   flex-direction: column;
@@ -836,11 +837,16 @@
   color: var(--ac-text);
   background: color-mix(in srgb, var(--color-surface) 45%, var(--color-bg));
   box-shadow: var(--shadow-lg);
+  /* ak-9d0l: full-height overlay drawer clears the notch. */
+  padding-top: env(safe-area-inset-top);
+  padding-right: env(safe-area-inset-right);
+  box-sizing: border-box;
 }
 
 /* Docked beside the page, under the 54px app header; no overlay. */
 .drawerDocked {
-  top: 54px;
+  top: calc(54px + env(safe-area-inset-top));
+  padding-top: 0;
   width: 384px;
   z-index: 40;
   box-shadow: inset 1px 0 0 var(--color-neutral-900);
@@ -1116,6 +1122,8 @@
   gap: 6px;
   align-items: flex-end;
   padding: 10px 16px 14px;
+  /* ak-9d0l: keep the composer above the home indicator. */
+  padding-bottom: calc(14px + env(safe-area-inset-bottom));
   flex-shrink: 0;
 }
 

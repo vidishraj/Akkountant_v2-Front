@@ -1,0 +1,56 @@
+/* ak-9d0l (mobile S-A, findings ak-cgxj batch 1): the global phone/touch
+ * baseline. An OVERRIDE file: nocturne.css stays byte-identical to the design
+ * system, so anything that adjusts its primitives lives here. Imported after
+ * nocturne.css, nocturne-root.css and index.css (main.tsx).
+ *
+ * Module-scoped pieces (header, drawers, toasts, full-screen modals) carry
+ * their safe-area insets in their own .module.scss; this file holds only the
+ * global selectors. env(safe-area-inset-*) is 0 in a normal browser tab, so
+ * the insets only take effect with viewport-fit=cover on a notched phone
+ * (index.html) and in standalone mode once the manifest ships (S-D).
+ */
+
+/* Nocturne is dark-only: native controls (date pickers, selects, checkboxes,
+ * scrollbars) render dark even on a phone set to light appearance. */
+:root {
+    color-scheme: dark;
+}
+
+/* No overscroll-behavior on html/body: it would kill pull-to-refresh, the
+ * main refresh gesture in Chrome/Android standalone. Scroll containment
+ * lives on the inner scrollers only (.dialog below, drawers in their own
+ * modules). */
+
+/* Shared Nocturne dialog: never taller than the visible viewport (landscape
+ * + keyboard), scrolls inside, and doesn't scroll the page behind. */
+.dialog {
+    max-height: calc(100dvh - 2 * var(--space-4));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.dialog-backdrop {
+    padding:
+        max(var(--space-4), env(safe-area-inset-top))
+        max(var(--space-4), env(safe-area-inset-right))
+        max(var(--space-4), env(safe-area-inset-bottom))
+        max(var(--space-4), env(safe-area-inset-left));
+}
+
+@media (pointer: coarse) {
+    /* iOS zooms the page when a focused field is under 16px. */
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
+    textarea,
+    select,
+    .input {
+        font-size: max(16px, 1em);
+    }
+
+    /* 44px touch targets for the shared buttons; page-level chips are their
+     * own slices (S-C). */
+    .btn,
+    .btn-icon {
+        min-height: 44px;
+        min-width: 44px;
+    }
+}
