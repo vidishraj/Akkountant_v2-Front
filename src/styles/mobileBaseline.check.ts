@@ -101,6 +101,12 @@ const insets: [string, string][] = [
     ["src/components/WealthDigest/WealthDigest.module.scss", "safe-area-inset-bottom"],
     ["src/components/PortfolioVisitorsModal/PortfolioVisitorsModal.module.scss", "safe-area-inset-top"],
 ];
+// ak-cgxj P1-2: module rules under 16px that beat the coarse 16px baseline.
+const chatScss = read("src/components/AgentChat/AgentChat.module.scss").replace(/\/\*[\s\S]*?\*\//g, "");
+check("assistant composer is 16px on touch (no iOS focus zoom)", /\.textInput\s*{[^}]*@media \(pointer: coarse\)\s*{\s*font-size:\s*16px/.test(chatScss));
+const mgrScss = read("src/components/InvoiceManager/InvoiceManager.module.scss");
+const mgrCoarse = mgrScss.slice(mgrScss.indexOf("@media (pointer: coarse)"));
+check("invoice drawer status select is 16px on touch", /\.drawerStatusSelect\s*{[^}]*font-size:\s*16px/.test(mgrCoarse));
 for (const [file, token] of insets) check(`${file.split("/").pop()}: ${token}`, new RegExp(`env\\(${token}(\\s*,[^)]*)?\\)`).test(read(file)));
 
 check("header dialogs rendered in a portal", /createPortal\(<>[\s\S]*SignOutDialog[\s\S]*document\.body\)/.test(read("src/components/Header/Header.tsx")));

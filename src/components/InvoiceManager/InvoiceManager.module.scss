@@ -1161,6 +1161,11 @@ $m-bad: oklch(0.74 0.15 25);
     font-size: 16px;
   }
 
+  /* ak-cgxj P1-2: the drawer's status select too; under 16px iOS zooms on focus. */
+  .drawerStatusSelect {
+    font-size: 16px;
+  }
+
   .linkBtn {
     min-height: 32px;
     display: inline-flex;

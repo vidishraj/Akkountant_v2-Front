@@ -1165,6 +1165,11 @@
   resize: none;
   flex: 1;
   font-size: 13.5px;
+
+  /* ak-cgxj P1-2: iOS zooms the page into any field under 16px on focus. */
+  @media (pointer: coarse) {
+    font-size: 16px;
+  }
 }
 
 .attachBtn,
