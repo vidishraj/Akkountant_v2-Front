@@ -45,6 +45,8 @@ const mgrPhone = mediaBlock(mgr, "max-width: 720px");
 check("manage: card layout under 720px", /grid-template-areas/.test(mgrPhone) && /thead\s*{\s*display:\s*none/.test(mgrPhone));
 check("manage: no 900px min-width on phones", /\.table\s*{\s*min-width:\s*0/.test(mgrPhone));
 check("manage: 44px row actions on touch", /\.rowBtn\s*{\s*min-height:\s*44px/.test(mediaBlock(mgr, "pointer: coarse")));
+const cNumPhone = /\.cNum\s*{([^}]*)}/.exec(mgrPhone)?.[1] ?? "";
+check("manage: Signed seal wraps under the invoice number on phone cards", /white-space:\s*normal/.test(cNumPhone) && /flex-wrap:\s*wrap/.test(cNumPhone));
 const mgrTsx = read("src/components/InvoiceManager/InvoiceManager.tsx");
 check("manage: load error is not 'no invoices'", mgrTsx.includes("Couldn't load invoices."));
 check("manage: filtered-empty offers Clear filters", mgrTsx.includes("No invoices match these filters."));

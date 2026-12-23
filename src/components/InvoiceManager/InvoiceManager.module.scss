@@ -1101,7 +1101,9 @@ $m-bad: oklch(0.74 0.15 25);
   }
 
   .cSel { grid-area: sel; }
-  .cNum { grid-area: num; font-size: 14px; }
+  /* The Signed seal wraps under the number instead of running into the amount. */
+  .table td.cNum { grid-area: num; font-size: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; white-space: normal; }
+  .cNum .signedSeal { margin-left: 0; }
   .cAmount { grid-area: amount; text-align: right; font-size: 14px; }
   .cClient { grid-area: client; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .table td.cStatus { grid-area: status; text-align: right; }
