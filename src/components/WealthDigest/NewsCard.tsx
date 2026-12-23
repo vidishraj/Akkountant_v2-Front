@@ -1,6 +1,8 @@
 import React from "react";
 import {useNavigate} from "react-router-dom";
 import {DigestNewsItem} from "../../services/wealthDigestService";
+import {SAFE_LINK_REL} from "../SafeMarkdown/safeMarkdownRules";
+import {newsLinkView} from "../../utils/newsLink";
 import style from "./WealthDigest.module.scss";
 
 interface NewsCardProps {
@@ -17,12 +19,14 @@ const CATEGORY_ROUTES = new Set(["stocks", "mf", "nps", "epf", "ppf", "gold"]);
 const NewsCard: React.FC<NewsCardProps> = ({item}) => {
     const navigate = useNavigate();
     const holdings = item.related_holdings ?? [];
+    // ak-8bt3: publisher, linked to the article when the url is a plain http(s) link.
+    const link = newsLinkView(item.source, item.url);
 
     return (
         <div className={style.newsCard}>
             <span className={style.insightCardTitle}>{item.headline}</span>
             {item.detail && <p className={style.insightCardDetail}>{item.detail}</p>}
-            {(holdings.length > 0 || item.timestamp) && (
+            {(holdings.length > 0 || item.timestamp || link.label) && (
                 <div className={style.newsChipsRow}>
                     {holdings.map((h) => {
                         const clickable = CATEGORY_ROUTES.has(h);
@@ -39,6 +43,20 @@ const NewsCard: React.FC<NewsCardProps> = ({item}) => {
                         );
                     })}
                     <span className={style.metaSpacer}/>
+                    {link.href ? (
+                        <a
+                            className={style.newsSource}
+                            href={link.href}
+                            target="_blank"
+                            rel={SAFE_LINK_REL}
+                            aria-label={`${link.label}, opens the article in a new tab`}
+                        >
+                            {link.label}
+                            <i className="ph ph-arrow-up-right" aria-hidden="true"/>
+                        </a>
+                    ) : link.label && (
+                        <span className={style.newsSource}>{link.label}</span>
+                    )}
                     {item.timestamp && (
                         <span className={style.newsTimestamp}>{item.timestamp}</span>
                     )}

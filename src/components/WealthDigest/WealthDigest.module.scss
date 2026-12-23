@@ -780,6 +780,32 @@
   color: var(--color-neutral-500);
 }
 
+// ak-8bt3: publisher (plain) or article link (external, new tab).
+.newsSource {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--color-neutral-400);
+  overflow-wrap: anywhere;
+}
+
+a.newsSource {
+  color: var(--color-accent);
+  text-decoration: none;
+
+  &:hover,
+  &:focus-visible {
+    text-decoration: underline;
+  }
+
+  @media (pointer: coarse) {
+    min-height: 44px;
+  }
+}
+
 // ── In summary (NarrativeSection) ───────────────────────────────────────────
 
 .narrativeSection {

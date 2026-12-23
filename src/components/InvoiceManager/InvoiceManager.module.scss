@@ -288,6 +288,27 @@
   white-space: nowrap;
 }
 
+// ak-8bt3: "Signed" seal next to the invoice number / in the drawer header.
+.signedSeal {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  white-space: nowrap;
+  vertical-align: middle;
+  color: var(--color-accent-200);
+  background: color-mix(in srgb, var(--color-accent) 16%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 40%, transparent);
+
+  i {
+    font-size: 0.85rem;
+  }
+}
+
 .chipDraft {
   background: color-mix(in srgb, var(--color-neutral-500) 15%, transparent);
   color: var(--color-neutral-300);

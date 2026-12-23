@@ -6,6 +6,7 @@ import {
     updateInvoice,
     generateInvoicePDFLocal,
     signInvoicePDFLocal,
+    markInvoiceSigned,
     fetchDefaultSignature,
 } from "../../services/freelanceService";
 import {useMessage} from "../../contexts/MessageContext";
@@ -15,6 +16,7 @@ import RecordPaymentDialog, {PaymentTarget} from "../RecordPayment/RecordPayment
 import {prefillAmount} from "../../utils/recordPayment";
 import {INVOICE_CURRENCIES, displayMoney} from "../../utils/currencySymbol";
 import InvoicePaymentsLedger from "./InvoicePaymentsLedger";
+import {sameInvoice, signedSeal} from "../../utils/invoiceSigned";
 
 /**
  * ak-9aqn (ak-zyli N1 follow-up) InvoiceManager Nocturne rewrite + §4 PII.
@@ -196,7 +198,7 @@ const InvoiceManager = ({
             // ak-eke8: the open drawer was a snapshot; re-sync it from the
             // refreshed list (status/totals change after a payment or undo).
             setDetailInvoice((prev) =>
-                prev ? response.invoices.find((i) => i.invoiceNumber === prev.invoiceNumber) ?? prev : prev);
+                prev ? response.invoices.find((i) => sameInvoice(i, prev)) ?? prev : prev);
         } catch (error) {
             setLoadError(true);
             setPayload({
@@ -391,6 +393,10 @@ const InvoiceManager = ({
                 height: 20,
             });
             downloadBlob(blob, `signed-${invoice.invoiceNumber}.pdf`);
+            // ak-8bt3: a real signed download records the seal (best-effort).
+            const marked = await markInvoiceSigned(invoice);
+            if (marked.invoice) applySealed([marked.invoice]);
+            if (marked.warning) setPayload({type: "warning", message: marked.warning});
         } catch (error) {
             setPayload({type: "error", message: "Failed to generate signed PDF"});
             console.error("Signed PDF generation error:", error);
@@ -403,6 +409,8 @@ const InvoiceManager = ({
         setBulkLoading(true);
         let count = 0;
         let failed = 0;
+        let unmarked = 0;
+        const sealed: InvoiceData[] = [];
         for (const invoiceNumber of selectedInvoices) {
             const invoice = invoices.find(inv => inv.invoiceNumber === invoiceNumber);
             if (!invoice) {
@@ -416,6 +424,10 @@ const InvoiceManager = ({
                         x: 20, y: 250, width: 50, height: 20,
                     });
                     downloadBlob(blob, `signed-${invoice.invoiceNumber}.pdf`);
+                    // ak-8bt3: record the seal (best-effort, never fails the download).
+                    const marked = await markInvoiceSigned(invoice);
+                    if (marked.invoice) sealed.push(marked.invoice);
+                    else if (marked.warning) unmarked++;
                 } else {
                     const blob = await generateInvoicePDFLocal(invoice);
                     downloadBlob(blob, `${invoice.invoiceNumber}.pdf`);
@@ -426,10 +438,12 @@ const InvoiceManager = ({
             }
         }
         setBulkLoading(false);
+        applySealed(sealed);
         // ak-adlq (5pas): report failures instead of always claiming success.
+        const notMarked = unmarked > 0 ? ` ${unmarked} couldn't be marked signed.` : "";
         setPayload(failed === 0
-            ? {type: "success", message: `Downloaded ${count} PDF(s)`}
-            : {type: "error", message: `Downloaded ${count} PDF(s), ${failed} failed`});
+            ? {type: unmarked > 0 ? "warning" : "success", message: `Downloaded ${count} PDF(s).${notMarked}`}
+            : {type: "error", message: `Downloaded ${count} PDF(s), ${failed} failed.${notMarked}`});
     };
 
     // Bulk operations
@@ -510,6 +524,34 @@ const InvoiceManager = ({
         && filteredInvoices.every(inv => selectedInvoices.has(inv.invoiceNumber));
 
     // ──────────────────── Render ────────────────────
+
+    // ak-8bt3: "Signed" seal, only when the server says signed (it clears
+    // the flag itself when the invoice's content is edited).
+    const renderSignedSeal = (invoice: InvoiceData) => {
+        const seal = signedSeal(invoice);
+        if (!seal) return null;
+        return (
+            <span className={ownStyles.signedSeal} title={seal.title}>
+                <i className="ph ph-seal-check" aria-hidden="true"/>
+                {seal.label}
+                <span className="sr-only">{`, ${seal.title}`}</span>
+            </span>
+        );
+    };
+
+    // ak-8bt3: merge the server's updated invoice (seal) into the list + drawer.
+    const applySealed = (updated: InvoiceData[]) => {
+        if (updated.length === 0) return;
+        const pick = (inv: InvoiceData) => updated.find((u) => sameInvoice(inv, u));
+        setInvoices((prev) => prev.map((inv) => {
+            const u = pick(inv);
+            return u ? {...inv, ...u} : inv;
+        }));
+        setDetailInvoice((prev) => {
+            const u = prev && pick(prev);
+            return prev && u ? {...prev, ...u} : prev;
+        });
+    };
 
     const renderStatusChip = (status?: string) => {
         const s = status || 'draft';
@@ -688,6 +730,7 @@ const InvoiceManager = ({
                                             <button type="button" className={ownStyles.linkBtn} onClick={() => setDetailInvoice(invoice)} title="Open details">
                                                 {invoice.invoiceNumber}
                                             </button>
+                                            {renderSignedSeal(invoice)}
                                         </td>
                                         <td className={`${ownStyles.muted400} ${ownStyles.cProject}`}>{invoice.projectName || '—'}</td>
                                         <td className={ownStyles.cClient}>{invoice.to?.name || '—'}</td>
@@ -762,6 +805,7 @@ const InvoiceManager = ({
                                     {detailInvoice.invoiceNumber}
                                 </span>
                                 {renderStatusChip(detailInvoice.status)}
+                                {renderSignedSeal(detailInvoice)}
                             </div>
                             <button
                                 type="button"

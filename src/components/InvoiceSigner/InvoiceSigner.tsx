@@ -7,6 +7,7 @@ import {
     deleteSignature,
     signInvoicePDFLocal,
     setDefaultSignature,
+    markInvoiceSigned,
 } from "../../services/freelanceService";
 import {SignatureData, InvoiceData, Signature} from "../../utils/interfaces";
 import {useMessage} from "../../contexts/MessageContext";
@@ -14,6 +15,7 @@ import useModalA11y from "../../hooks/useModalA11y";
 import ownStyles from "./InvoiceSigner.module.scss";
 import {SignatureLibraryPanel, SignLegalPanel} from "../SignatureLibrary/SignatureLibrary";
 import {signatureDataUrl, uploadedSignatureUrl} from "../../utils/signatureUrl";
+import {sameInvoice} from "../../utils/invoiceSigned";
 import SignaturePlacer from "./SignaturePlacer";
 
 const InvoiceSigner = () => {
@@ -214,7 +216,15 @@ const InvoiceSigner = () => {
             link.click();
             document.body.removeChild(link);
             URL.revokeObjectURL(url);
-            setPayload({type: "success", message: "Invoice signed and downloaded successfully!"});
+            // ak-8bt3: a real signed download (not the preview) records the seal.
+            const marked = await markInvoiceSigned(invoice);
+            if (marked.invoice) {
+                const updated = marked.invoice;
+                setInvoices((prev) => prev.map((inv) => (sameInvoice(inv, invoice) ? {...inv, ...updated} : inv)));
+            }
+            setPayload(marked.warning
+                ? {type: "warning", message: marked.warning}
+                : {type: "success", message: "Invoice signed and downloaded successfully!"});
         } catch (error) {
             console.error("Invoice signing error:", error);
             let errorMessage = "Failed to sign invoice. Please try again.";

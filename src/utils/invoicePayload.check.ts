@@ -52,6 +52,11 @@ const unlinked = JSON.parse(JSON.stringify(invoiceWirePayload({...base, customer
 check("unlinked edit: no customerId key on the wire", "customerId" in unlinked, false);
 check("linked edit: customerId still sent", JSON.parse(JSON.stringify(w2)).customerId, 1);
 
+// ak-8bt3: the id and the signed seal are server-owned; a PUT body never carries them.
+const sealed = invoiceWirePayload({...base, payment: BLANK, id: "3f1c2b9e-0000-4000-8000-000000000001", signed: true, signedAt: "2026-12-23T10:00:00Z"} as InvoiceData) as unknown as Record<string, unknown>;
+check("id / signed / signedAt stripped from the wire", ["id", "signed", "signedAt"].filter((k) => k in sealed), []);
+check("…and invoiceNumber still sent", sealed.invoiceNumber, "INV-T-001");
+
 if (failures > 0) {
     console.log(`\n${failures} invoicePayload check(s) FAILED`);
     process.exit(1);

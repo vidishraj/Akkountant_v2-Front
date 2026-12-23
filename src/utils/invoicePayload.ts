@@ -40,6 +40,11 @@ export function invoiceWirePayload(invoiceData: InvoiceData): InvoiceData {
         total: _t,
         totalPaidINR: _tp,
         balanceDueINR: _bd,
+        // ak-8bt3: server-owned identity + signed seal; only POST .../signed
+        // and the server's edit rule change them, never a PUT body.
+        id: _id,
+        signed: _sg,
+        signedAt: _sa,
         // Keep tax.rate; drop the client-computed tax.amount so the server
         // recomputes off the rate + line items:
         tax,
@@ -47,7 +52,7 @@ export function invoiceWirePayload(invoiceData: InvoiceData): InvoiceData {
         payment,
         ...rest
     } = invoiceData;
-    void _s; void _t; void _tp; void _bd;
+    void _s; void _t; void _tp; void _bd; void _id; void _sg; void _sa;
     return {
         ...rest,
         // ak-mv9b: the `reserved` flag is FE-only (the server re-derives it).

@@ -1,6 +1,7 @@
 import axios from './AxiosConfig.tsx';
 import {queueRequest} from './AxiosQueueManager.tsx';
 import {withCacheCleared} from './transactionService.ts';
+import {signedMarkErrorCopy, signedMarkPath} from '../utils/invoiceSigned';
 import {
     FreelanceDashboard,
     InvoiceData,
@@ -1048,4 +1049,26 @@ export async function fetchReceivablesAgeing(asOf?: string, currency?: string): 
         axios.get('freelance/receivables/ageing', withRequestId('api/freelance/receivables/ageing', withCacheCleared({params})))
     );
     return response.data;
+}
+
+// ── ak-8bt3 (BE ak-71dv 12a): the "signed" seal ────────────────────────────
+// Signing is browser-side, so after a REAL signed download (never a preview)
+// the FE records it: POST /freelance/invoices/<id>/signed, no body,
+// idempotent; 200 {invoice} | 404 INVOICE_NOT_FOUND | 409 AMBIGUOUS_INVOICE.
+// Best-effort: the PDF already exists, so a failure is a soft warning.
+export async function markInvoiceSigned(
+    invoice: Pick<InvoiceData, "id" | "invoiceNumber">,
+): Promise<{invoice?: InvoiceData; warning?: string}> {
+    const path = signedMarkPath(invoice);
+    if (!path) return {warning: signedMarkErrorCopy(undefined)};
+    try {
+        const res = await queueRequest(() =>
+            axios.post(path, undefined, withRequestId("api/freelance/invoices/signed", withCacheCleared()))
+        );
+        const updated = (res.data as {invoice?: InvoiceData} | null)?.invoice;
+        return updated ? {invoice: updated} : {};
+    } catch (err) {
+        const code = (err as {response?: {data?: {error_code?: unknown}}})?.response?.data?.error_code;
+        return {warning: signedMarkErrorCopy(code)};
+    }
 }

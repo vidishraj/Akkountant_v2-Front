@@ -49,7 +49,9 @@ const mgrTsx = read("src/components/InvoiceManager/InvoiceManager.tsx");
 check("manage: load error is not 'no invoices'", mgrTsx.includes("Couldn't load invoices."));
 check("manage: filtered-empty offers Clear filters", mgrTsx.includes("No invoices match these filters."));
 check("manage: drawer dates use fmtDay (no Invalid Date)", !/new Date\(detailInvoice\.(issueDate|dueDate)\)\.toLocaleDateString/.test(mgrTsx));
-check("manage: bulk download reports failures", mgrTsx.includes("failed`}"));
+// The failure branch is an error toast that names the failed count (the
+// message may carry a suffix, e.g. ak-8bt3's "N couldn't be marked signed").
+check("manage: bulk download reports failures", /\{type: "error", message: `Downloaded \$\{count\} PDF\(s\), \$\{failed\} failed\b/.test(mgrTsx));
 
 // Customer picker + templates
 const cd = read("src/components/InvoiceCreator/CustomerDropdown.tsx");

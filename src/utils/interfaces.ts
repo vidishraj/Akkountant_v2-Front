@@ -475,6 +475,14 @@ export interface InvoiceData {
     balanceDueINR?: number;
     createdAt?: string;
     updatedAt?: string;
+    // ── ak-8bt3 (ak-71dv 12a): server-owned identity + signed seal ────────
+    // id: stable UUID (prefer it over invoiceNumber in URLs: numbers can
+    // repeat). signed/signedAt: set by POST .../signed after a signed PDF is
+    // made in the browser; the server clears both on a content-changing edit
+    // (status/payment changes keep them). Absent on older payloads.
+    id?: string;
+    signed?: boolean;
+    signedAt?: string | null;
 }
 
 export interface FreelanceEarning {

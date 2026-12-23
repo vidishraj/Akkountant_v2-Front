@@ -51,6 +51,10 @@ export interface DigestNewsItem {
   detail?: string;
   related_holdings?: string[];
   timestamp?: string;
+  // ak-8bt3 (ak-71dv 12b): publisher + article link; null/absent on older
+  // digests. Render only through utils/newsLink (http(s) re-check).
+  source?: string | null;
+  url?: string | null;
 }
 
 /**
