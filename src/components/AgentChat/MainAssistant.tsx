@@ -16,7 +16,11 @@ import {MAIN_AGENT} from "../../utils/agentCommandTarget.ts";
  * navigation.
  *
  * S1 is read-only (no writes, so no page data to refresh); onMutation is a
- * no-op until the write slice (S3).
+ * no-op until the write slice (S3). Attachments are off for main in the FE
+ * until the Overseer enables them (attachmentPolicy).
+ *
+ * ak-6rh5: signing out disarms it, so the next user session starts unmounted
+ * (no chunk, no conversation fetch) until the Assistant is opened again.
  */
 const noMutation = () => {};
 
@@ -28,6 +32,9 @@ const MainAssistant = () => {
     useEffect(() => {
         if (command?.target === MAIN_AGENT) setArmed(true);
     }, [command]);
+    useEffect(() => {
+        if (!currentUser) setArmed(false);
+    }, [currentUser]);
 
     if (!currentUser || !armed) return null;
     return <LazyAgentChat agentType={MAIN_AGENT} onMutation={noMutation}/>;
