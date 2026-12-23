@@ -49,7 +49,10 @@ check("pills icon-only next to the Ask input up to 1400px", /\.header:has\(\.age
 
 // Out of scope: Transactions' own isMobile split (ak-fbvd) stays at 1000.
 const tx = readFileSync("src/pages/Transactions/Transactions.tsx", "utf8");
-check("Transactions isMobile breakpoint untouched (1000)", /innerWidth <= 1000/.test(tx));
+// Either the literal form, or ak-fbvd's named constant that isMobile reads.
+const literal = /innerWidth <= 1000\b/.test(tx);
+const named = /const MOBILE_MAX_WIDTH = 1000;/.test(tx) && /innerWidth <= MOBILE_MAX_WIDTH\b/.test(tx);
+check("Transactions isMobile breakpoint untouched (1000)", literal || named);
 
 if (failures > 0) {
     console.log(`\n${failures} headerCollapse check(s) FAILED`);
