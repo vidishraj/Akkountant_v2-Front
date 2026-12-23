@@ -11,6 +11,7 @@ import AgentHeaderInput from "./AgentHeaderInput";
 import {AgentType} from "../../services/agentService";
 import ChangepasswordDialog from "../ChangePasswordDialog/ChangepasswordDialog";
 import JobsDialog from "../JobsDialogComponent/JobsDialogComponent";
+import {readOpenParam} from "../../utils/openParam.ts";
 import PortfolioVisitorsModal from "../PortfolioVisitorsModal/PortfolioVisitorsModal";
 import FileTimestampsDialog from "../FileTimestampsDialog/FileTimestampsDialog";
 import SignOutDialog from "../AccountDialog/SignOutDialog";
@@ -135,6 +136,18 @@ const Header = () => {
         if (p.startsWith("/freelance")) return "freelance";
         return null;
     }, [location.pathname]);
+
+    // ak-nzm7 P2-2: ?open=jobs (job_stopped notification) opens the Jobs
+    // dialog once signed in, then the param is consumed. Also fires when a
+    // tapped notification navigates in place (PushBridge).
+    useEffect(() => {
+        if (loading || !currentUser) return;
+        const {open, rest} = readOpenParam(location.search);
+        if (open !== "jobs") return;
+        setJobsOpen(true);
+        navigate({pathname: location.pathname, search: rest, hash: location.hash}, {replace: true});
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [location.search, loading, currentUser]);
 
     // Close popovers on route change (user navigated into the thing).
     useEffect(() => {
