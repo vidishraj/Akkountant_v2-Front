@@ -1192,3 +1192,48 @@
   color: var(--color-neutral-600);
   font-style: italic;
 }
+
+/* ak-dxx5 (TS-3): short landscape (phone on its side, ~390px tall). The
+ * header, history row, prompt chips and composer took ~265px of 390, leaving
+ * ~110px for the conversation. Drop the subtitle (the title stays), tighten the
+ * chrome, and keep the prompt chips on one scrolling row. */
+@media (max-height: 500px) {
+  .header {
+    padding: 4px 12px 2px 16px;
+  }
+
+  .headerSub {
+    display: none;
+  }
+
+  .historyBar {
+    padding-bottom: 4px;
+  }
+
+  .promptChips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-top: 6px;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  .promptChip {
+    flex: none;
+  }
+
+  .inputArea {
+    padding-top: 6px;
+    padding-bottom: calc(6px + env(safe-area-inset-bottom));
+  }
+
+  /* Beats nocturne's textarea.input min-height: 90px, which otherwise holds
+   * the one-row composer at 90px. */
+  .inputArea .textInput {
+    min-height: 44px;
+    max-height: 72px;
+  }
+}
