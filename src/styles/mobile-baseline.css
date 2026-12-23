@@ -24,7 +24,10 @@
 /* Shared Nocturne dialog: never taller than the visible viewport (landscape
  * + keyboard), scrolls inside, and doesn't scroll the page behind. */
 .dialog {
-    max-height: calc(100dvh - 2 * var(--space-4));
+    /* ak-dxx5: subtract what the backdrop actually pads (the insets when
+     * they beat --space-4), so a tall dialog's actions stay above the home
+     * indicator in standalone. */
+    max-height: calc(100dvh - max(var(--space-4), env(safe-area-inset-top)) - max(var(--space-4), env(safe-area-inset-bottom)));
     overflow-y: auto;
     overscroll-behavior: contain;
 }
@@ -35,6 +38,14 @@
         max(var(--space-4), env(safe-area-inset-right))
         max(var(--space-4), env(safe-area-inset-bottom))
         max(var(--space-4), env(safe-area-inset-left));
+}
+
+/* ak-dxx5: page content clears the notch / rounded corners in landscape
+ * standalone, like the header already does. 0 everywhere else. Longhands, so
+ * the docked-assistant padding-right (index.css, ≥1280px) still wins. */
+.layout > .content {
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
 }
 
 @media (pointer: coarse) {

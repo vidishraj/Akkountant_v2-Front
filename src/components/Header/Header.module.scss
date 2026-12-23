@@ -331,7 +331,9 @@
     z-index: 30;
     /* ak-dsva: long inbox / account lists scroll inside the panel instead of
      * running off a phone screen (and don't chain-scroll the page). */
-    max-height: calc(100dvh - 64px);
+    /* ak-dxx5: the panel starts below the top inset, so subtract it (and
+     * the home-indicator inset) or its last rows sit under the home bar. */
+    max-height: calc(100dvh - 64px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
     overflow-y: auto;
     overscroll-behavior: contain;
     box-sizing: border-box;

@@ -5,7 +5,12 @@
   z-index: 80;
   display: grid;
   place-items: center;
-  padding: 20px;
+  /* ak-dxx5: clear the notch / home indicator in standalone. */
+  padding:
+    max(20px, env(safe-area-inset-top))
+    max(20px, env(safe-area-inset-right))
+    max(20px, env(safe-area-inset-bottom))
+    max(20px, env(safe-area-inset-left));
   background: color-mix(in srgb, var(--color-bg) 70%, transparent);
   backdrop-filter: blur(2px);
 }
@@ -22,7 +27,7 @@
   color: var(--color-text);
   outline: none;
   /* ak-9d0l: fits a landscape phone with the keyboard up; scrolls inside. */
-  max-height: calc(100dvh - 40px);
+  max-height: calc(100dvh - max(20px, env(safe-area-inset-top)) - max(20px, env(safe-area-inset-bottom)));
   overflow-y: auto;
   overscroll-behavior: contain;
 }
