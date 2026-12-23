@@ -34,7 +34,19 @@ const STATUS_NOTE: Record<string, string> = {
     invalid: "couldn't ask",
     // BE ak-4lb5 addendum: consulting switched off for this reply.
     unavailable: "unavailable",
+    // ak-4xcu (BE ak-ajn2 S4 STATUS_NESTED): a consulted agent tried to
+    // consult again; the depth guard refused, so nothing was asked.
+    nested: "couldn't ask",
 };
+
+// ak-4xcu: writes that change only the assistants' saved facts (ak-ajn2 S5),
+// never page data, so they don't make the page refetch.
+const FACT_ONLY_MUTATIONS = new Set(["remember_fact", "forget_fact"]);
+
+/** The mutations that changed page data (fact-only writes dropped). */
+export function pageDataMutations(mutations: readonly string[]): string[] {
+    return mutations.filter((m) => !FACT_ONLY_MUTATIONS.has(m));
+}
 
 const AGENT_FALLBACK: Record<string, string> = {
     freelance: "Freelance",

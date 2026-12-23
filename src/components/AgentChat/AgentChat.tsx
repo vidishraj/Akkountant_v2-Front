@@ -22,7 +22,7 @@ import {
 import { confirmReasonNote, formatPreviewField, opVerb, OUTCOME_ICON } from "./confirmPreviewFormat";
 import { confirmKey, enqueueConfirm, removeConfirm } from "./confirmQueue";
 import { assistantTurnContent } from "./turnContent";
-import { consultStep, type Step } from "./consultStep";
+import { consultStep, pageDataMutations, type Step } from "./consultStep";
 import DegradedDedupBanner from "../DegradedDedupBanner/DegradedDedupBanner";
 import styles from "./AgentChat.module.scss";
 import { useAgentChatBridge } from "../../contexts/AgentChatBridgeContext";
@@ -1042,8 +1042,10 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
             if (conversationIdForTurn !== null) {
               void refreshConversations(agentType);
             }
-            if (mutations.length > 0) {
-              onMutation(mutations);
+            // ak-4xcu: remembering / forgetting a fact changes no page data.
+            const pageMutations = pageDataMutations(mutations);
+            if (pageMutations.length > 0) {
+              onMutation(pageMutations);
             }
           },
           onError: (message) => {

@@ -1,7 +1,7 @@
 // Checks for AgentChat/consultStep.ts (ak-zc6n, BE ak-4lb5). No test runner:
 //   npx esbuild src/components/AgentChat/consultStep.check.ts --bundle --platform=node --format=esm \
 //     --outfile=node_modules/.cache/consultStep.check.mjs && node node_modules/.cache/consultStep.check.mjs
-import { consultStep, durationLabel, stepText } from "./consultStep.ts";
+import { consultStep, durationLabel, pageDataMutations, stepText } from "./consultStep.ts";
 import { confirmReasonNote } from "./confirmPreviewFormat.ts";
 
 let failures = 0;
@@ -19,8 +19,13 @@ const ev = (o: Record<string, unknown>) => ({ type: "consult", agent: "transacti
 
 check("answered → 'Consulted Transactions · 4.2s', ok", consultStep(ev({})), { label: "Consulted Transactions · 4.2s", ok: true });
 check("statuses → muted notes (BE wording)",
-  ["no_answer", "error", "timeout", "limit", "no_time", "invalid", "unavailable"].map((s) => consultStep(ev({ status: s })).note),
-  ["no answer", "couldn't answer", "timed out", "limit reached", "skipped (no time left)", "couldn't ask", "unavailable"]);
+  ["no_answer", "error", "timeout", "limit", "no_time", "invalid", "unavailable", "nested"].map((s) => consultStep(ev({ status: s })).note),
+  ["no answer", "couldn't answer", "timed out", "limit reached", "skipped (no time left)", "couldn't ask", "unavailable", "couldn't ask"]);
+// ak-4xcu: fact-only writes don't refetch the page.
+check("fact-only mutations → nothing for the page", pageDataMutations(["remember_fact", "forget_fact"]), []);
+check("mixed → only the page-data writes, order kept",
+  pageDataMutations(["create_invoice", "remember_fact", "record_payment", "forget_fact"]), ["create_invoice", "record_payment"]);
+check("no mutations → none", pageDataMutations([]), []);
 check("not answered → ok false (warning icon)", consultStep(ev({ status: "timeout" })).ok, false);
 check("unknown status → generic note", consultStep(ev({ status: "weird" })).note, "didn't complete");
 check("missing status → treated as answered", consultStep(ev({ status: undefined })).ok, true);
