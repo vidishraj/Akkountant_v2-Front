@@ -24,7 +24,9 @@ interface AgentChatCommand {
   //   a send_message command dangling in the bridge until the user's next
   //   navigation to Investments/Transactions/Freelance, at which point the
   //   drawer would spring open unexpectedly.
-  type: "send_message" | "load_conversation" | "open_drawer";
+  // - draft_message (ak-71dv slice 5): opens the drawer and puts the payload
+  //   in the input WITHOUT sending, so a suggested prompt waits for Send.
+  type: "send_message" | "load_conversation" | "open_drawer" | "draft_message";
   payload: string;
   timestamp: number;
   // ak-8yzz: the agent the command is for. Unset = the page's own drawer

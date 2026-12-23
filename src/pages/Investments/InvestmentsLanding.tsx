@@ -36,6 +36,7 @@ import {getReconciliationIssues} from "../../services/reconciliationService.ts";
 import type {EPGResponse, KiteOrder, KiteTrade} from "../../utils/interfaces.ts";
 import style from "./InvestmentsLanding.module.scss";
 import {kiteAvailableFunds} from "../../utils/kiteMargins.ts";
+import {draftCommand} from "../../utils/agentDraft";
 
 /**
  * FE-3 (ak-ff9r) Investments landing. Replaces the pre-FE-3 stack of
@@ -523,8 +524,8 @@ const InvestmentsLanding = () => {
             .then((res) => setRatesFor({key, data: res.data.data}))
             .catch(() => setPayload({type: "error", message: "Error while fetching rates. Please try later"}));
     };
-    const askAssistant = (payload: string) =>
-        setAgentCommand({type: "send_message", payload, timestamp: Date.now()});
+    // ak-71dv slice 5: suggested prompts fill the Assistant input; the user sends.
+    const askAssistant = (payload: string) => setAgentCommand(draftCommand(payload));
 
     type CardAction = {icon: string; title: string; onClick: () => void};
     const iconsFor = (key: string): CardAction[] => {

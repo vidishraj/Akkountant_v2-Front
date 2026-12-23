@@ -20,6 +20,7 @@ import {formatCurrency, isMoneyMasked, moneyColorOrNeutral, moneyTone, signedMon
 import {formatDateString} from "../../utils/util.tsx";
 import type {EPGResponse} from "../../utils/interfaces.ts";
 import style from "./EPGHome.module.scss";
+import {draftCommand} from "../../utils/agentDraft";
 
 /**
  * FE-5 (ak-20zo) Investment detail — EPG variants (EPF / PPF / Gold).
@@ -332,7 +333,8 @@ const EPGHome = () => {
             label: add.label,
             title: `Opens the Investment Assistant to record a ${isGold ? "purchase" : "deposit"} — nothing is saved until you confirm`,
             variant: "primary",
-            onClick: () => setCommand({type: "send_message", payload: add.prompt, timestamp: Date.now()}),
+            // ak-71dv slice 5: fills the Assistant input; nothing is sent until Send.
+            onClick: () => setCommand(draftCommand(add.prompt)),
         });
     }
     actions.push({

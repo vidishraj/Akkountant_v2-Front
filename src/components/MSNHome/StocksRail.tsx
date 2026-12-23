@@ -7,6 +7,7 @@ import {formatCurrency} from "../WealthDigest/formatters.ts";
 import type {KiteGtt, ReconciliationIssue} from "../../utils/interfaces.ts";
 import style from "./StocksRail.module.scss";
 import {kiteAvailableFunds} from "../../utils/kiteMargins.ts";
+import {draftCommand} from "../../utils/agentDraft";
 
 /**
  * ak-v6xr: Stocks right rail per Akkountant Redesign.dc.html (L467-499):
@@ -232,12 +233,9 @@ const StocksRail: React.FC = () => {
                         type="button"
                         className={`btn btn-ghost ${style.smallBtn}`}
                         onClick={() =>
-                            setCommand({
-                                type: "send_message",
-                                // ak-0l9f: no reconcile tool; ask for the comparison the tools can make.
-                                payload: "Compare today's Kite trades with the stock trades recorded from my statements.",
-                                timestamp: Date.now(),
-                            })}
+                            // ak-0l9f: no reconcile tool; ask for the comparison the tools can make.
+                            // ak-71dv slice 5: fills the Assistant input; the user sends.
+                            setCommand(draftCommand("Compare today's Kite trades with the stock trades recorded from my statements."))}
                     >
                         <i className="ph ph-sparkle" aria-hidden="true"/>Reconcile with the assistant
                     </button>

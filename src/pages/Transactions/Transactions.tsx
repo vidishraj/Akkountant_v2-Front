@@ -48,6 +48,7 @@ import {formatCompact, formatCurrency, signedMoney} from "../../components/Wealt
 import {formatLedgerDay, formatLedgerDayShort} from "../../utils/wireDate.ts";
 import type {FileDetails, Transaction} from "../../utils/interfaces.ts";
 import style from "./Transaction.module.scss";
+import {draftCommand} from "../../utils/agentDraft";
 import React, {useRef} from "react";
 import {isOwnTransfer, TXN_NEUTRAL_COLOR, txnAmountText, txnDisplay, txnTone} from "../../utils/txnDirection.ts";
 import {readTransferTotals, transfersExcludedText} from "../../utils/transferTotals.ts";
@@ -414,9 +415,10 @@ function formatLedgerDate(date: string | null | undefined): string {
 
 /**
  * ak-v1f5 → ak-f5vf: assistant omni bar (design: one input + prompt
- * chips on a single surface, first on the page). Enter or a chip sends
- * the text through the shared AgentChatBridge (same imperative-bridge
- * pattern as the drawer Links) — zero new BE contract.
+ * chips on a single surface, first on the page). Enter sends the text
+ * through the shared AgentChatBridge (same imperative-bridge pattern as
+ * the drawer Links) — zero new BE contract. ak-71dv slice 5: a chip only
+ * fills the input; the user presses Enter to send.
  */
 // ak-0l9f (ak-v7mb inventory): only prompts a Transactions tool can answer.
 // The unreconciled-list prompt had no tool; recurring charges have no
@@ -429,6 +431,16 @@ const SAMPLE_PROMPTS: string[] = [
 
 const AgentOmniBar: React.FC<{onSend: (payload: string) => void}> = ({onSend}) => {
     const [q, setQ] = useState("");
+    const inputRef = useRef<HTMLInputElement | null>(null);
+    const fill = (text: string) => {
+        setQ(text);
+        requestAnimationFrame(() => {
+            const el = inputRef.current;
+            if (!el) return;
+            el.focus();
+            el.setSelectionRange(text.length, text.length);
+        });
+    };
     const send = (text: string) => {
         const t = text.trim();
         if (!t) return;
@@ -439,6 +451,7 @@ const AgentOmniBar: React.FC<{onSend: (payload: string) => void}> = ({onSend}) =
         <section className={style.omni}>
             <i className={`ph ph-sparkle ${style.omniIcon}`} aria-hidden="true"/>
             <input
+                ref={inputRef}
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
                 onKeyDown={(e) => {
@@ -454,7 +467,7 @@ const AgentOmniBar: React.FC<{onSend: (payload: string) => void}> = ({onSend}) =
                     <button
                         key={p}
                         type="button"
-                        onClick={() => send(p)}
+                        onClick={() => fill(p)}
                         className={style.promptPill}
                         title={p}
                     >
@@ -964,6 +977,11 @@ const Transactions = () => {
             timestamp: Date.now(),
         });
     }, [setAgentCommand]);
+    // ak-71dv slice 5: menu options and suggested prompts fill the Assistant
+    // input and wait for Send (typed text in the omni bar still sends).
+    const draftAgent = useCallback((payload: string) => {
+        setAgentCommand(draftCommand(payload));
+    }, [setAgentCommand]);
 
     // ak-f5vf: scope note beside the tiles ("Totals follow the filters
     // above"). Names the active scope so the totals are never ambiguous.
@@ -1006,7 +1024,7 @@ const Transactions = () => {
                 isMobile={isMobile}
                 setDrawerState={() => setSidebarOpen(true)}
                 apply={refreshTransactions}
-                trailing={<AddMenu onPick={dispatchAgent}/>}
+                trailing={<AddMenu onPick={draftAgent}/>}
             />
 
             <section className={style.hero}>
@@ -1457,7 +1475,7 @@ const Transactions = () => {
             <TransactionDetailDrawer
                 txn={detailTx}
                 onClose={closeDetail}
-                onAgent={dispatchAgent}
+                onAgent={draftAgent}
                 revealIds={revealIds}
                 amountsHidden={amountsHidden}
                 onChanged={onTransfersChanged}

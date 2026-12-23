@@ -34,6 +34,7 @@ import {formatCurrency, isMoneyMasked, signedMoney} from "../WealthDigest/format
 import type {MSNListResponse, MSNSummaryResponse} from "../../utils/interfaces.ts";
 import {HOLDINGS_SORT_OPTIONS, holdingRowKey, type HoldingsSortKey} from "./holdingsSort.ts";
 import style from "./MSNHome.module.scss";
+import {draftCommand} from "../../utils/agentDraft";
 
 /**
  * FE-4 (ak-gkqp) Investment detail — MSN variants (Stocks / MF / NPS).
@@ -284,8 +285,8 @@ const MSNHome = () => {
         }
     };
 
-    const askAssistant = (text: string) =>
-        setCommand({type: "send_message", payload: text, timestamp: Date.now()});
+    // ak-71dv slice 5: suggested prompts fill the Assistant input; the user sends.
+    const askAssistant = (text: string) => setCommand(draftCommand(text));
 
     const handleRowDelete = async (row: MSNListResponse, rowName: string, allowUnchecked = false) => {
         if (deletingKey) return;

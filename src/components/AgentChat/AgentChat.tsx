@@ -1317,6 +1317,16 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
         setIsOpen(true);
         void switchConversation(id);
       }
+    } else if (command.type === "draft_message") {
+      // ak-71dv slice 5: a suggested prompt fills the input and waits for Send.
+      setIsOpen(true);
+      setInputText(command.payload);
+      setTimeout(() => {
+        const el = inputRef.current;
+        if (!el) return;
+        el.focus();
+        el.setSelectionRange(el.value.length, el.value.length);
+      }, 50);
     } else if (command.type === "open_drawer") {
       // Payload is ignored — just open the drawer. Used when the caller
       // wants the drawer visible without sending or switching.

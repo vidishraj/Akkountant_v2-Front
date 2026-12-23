@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useMemo, useState} from "react";
+import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {useNavigate, useSearchParams} from "react-router-dom";
 import {
     makeDriveTokenRequest,
@@ -151,6 +151,7 @@ const Home = () => {
     // ak-glom: app-wide, persistent (contexts/PrivacyContext); was page-local.
     const {amountsHidden: hide, toggleAmountsHidden} = useAmountsHidden();
     const [omni, setOmni] = useState<string>("");
+    const omniInputRef = useRef<HTMLInputElement | null>(null);
 
     // ── async wiring (mounts once; services cached via AxiosQueueManager) ──
     const [freelance, setFreelance] = useState<FreelanceDashboard | null>(null);
@@ -387,6 +388,17 @@ const Home = () => {
         return `${prefix} things need you today`;
     })();
 
+    // ak-71dv slice 5: a sample prompt fills the Ask bar and waits for Enter.
+    const fillOmni = (text: string) => {
+        setOmni(text);
+        requestAnimationFrame(() => {
+            const el = omniInputRef.current;
+            if (!el) return;
+            el.focus();
+            el.setSelectionRange(text.length, text.length);
+        });
+    };
+
     const omniSubmit = () => {
         const text = omni.trim();
         if (!text) return;
@@ -581,6 +593,7 @@ const Home = () => {
                     <div className={style.omni}>
                         <i className={`ph ph-sparkle ${style.omniSparkle}`}/>
                         <input
+                            ref={omniInputRef}
                             type="text"
                             value={omni}
                             onChange={(e) => setOmni(e.target.value)}
@@ -611,7 +624,7 @@ const Home = () => {
                             <button
                                 key={p.label}
                                 type="button"
-                                onClick={() => setOmni(p.label)}
+                                onClick={() => fillOmni(p.label)}
                                 className={style.omniPrompt}
                             >
                                 <i className={`ph ${p.icon}`}/>

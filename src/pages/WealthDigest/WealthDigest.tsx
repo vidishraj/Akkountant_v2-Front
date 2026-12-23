@@ -52,6 +52,7 @@ import {
 import wdStyle from "../../components/WealthDigest/WealthDigest.module.scss";
 import {istDayKey, shiftDayKey} from "../../utils/istDate.ts";
 import {kiteAvailableFunds} from "../../utils/kiteMargins.ts";
+import {draftCommand} from "../../utils/agentDraft";
 
 const SNOOZE_LOCAL_KEY = "wealthDigestSnoozedUntil";
 const ACTION_DONE_LOCAL_KEY_PREFIX = "wealthDigestActionsDone:";
@@ -435,7 +436,8 @@ const WealthDigest = () => {
   // Assistant (hosted on /investments) as a user message — same bridge
   // contract as Home's omni bar.
   const askAssistant = (text: string) => {
-    setCommand({ type: "send_message", payload: text, timestamp: Date.now() });
+    // ak-71dv slice 5: the question is typed into the Assistant, not sent.
+    setCommand(draftCommand(text));
     navigate("/investments");
   };
 
