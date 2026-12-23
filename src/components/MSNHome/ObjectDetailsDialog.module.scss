@@ -138,3 +138,18 @@
   justify-content: flex-end;
   gap: 8px;
 }
+
+/* ak-cyue (mobile S-C1, P2): dialog close on touch screens. */
+@media (pointer: coarse) {
+    .closeBtn {
+        min-width: 40px;
+        min-height: 40px;
+    }
+
+    /* min-height needs a box: these are inline (all: unset) or unset display. */
+    .closeBtn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+}

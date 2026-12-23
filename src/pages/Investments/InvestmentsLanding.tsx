@@ -842,11 +842,13 @@ const InvestmentsLanding = () => {
                                 </>)}
                             </svg>
                             {/* Review M1: an asset's first snapshot is a change of composition,
-                                not a gain — the line breaks here and says so. */}
+                                not a gain — the line breaks here and says so. ak-cyue: flips to
+                                the left of the marker past the middle (was 70%) and wraps within
+                                half the plot, so it never runs off a phone-width chart. */}
                             {trendView === "total" && trendPaths.joins.map((j) => (
                                 <span
                                     key={j.date}
-                                    className={`${style.trendJoinLabel} ${j.x > 420 ? style.trendJoinLabelLeft : ""}`}
+                                    className={`${style.trendJoinLabel} ${j.x > 300 ? style.trendJoinLabelLeft : ""}`}
                                     style={{left: `${(j.x / 600) * 100}%`}}
                                 >
                                     {j.types.map((t) => ASSET_LABEL[SNAPSHOT_ASSET_KEY[t]] ?? t).join(", ")} added from here

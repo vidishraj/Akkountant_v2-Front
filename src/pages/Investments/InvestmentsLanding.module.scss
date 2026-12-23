@@ -223,6 +223,8 @@
 .trendPlot {
     position: relative;
     transition: opacity 0.15s;
+    /* ak-cyue: a join label must never widen the page. */
+    overflow: hidden;
 }
 
 /* ak-8f1u: the previous range stays drawn, dimmed, while the chosen one loads. */
@@ -250,7 +252,11 @@
     padding-left: 4px;
     font-size: 10px;
     line-height: 1.2;
-    white-space: nowrap;
+    /* ak-cyue (mobile S-C1, P1): wrap within half the plot instead of a
+       nowrap run ~100px past the edge of a 328px chart. */
+    white-space: normal;
+    max-width: 50%;
+    width: max-content;
     color: var(--color-neutral-400);
     pointer-events: none;
 }
@@ -656,6 +662,9 @@
     display: flex;
     align-items: center;
     gap: 6px;
+    /* ak-cyue (ms4l mobile): name + count + up to 4 action buttons wrap on
+       a narrow card instead of squeezing the name. */
+    flex-wrap: wrap;
 }
 
 .assetCardSwatch {
@@ -703,6 +712,23 @@
     }
 }
 
+/* ak-cyue (mobile S-C1, P1): 28px targets with a 2px gap are too small to
+   tap; on touch screens use 40px targets with a 4px gap. */
+@media (pointer: coarse) {
+    .assetCardActions {
+        gap: 4px;
+    }
+
+    .assetCardActionBtn {
+        width: 40px !important;
+        height: 40px !important;
+
+        i {
+            font-size: 17px;
+        }
+    }
+}
+
 .assetCardValue {
     font-size: 26px;
     font-weight: 500;
@@ -713,7 +739,9 @@
 
 .assetCardGrid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    /* ak-cyue (ms4l mobile, was a fixed repeat(3)): full rupee values need
+       ~96px a cell, so drop to 2 (or 1) per row on narrow cards. */
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 96px), 1fr));
     gap: 10px;
 }
 
@@ -829,4 +857,30 @@
 .assetCardNote {
   font-size: 11.5px;
   color: var(--color-neutral-500);
+}
+
+/* ak-cyue (mobile S-C1, P2): touch targets on touch screens (desktop unchanged). */
+@media (pointer: coarse) {
+    .trendRangeOpt,
+    .statusTileButton,
+    .heroRetry,
+    .assetCardOpen {
+        min-height: 36px;
+    }
+
+    .trendRangeOpt {
+        padding-inline: 12px;
+    }
+
+    .allocationLegendItem {
+        min-height: 32px;
+    }
+
+    /* min-height needs a box: these are inline (all: unset) or unset display. */
+    .trendRangeOpt,
+    .heroRetry {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
 }

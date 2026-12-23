@@ -286,6 +286,49 @@
     white-space: nowrap;
 }
 
+/* ak-cyue (mobile S-C1, P0/P1): on phones the column minimums (Gold ~560px,
+ * EPF ~460px, PPF accrual ~400px) are wider than the screen and the table
+ * hid horizontal overflow, so Profit/Qty/Type (Gold) and the last column
+ * (EPF/PPF) were clipped with no way to reach them. Under 720px the table
+ * scrolls sideways and each row keeps its full width; the inner 600px
+ * height cap goes too (the page scrolls; no nested scroll trap). */
+@media (max-width: 720px) {
+    .table {
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        max-height: none;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .colsGold {
+        min-width: 640px;
+    }
+
+    .colsEpf {
+        min-width: 520px;
+    }
+
+    .colsPpfAccrual,
+    .colsPpfDeposits {
+        min-width: 420px;
+    }
+
+    /* The description column may shrink to 0 on desktop; on phones give it
+       room to read (the row scrolls instead). */
+    .colsGold {
+        grid-template-columns: minmax(96px, 1fr) minmax(140px, 1.4fr) minmax(104px, 1fr) minmax(104px, 1fr) minmax(64px, 0.6fr) minmax(52px, 0.5fr);
+    }
+
+    .colsEpf {
+        grid-template-columns: minmax(96px, 1fr) minmax(140px, 1.6fr) minmax(104px, 1fr) minmax(104px, 1fr);
+    }
+
+    .tableTotal {
+        position: sticky;
+        left: 0;
+    }
+}
+
 /* "Total (N deposits) ₹X" — sums exactly the rows above (utils/epgTotals). */
 .tableTotal {
     padding: 10px 14px;

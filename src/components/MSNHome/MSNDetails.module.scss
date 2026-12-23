@@ -135,7 +135,9 @@
 
 .ivRow {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    /* ak-cyue (mobile S-C1, P2): full rupee values overflowed 3 fixed
+       columns on phones; 110px a cell, wrapping to 2 (or 1) per row. */
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr));
     gap: 10px;
 }
 
@@ -468,4 +470,21 @@
 .staleChip {
   font-size: 11px;
   color: oklch(0.82 0.12 75);
+}
+
+/* ak-cyue (mobile S-C1, P2): Technicals/Transactions tabs and candle range
+   chips on touch screens. */
+@media (pointer: coarse) {
+    .segment,
+    .candleRange {
+        min-height: 36px;
+    }
+
+    /* min-height needs a box: these are inline (all: unset) or unset display. */
+    .segment,
+    .candleRange {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
 }

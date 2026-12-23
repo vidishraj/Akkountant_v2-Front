@@ -224,6 +224,13 @@
   position: sticky;
   top: 0;
   z-index: 4;
+
+  /* ak-cyue (mobile S-C1, P1): on phones the bar wraps to 2-3 rows
+     (~100-130px), and pinned it ate a third of a landscape screen. Under
+     600px wide or 500px tall it scrolls with the page instead. */
+  @media (max-width: 600px), (max-height: 500px) {
+    position: static;
+  }
 }
 
 .primaryActionBtn,
@@ -787,6 +794,10 @@
   line-height: 1.7;
   color: var(--wd-text-primary);
   text-wrap: pretty;
+  /* ak-cyue (mobile S-C1, P1): long URLs / words wrap instead of scrolling
+     the whole page sideways. */
+  overflow-wrap: anywhere;
+  min-width: 0;
 
   > :first-child { margin-top: 0; }
   > :last-child { margin-bottom: 0; }
@@ -839,6 +850,17 @@
     border-collapse: collapse;
     margin: 12px 0;
     font-size: 14px;
+  }
+  /* ak-cyue: a wide markdown table scrolls inside itself on phones (as a
+     block it can't stretch the page). */
+  @media (max-width: 720px) {
+    table {
+      display: block;
+      overflow-x: auto;
+      overscroll-behavior-x: contain;
+      max-width: 100%;
+    }
+    th, td { overflow-wrap: normal; white-space: nowrap; }
   }
   th, td {
     border: 1px solid var(--wd-border);
@@ -1029,7 +1051,8 @@
 
 .snackbar {
   position: fixed;
-  bottom: 24px;
+  /* ak-cyue (P2): clear the home indicator in a standalone (home-screen) app. */
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
   left: 50%;
   transform: translateX(-50%);
   padding: 10px 18px;
@@ -1250,4 +1273,37 @@
 .priorityPill_low {
   color: var(--wd-text-secondary);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--wd-text-secondary) 50%, transparent);
+}
+
+/* ak-cyue (mobile S-C1, P2): touch targets on touch screens. The 18px
+   "done" box keeps its look but gets a 40px hit area. */
+@media (pointer: coarse) {
+  .promptChip {
+    min-height: 36px;
+  }
+
+  .kebabBtn,
+  .archiveCloseBtn {
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .actionCheckbox {
+    position: relative;
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: -11px;
+    }
+  }
+
+  /* min-height needs a box: these are inline (all: unset) or unset display. */
+  .promptChip,
+  .kebabBtn,
+  .archiveCloseBtn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
 }

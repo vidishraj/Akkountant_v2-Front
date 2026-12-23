@@ -248,6 +248,14 @@
     max-height: 600px;
     overflow-y: auto;
     padding-right: 4px;
+    overscroll-behavior: contain;
+
+    /* ak-cyue (mobile S-C1, P2): a 600px inner scroller on a phone is a
+       scroll trap inside the page scroller; let the page scroll instead. */
+    @media (max-width: 720px) {
+        max-height: none;
+        overflow-y: visible;
+    }
 
     &::-webkit-scrollbar {
         width: 8px;
@@ -540,6 +548,48 @@
     }
 }
 
+/* ak-cyue (mobile S-C1, P1/P2): on phones the three history columns
+ * (symbol · "N trades · Qty N" · P&L + caret) overlapped. Under 480px the
+ * symbol and P&L share the first line and the meta gets its own; expanded
+ * trade cells go 2 per row so full rupee values fit. */
+@media (max-width: 480px) {
+    .historicalRow {
+        grid-template-columns: minmax(0, 1fr) auto;
+        row-gap: 4px;
+
+        > :nth-child(1) {
+            grid-column: 1;
+            grid-row: 1;
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        > :nth-child(2) {
+            grid-column: 1 / -1;
+            grid-row: 2;
+            white-space: normal;
+            text-align: left;
+            align-items: flex-start;
+        }
+
+        > :nth-child(3) {
+            grid-column: 2;
+            grid-row: 1;
+        }
+    }
+
+    .expandedTradeRow {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        row-gap: 4px;
+
+        > span:nth-child(3) {
+            text-align: left;
+        }
+    }
+}
+
 /* ─────────── ak-ktf4: MF Orders + SIPs tabs (shared styles) ─────────── */
 
 .mfPanel {
@@ -820,4 +870,12 @@
     font-size: 12px;
     color: var(--color-neutral-500);
     text-wrap: pretty;
+}
+
+/* ak-cyue (mobile S-C1, P2): holdings / realized sort chips on touch screens. */
+@media (pointer: coarse) {
+    .sortChip {
+        min-height: 36px;
+        padding-inline: 12px;
+    }
 }

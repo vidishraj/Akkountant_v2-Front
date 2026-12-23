@@ -712,3 +712,18 @@
 .areaSub {
     font-size: 12px;
 }
+
+/* ak-cyue (mobile S-C1, P2): Home prompt chips + KPI retry on touch screens. */
+@media (pointer: coarse) {
+    .omniPrompt,
+    .kpiRetry {
+        min-height: 36px;
+    }
+
+    /* min-height needs a box: these are inline (all: unset) or unset display. */
+    .kpiRetry {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+}

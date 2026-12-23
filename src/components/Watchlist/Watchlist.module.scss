@@ -282,3 +282,19 @@
     font-size: 11px;
     color: oklch(0.82 0.12 75);
 }
+
+/* ak-cyue (mobile S-C1, P2): Watchlist row actions on touch screens. */
+@media (pointer: coarse) {
+    .deleteBtn,
+    .noteBtn {
+        min-width: 40px;
+        min-height: 40px;
+    }
+
+    /* min-height needs a box: these are inline (all: unset) or unset display. */
+    .noteBtn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+}
