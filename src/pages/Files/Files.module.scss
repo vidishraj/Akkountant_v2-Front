@@ -1721,7 +1721,14 @@
   flex-wrap: wrap;
 }
 
-.headerLeft { gap: 4px; }
+/* ak-cgxj P2-2: size the title block by its content (the base rule's
+   flex:1 is a 0 basis), so when the title and the actions don't fit on one
+   line the actions wrap onto their own row instead of the title wrapping
+   under them (360px). */
+.headerLeft {
+  gap: 4px;
+  flex: 1 1 auto;
+}
 
 .eyebrow {
   display: inline-flex;
