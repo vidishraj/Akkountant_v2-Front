@@ -17,6 +17,22 @@ $bad: oklch(0.74 0.15 25);
   pointer-events: none;
 }
 
+/* ak-dsva: while the overlay (non-docked) assistant drawer is open, toasts
+ * stack just above its composer (AgentChat sets --agent-composer-h) instead
+ * of over the input + send button (the drawer is z 1100, toasts z 1300). */
+:global(body.agent-overlay-open) .region {
+  bottom: calc(var(--agent-composer-h, 120px) + 8px);
+}
+
+@media (max-width: 600px) {
+  :global(body.agent-overlay-open) .region {
+    left: max(12px, env(safe-area-inset-left));
+    right: max(12px, env(safe-area-inset-right));
+    max-width: none;
+    align-items: stretch;
+  }
+}
+
 .toast {
   pointer-events: auto;
   display: flex;

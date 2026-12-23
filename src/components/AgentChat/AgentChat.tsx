@@ -282,6 +282,18 @@ const DOCK_QUERY = "(min-width: 1280px)";
 let legacyCacheCleared = false;
 // ak-8yzz: how many drawers are docked right now (see the dock effect).
 let dockedCount = 0;
+// ak-dsva: same refcount for the full-screen (overlay) drawer, so the toast
+// region can move off the composer while one is open (index.css).
+let overlayCount = 0;
+
+// ak-dsva: the drawer's "past chats" errors, in words (never the raw
+// service message, e.g. "listConversations failed: 404").
+type ConversationsErrorKind = "list" | "open" | "delete";
+const CONVERSATIONS_ERROR_COPY: Record<ConversationsErrorKind, string> = {
+  list: "Couldn't load your past chats.",
+  open: "Couldn't open that chat. Try again.",
+  delete: "Couldn't delete that chat. It's back in the list.",
+};
 const clearLegacyLocalStorageCache = () => {
   if (legacyCacheCleared) return;
   try {
@@ -384,7 +396,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
   const [isRecording, setIsRecording] = useState(false);
   const [activeConversationId, setActiveConversationId] = useState<number | null>(null);
   const [conversationsLoading, setConversationsLoading] = useState(false);
-  const [conversationsError, setConversationsError] = useState<string | null>(null);
+  const [conversationsError, setConversationsError] = useState<ConversationsErrorKind | null>(null);
   // Store partial assistant content for conversation continuity after confirm
   const partialAssistantRef = useRef<object[] | null>(null);
 
@@ -442,6 +454,51 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
     };
   }, [docked]);
 
+  // ak-dsva: overlay drawer on narrow screens → body.agent-overlay-open plus
+  // --agent-composer-h, so toasts stack just above the composer instead of
+  // over it (and never over the drawer's title / close button).
+  const overlayOpen = isOpen && !isWide;
+  const composerRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!overlayOpen) return;
+    overlayCount += 1;
+    document.body.classList.add("agent-overlay-open");
+    const el = composerRef.current;
+    const ro = el && typeof ResizeObserver !== "undefined"
+      ? new ResizeObserver(() => {
+          document.body.style.setProperty("--agent-composer-h", `${Math.ceil(el.getBoundingClientRect().height)}px`);
+        })
+      : null;
+    if (el && ro) ro.observe(el);
+    return () => {
+      ro?.disconnect();
+      overlayCount = Math.max(0, overlayCount - 1);
+      if (overlayCount === 0) {
+        document.body.classList.remove("agent-overlay-open");
+        document.body.style.removeProperty("--agent-composer-h");
+      }
+    };
+  }, [overlayOpen]);
+  // ak-dsva: the overlay drawer follows the VISUAL viewport, so the on-screen
+  // keyboard shrinks it and the composer stays above the keys (iOS does not
+  // resize the layout viewport for the keyboard).
+  const [visualBox, setVisualBox] = useState<{top: number; height: number} | null>(null);
+  useEffect(() => {
+    const vv = typeof window !== "undefined" ? window.visualViewport : null;
+    if (!overlayOpen || !vv) {
+      setVisualBox(null);
+      return;
+    }
+    const sync = () => setVisualBox({top: vv.offsetTop, height: vv.height});
+    sync();
+    vv.addEventListener("resize", sync);
+    vv.addEventListener("scroll", sync);
+    return () => {
+      vv.removeEventListener("resize", sync);
+      vv.removeEventListener("scroll", sync);
+    };
+  }, [overlayOpen]);
+
   // ak-8yzz: one drawer open at a time. Opening claims the bridge slot; a
   // drawer that is open when another claims it closes itself.
   useEffect(() => {
@@ -476,10 +533,8 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
         // First successful sync per session retires the legacy cache keys; no
         // migration of those chats (Overseer-approved drop).
         clearLegacyLocalStorageCache();
-      } catch (err) {
-        setConversationsError(
-          err instanceof Error ? err.message : "Failed to load conversations"
-        );
+      } catch {
+        setConversationsError("list");
       } finally {
         setConversationsLoading(false);
       }
@@ -548,9 +603,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
         } else {
           // Transient (5xx / network / auth blip) — keep the row so the user
           // can retry; surface the failure via the error banner.
-          setConversationsError(
-            err instanceof Error ? err.message : "Failed to load conversation"
-          );
+          setConversationsError("open");
         }
       }
     },
@@ -576,10 +629,8 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
       }
       try {
         await deleteConversationApi(id);
-      } catch (err) {
-        setConversationsError(
-          err instanceof Error ? err.message : "Failed to delete conversation"
-        );
+      } catch {
+        setConversationsError("delete");
         // Reconcile against the server in case the optimistic remove diverged.
         void refreshConversations(agentType);
       }
@@ -1291,6 +1342,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
         <div
           className={`${styles.drawer} ${docked ? styles.drawerDocked : ""}`}
           ref={drawerRef}
+          style={visualBox ? {top: visualBox.top, height: visualBox.height} : undefined}
           role={docked ? "complementary" : "dialog"}
           aria-modal={docked ? undefined : true}
           aria-label={AGENT_TITLES[agentType]}
@@ -1364,7 +1416,17 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
 
           {conversationsError && (
             <div className={styles.conversationsError} role="alert">
-              {conversationsError}
+              {CONVERSATIONS_ERROR_COPY[conversationsError]}
+              {conversationsError === "list" && (
+                <button
+                  type="button"
+                  className={styles.conversationsRetry}
+                  onClick={() => void refreshConversations(agentType)}
+                  disabled={conversationsLoading}
+                >
+                  Retry
+                </button>
+              )}
             </div>
           )}
 
@@ -1744,7 +1806,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
             </div>
           )}
 
-          <div className={styles.inputArea}>
+          <div className={styles.inputArea} ref={composerRef}>
             {attachmentsEnabled && (
               <>
                 <input
