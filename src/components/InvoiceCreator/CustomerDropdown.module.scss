@@ -43,6 +43,22 @@
   }
 }
 
+// ak-adlq: the trigger is a real button now (the clear button sits beside it, not inside).
+.selectButton {
+  all: unset;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  align-self: stretch;
+  cursor: pointer;
+
+  &:disabled {
+    cursor: not-allowed;
+  }
+}
+
 .selectedValue {
   flex: 1;
   display: flex;
@@ -208,6 +224,11 @@
     border-left: 3px solid var(--color-accent);
   }
 
+  &.active {
+    outline: 2px solid var(--color-accent);
+    outline-offset: -2px;
+  }
+
   &:last-child {
     border-bottom: none;
   }
@@ -292,5 +313,39 @@
   .dropdownTrigger {
     padding: 6px 10px;
     min-height: 32px;
+  }
+}
+
+// ak-adlq (mobile S-C3): 16px search (no iOS zoom), 44px options and clear
+// button, and a taller list (the search is no longer auto-focused on touch,
+// so the keyboard doesn't cover it until the user asks for it).
+@media (pointer: coarse) {
+  .dropdownTrigger {
+    min-height: 44px;
+  }
+
+  .searchInput {
+    font-size: 16px;
+    min-height: 40px;
+  }
+
+  .customerItem {
+    min-height: 44px;
+  }
+
+  .clearButton {
+    width: 44px;
+    height: 44px;
+    margin: -6px -10px -6px 0;
+    font-size: 20px;
+  }
+
+  .dropdownMenu {
+    max-height: min(60dvh, 420px);
+  }
+
+  .customersList {
+    max-height: calc(min(60dvh, 420px) - 60px);
+    overscroll-behavior: contain;
   }
 }

@@ -988,3 +988,143 @@ $m-bad: oklch(0.74 0.15 25);
   display: inline-flex;
   gap: 6px;
 }
+
+// ak-adlq (5pas): page-only filter note.
+.pageNote {
+  font-size: 12px;
+  color: var(--color-neutral-500);
+  text-align: right;
+}
+
+// ak-adlq (mobile S-C3): under 720px each invoice is a card (no 900px table,
+// no sideways scroll). Same markup; the cells are placed by grid area.
+//   [sel] number           amount
+//         client           status
+//         project
+//         issued           due
+//         Preview Edit Duplicate      Delete
+@media (max-width: 720px) {
+  .tableWrap {
+    overflow-x: visible;
+  }
+
+  .table {
+    min-width: 0;
+    display: block;
+
+    thead {
+      display: none;
+    }
+
+    tbody {
+      display: block;
+    }
+
+    tr {
+      display: grid;
+      grid-template-columns: 32px minmax(0, 1fr) auto;
+      grid-template-areas:
+        "sel num amount"
+        ". client status"
+        ". project project"
+        ". issue due"
+        ". actions actions";
+      gap: 6px 8px;
+      align-items: center;
+      padding: 12px 4px;
+      border-bottom: 1px solid var(--color-divider);
+    }
+
+    td {
+      display: block;
+      padding: 0;
+      border: 0;
+      text-align: left;
+      min-width: 0;
+    }
+  }
+
+  .rowSelected {
+    background: color-mix(in srgb, var(--color-accent) 6%, transparent);
+  }
+
+  .cSel { grid-area: sel; }
+  .cNum { grid-area: num; font-size: 14px; }
+  .cAmount { grid-area: amount; text-align: right; font-size: 14px; }
+  .cClient { grid-area: client; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .table td.cStatus { grid-area: status; text-align: right; }
+  .cProject { grid-area: project; font-size: 12.5px; overflow-wrap: anywhere; }
+  .cIssue { grid-area: issue; font-size: 12px; }
+  .table td.cDue { grid-area: due; font-size: 12px; text-align: right; }
+
+  .cIssue::before { content: "Issued "; color: var(--color-neutral-500); }
+  .cDue::before { content: "Due "; color: var(--color-neutral-500); }
+
+  .table td.cActions {
+    grid-area: actions;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    white-space: normal;
+
+    > :last-child {
+      margin-left: auto;
+    }
+  }
+
+  .pager {
+    justify-content: space-between;
+  }
+
+  .pageNote {
+    text-align: left;
+  }
+
+  .drawer {
+    width: 100vw;
+    border-left: 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    overscroll-behavior: contain;
+  }
+
+  .drawerHeader {
+    padding-top: calc(16px + env(safe-area-inset-top, 0px));
+  }
+}
+
+// ak-adlq: touch targets (row actions were ~22px, the status chip ~20px,
+// drawer buttons ~28px, the invoice-number link a line of text).
+@media (pointer: coarse) {
+  .rowBtn {
+    min-height: 44px;
+    padding: 0 12px;
+    font-size: 13px;
+  }
+
+  .statusSelect {
+    min-height: 36px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+
+  .linkBtn {
+    min-height: 32px;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .drawerActionBtn,
+  .drawerActionBtnDestructive {
+    min-height: 44px;
+    padding: 0 14px;
+  }
+
+  .table input[type="checkbox"] {
+    width: 22px;
+    height: 22px;
+  }
+
+  .btn12 {
+    min-height: 44px;
+  }
+}

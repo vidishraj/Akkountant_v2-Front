@@ -775,8 +775,9 @@ const InvoiceFormTab = ({
                     {/* F14: template + customer. */}
                     <section className={formStyles.pickCard}>
                         <div className="field">
-                            <label>Load Saved Template</label>
+                            <label htmlFor="inv-template">Load Saved Template</label>
                             <TemplateDropdown
+                                id="inv-template"
                                 value={selectedTemplate}
                                 onChange={(templateId) => {
                                     setSelectedTemplate(templateId);
@@ -903,9 +904,19 @@ const InvoiceFormTab = ({
                         {formData.items.map((item, index) => (
                             <div key={index} className={formStyles.itemGrid}>
                                 <input className={`input ${fieldErr(`item ${index + 1}`) ? formStyles.inputError : ''}`} aria-label={`Item ${index + 1} description`} value={item.description} onChange={e => updateItem(index, 'description', e.target.value)} placeholder="Service description..."/>
-                                <input className="input" type="number" aria-label={`Item ${index + 1} quantity`} value={item.quantity} onChange={e => updateItem(index, 'quantity', parseFloat(e.target.value) || 0)} min={0} step="0.5"/>
-                                <input className="input" type="number" aria-label={`Item ${index + 1} rate`} value={item.rate} onChange={e => updateItem(index, 'rate', parseFloat(e.target.value) || 0)} min={0} step="0.01"/>
-                                <span className={formStyles.amount}>{money(item.amount)}</span>
+                                {/* ak-adlq: phones hide the header row, so each cell carries its own small label. */}
+                                <span className={formStyles.cell}>
+                                    <span className={formStyles.cellLabel} aria-hidden>Qty</span>
+                                    <input className="input" type="number" inputMode="decimal" aria-label={`Item ${index + 1} quantity`} value={item.quantity} onChange={e => updateItem(index, 'quantity', parseFloat(e.target.value) || 0)} min={0} step="0.5"/>
+                                </span>
+                                <span className={formStyles.cell}>
+                                    <span className={formStyles.cellLabel} aria-hidden>Rate</span>
+                                    <input className="input" type="number" inputMode="decimal" aria-label={`Item ${index + 1} rate`} value={item.rate} onChange={e => updateItem(index, 'rate', parseFloat(e.target.value) || 0)} min={0} step="0.01"/>
+                                </span>
+                                <span className={formStyles.cell}>
+                                    <span className={`${formStyles.cellLabel} ${formStyles.right}`} aria-hidden>Amount</span>
+                                    <span className={formStyles.amount}>{money(item.amount)}</span>
+                                </span>
                                 <button type="button" className={`btn btn-icon ${formStyles.iconBtn}`} onClick={() => removeItem(index)} disabled={formData.items.length <= 1} title="Remove line" aria-label={`Remove item ${index + 1}`}>
                                     <i className="ph ph-x" aria-hidden/>
                                 </button>
@@ -1057,6 +1068,22 @@ const InvoiceFormTab = ({
                 ak-9aqn InvoiceManager + ak-c453 CustomerManager + FE-10
                 files vault (role=alertdialog + ph-warning kicker +
                 useModalA11y focus-trap + .confirmYesDestructive). */}
+            {/* ak-adlq: on phones the top-bar Save is a long scroll away; this bar
+                stays at the bottom of the screen (hidden above 600px). */}
+            <div className={formStyles.stickySave}>
+                {onPreview && (
+                    <button type="button" className="btn btn-secondary" onClick={onPreview} disabled={loading}>
+                        <i className="ph ph-eye" aria-hidden/>
+                        Preview
+                    </button>
+                )}
+                <span className={formStyles.stickyTotal}>{money(formData.total)}</span>
+                <button type="button" className="btn btn-primary" onClick={() => { setShowErrors(true); void handleCreateOrUpdateInvoice(); }} disabled={loading}>
+                    <i className="ph ph-floppy-disk" aria-hidden/>
+                    {saveLabel}
+                </button>
+            </div>
+
             {deleteTemplateConfirm && (
                 <>
                     <div

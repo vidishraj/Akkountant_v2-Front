@@ -833,4 +833,29 @@ p.freelanceContainer {
    * than the sibling top-level tabs. */
 }
 
+// ak-adlq (mobile S-C3): at 360 the 4th/5th section tabs were off-screen
+// behind a hidden scrollbar. Under 420px the inactive tabs show only their
+// icon (the label stays for screen readers); the active one keeps its text.
+@media (max-width: 420px) {
+  .segTabs {
+    max-width: 100%;
+  }
 
+  .segTab:not(.segTabActive) .segTabLabel {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
+
+// ak-adlq: touch targets for the section and invoice sub-tabs (~28-32px).
+@media (pointer: coarse) {
+  .segTab,
+  .subTab {
+    min-height: 44px;
+    box-sizing: border-box;
+  }
+}

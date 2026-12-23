@@ -54,16 +54,28 @@ $warn-text: oklch(0.80 0.12 25);
 }
 
 .sig {
-  cursor: pointer;
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 8px 10px;
   border-radius: var(--radius-md);
+}
+
+// ak-adlq: the pick action (thumbnail + name) is a real button.
+.sigPick {
+  all: unset;
+  cursor: pointer;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  border-radius: var(--radius-sm);
 
   &:focus-visible {
     outline: 2px solid var(--color-accent);
-    outline-offset: 1px;
+    outline-offset: 2px;
   }
 }
 
@@ -253,5 +265,17 @@ $warn-text: oklch(0.80 0.12 25);
 
   input {
     accent-color: var(--color-accent);
+  }
+}
+
+// ak-adlq: touch targets for Make default / Delete (26px).
+@media (pointer: coarse) {
+  .iconBtn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .sigPick {
+    min-height: 44px;
   }
 }

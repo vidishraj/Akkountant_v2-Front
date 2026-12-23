@@ -18,18 +18,19 @@ const InvoicePDFPreview = ({invoiceData, onBackToEditing}: InvoicePDFPreviewProp
     const iframeRef = useRef<HTMLIFrameElement>(null);
     const {setPayload} = useMessage();
 
-    // Check if we're on mobile - be more conservative
+    // ak-adlq (mobile S-C3): a blob PDF in an iframe is blank on Android and
+    // shows page 1 only on iOS, on any touch device (landscape phones and
+    // tablets too, not just <=480px). There, offer Open (the device's own PDF
+    // viewer, every page) and Download instead.
     useEffect(() => {
-        const checkMobile = () => {
-            // Only show fallback on actual mobile devices, not just small screens
+        const coarse = typeof window.matchMedia === 'function' ? window.matchMedia('(pointer: coarse)') : null;
+        const check = () => {
             const isMobileDevice = /Android|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
-            const isSmallScreen = window.innerWidth <= 480; // Only very small screens
-            setShowFallback(isMobileDevice && isSmallScreen);
+            setShowFallback(isMobileDevice || !!coarse?.matches);
         };
-        
-        checkMobile();
-        window.addEventListener('resize', checkMobile);
-        return () => window.removeEventListener('resize', checkMobile);
+        check();
+        coarse?.addEventListener?.('change', check);
+        return () => coarse?.removeEventListener?.('change', check);
     }, []);
 
     const handleDownloadPDF = async () => {
@@ -150,9 +151,19 @@ const InvoicePDFPreview = ({invoiceData, onBackToEditing}: InvoicePDFPreviewProp
                     />
                 ) : showFallback ? (
                     <div className={styles.previewEmpty}>
-                        <span className={styles.subLabel}>PDF preview may not display properly on this device.</span>
-                        <button type="button" className={`btn btn-primary ${styles.btn125}`} onClick={handleDownloadPDF} disabled={loading}>
-                            Download PDF instead
+                        <i className={`ph ph-file-pdf ${styles.previewEmptyIcon}`} aria-hidden/>
+                        <span className={styles.subLabel}>
+                            {loading && !previewUrl ? 'Rendering…' : 'Open the PDF in your device\'s viewer to see every page.'}
+                        </span>
+                        {previewUrl && (
+                            <a className={`btn btn-primary ${styles.btn125}`} href={previewUrl} target="_blank" rel="noopener noreferrer">
+                                <i className="ph ph-arrow-square-out" aria-hidden/>
+                                Open PDF
+                            </a>
+                        )}
+                        <button type="button" className={`btn btn-secondary ${styles.btn125}`} onClick={handleDownloadPDF} disabled={loading}>
+                            <i className="ph ph-download-simple" aria-hidden/>
+                            Download PDF
                         </button>
                     </div>
                 ) : (

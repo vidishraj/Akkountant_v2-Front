@@ -45,34 +45,34 @@ export const SignatureLibraryPanel: React.FC<LibraryProps> = ({
                     const url = signatureDataUrl(sig);
                     const picked = selectedUrl === url;
                     return (
+                        // ak-adlq (5pas): the row is no longer a button holding buttons;
+                        // picking is its own button beside Make default / Delete.
                         <div
                             key={sig.id}
                             className={`${styles.sig} ${picked ? styles.sigPicked : ""}`}
-                            role="button"
-                            tabIndex={0}
-                            aria-pressed={picked}
-                            onClick={() => onSelect(url)}
-                            onKeyDown={(e) => {
-                                if (e.key === "Enter" || e.key === " ") {
-                                    e.preventDefault();
-                                    onSelect(url);
-                                }
-                            }}
                         >
-                            <span className={styles.thumb}>
-                                <img src={url} alt="" className={styles.thumbImg}/>
-                            </span>
-                            <span className={styles.sigInfo}>
-                                <span className={styles.sigName}>{sig.name}</span>
-                                {sig.is_default && <span className={styles.defaultChip}>Default</span>}
-                            </span>
+                            <button
+                                type="button"
+                                className={styles.sigPick}
+                                aria-pressed={picked}
+                                aria-label={`Use ${sig.name}${sig.is_default ? " (default)" : ""}`}
+                                onClick={() => onSelect(url)}
+                            >
+                                <span className={styles.thumb}>
+                                    <img src={url} alt="" className={styles.thumbImg}/>
+                                </span>
+                                <span className={styles.sigInfo}>
+                                    <span className={styles.sigName}>{sig.name}</span>
+                                    {sig.is_default && <span className={styles.defaultChip}>Default</span>}
+                                </span>
+                            </button>
                             {!sig.is_default && (
                                 <button
                                     type="button"
                                     className={`btn btn-icon ${styles.iconBtn}`}
                                     title="Make default"
                                     aria-label={`Make ${sig.name} the default`}
-                                    onClick={(e) => { e.stopPropagation(); onMakeDefault(sig.id); }}
+                                    onClick={() => onMakeDefault(sig.id)}
                                 >
                                     <i className="ph ph-star" aria-hidden/>
                                 </button>
@@ -83,7 +83,7 @@ export const SignatureLibraryPanel: React.FC<LibraryProps> = ({
                                 title="Delete signature"
                                 aria-label={`Delete ${sig.name}`}
                                 disabled={deletingId === sig.id}
-                                onClick={(e) => { e.stopPropagation(); onDelete(sig); }}
+                                onClick={() => onDelete(sig)}
                             >
                                 <i className={`ph ${deletingId === sig.id ? "ph-circle-notch" : "ph-trash"}`} aria-hidden/>
                             </button>

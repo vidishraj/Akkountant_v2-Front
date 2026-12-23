@@ -6,6 +6,7 @@ import { Customer, InvoiceData, CustomerEmailLink } from '../../utils/interfaces
 import { fetchAllInvoices, fetchCustomerEmails, unlinkEmailFromCustomer } from '../../services/freelanceService';
 import { fetchEmailBody } from '../../services/investmentService';
 import useModalA11y from '../../hooks/useModalA11y';
+import { useMessage } from '../../contexts/MessageContext';
 import EmailLinkModal from './EmailLinkModal';
 import { initials, invoiceStatusPill } from '../../utils/freelanceDashboardView';
 import styles from './CustomerManager.module.scss';
@@ -24,6 +25,7 @@ interface CustomerDetailModalProps {
 }
 
 const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({ customer, open, onClose, onEdit, onDelete }) => {
+    const { setPayload } = useMessage();
     const [invoices, setInvoices] = useState<InvoiceData[]>([]);
     const [loading, setLoading] = useState(false);
     const [totalInvoices, setTotalInvoices] = useState(0);
@@ -70,7 +72,13 @@ const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({ customer, ope
     useEffect(() => {
         if (!open) return;
         const onKey = (e: KeyboardEvent) => {
-            if (e.key === "Escape") onClose();
+            if (e.key !== "Escape") return;
+            // ak-adlq (5pas): a dialog stacked on top (the delete-customer
+            // confirm) owns Esc; only close when focus is in this panel.
+            const active = document.activeElement;
+            const panel = contentRef.current;
+            if (panel && active && active !== document.body && !panel.contains(active)) return;
+            onClose();
         };
         document.addEventListener("keydown", onKey);
         return () => document.removeEventListener("keydown", onKey);
@@ -118,6 +126,7 @@ const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({ customer, ope
             setTotalInvoices(result.total_count);
         } catch (error) {
             console.error('Error loading customer invoices:', error);
+            setPayload({type: 'error', message: "Couldn't load this customer's invoices."});
         } finally {
             setLoading(false);
         }
@@ -131,6 +140,7 @@ const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({ customer, ope
             setEmails(result);
         } catch (error) {
             console.error('Error loading customer emails:', error);
+            setPayload({type: 'error', message: "Couldn't load this customer's linked emails."});
         } finally {
             setEmailsLoading(false);
         }
@@ -145,6 +155,7 @@ const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({ customer, ope
             setEmails(prev => prev.filter(e => e.email_id !== emailId));
         } catch (error) {
             console.error('Error unlinking email:', error);
+            setPayload({type: 'error', message: "Couldn't unlink the email. Try again."});
         } finally {
             setUnlinking(null);
         }

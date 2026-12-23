@@ -27,7 +27,7 @@ import {
 import {FreelanceDashboard as DashboardData, FreelanceEarning, InvoiceData} from "../../utils/interfaces";
 import {useMessage} from "../../contexts/MessageContext";
 import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext";
-import {Dialog, DialogTitle, DialogContent, IconButton, CircularProgress} from "@mui/material";
+import {Dialog, DialogTitle, DialogContent, IconButton, CircularProgress, useMediaQuery} from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
 import InvoicePDFPreview from "../InvoiceCreator/InvoicePDFPreview";
 import ErrorBoundary from "../ErrorBoundary";
@@ -220,11 +220,14 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
     const startDate = range.start;
     const endDate = range.end;
     const [chartMode, setChartMode] = useState<"bar" | "line">("bar");
+    // ak-adlq (5pas): touch has no hover, so a tapped / focused bar shows its value.
+    const [pickedMonth, setPickedMonth] = useState<string | null>(null);
     // ak-0und F35: the overdue card's "Record payment…" (BE ak-dxh0).
     const [paymentTarget, setPaymentTarget] = useState<PaymentTarget | null>(null);
     const [previewInvoice, setPreviewInvoice] = useState<InvoiceData | null>(null);
     const [previewLoading, setPreviewLoading] = useState(false);
     const [previewOpen, setPreviewOpen] = useState(false);
+    const previewFullScreen = useMediaQuery("(max-width: 600px)");
     const {setPayload} = useMessage();
     // ak-h8ab: AgentChatBridge handle — the overdue card's "Draft follow-up
     // email" and "Record payment…" pre-fill the freelance agent.
@@ -843,20 +846,40 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
                         bars.length === 0 ? (
                             <div className={ownStyles.chartEmpty}>No paid earnings in this range.</div>
                         ) : (
-                            <div className={ownStyles.bars} role="img" aria-label="Monthly paid earnings, bar chart">
-                                {bars.map((b) => (
-                                    <div
-                                        key={b.month}
-                                        className={ownStyles.barCol}
-                                        title={`${monthYearLabel(`${b.month}-01`)} · ${b.value === null ? "no paid earnings recorded" : formatBaseCurrency(b.value)}`}
-                                    >
-                                        {b.value !== null && b.value > 0 && (
-                                            <div className={ownStyles.bar} style={{height: `${b.heightPct.toFixed(2)}%`}}/>
-                                        )}
-                                        <span className={ownStyles.barLabel}>{b.showLabel ? b.label : " "}</span>
-                                    </div>
-                                ))}
+                            <>
+                            {(() => {
+                                const picked = bars.find((b) => b.month === pickedMonth);
+                                return (
+                                    <span className={ownStyles.barReadout} aria-live="polite">
+                                        {picked
+                                            ? `${monthYearLabel(`${picked.month}-01`)} · ${picked.value === null ? "no paid earnings recorded" : formatBaseCurrency(picked.value)}`
+                                            : "Tap a bar to see its amount."}
+                                    </span>
+                                );
+                            })()}
+                            <div className={ownStyles.bars} role="group" aria-label="Monthly paid earnings, bar chart">
+                                {bars.map((b) => {
+                                    const text = `${monthYearLabel(`${b.month}-01`)} · ${b.value === null ? "no paid earnings recorded" : formatBaseCurrency(b.value)}`;
+                                    return (
+                                        <button
+                                            type="button"
+                                            key={b.month}
+                                            className={`${ownStyles.barCol} ${pickedMonth === b.month ? ownStyles.barColPicked : ""}`}
+                                            title={text}
+                                            aria-label={text}
+                                            aria-pressed={pickedMonth === b.month}
+                                            onClick={() => setPickedMonth((m) => (m === b.month ? null : b.month))}
+                                            onFocus={() => setPickedMonth(b.month)}
+                                        >
+                                            {b.value !== null && b.value > 0 && (
+                                                <span className={ownStyles.bar} style={{height: `${b.heightPct.toFixed(2)}%`}}/>
+                                            )}
+                                            <span className={ownStyles.barLabel}>{b.showLabel ? b.label : " "}</span>
+                                        </button>
+                                    );
+                                })}
                             </div>
+                            </>
                         )
                     ) : !linePaths ? (
                         <div className={ownStyles.chartEmpty}>Not enough data to draw a trend — need at least 2 months.</div>
@@ -1025,17 +1048,23 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
                 }}
             />
 
-            {/* Invoice Preview Dialog */}
+            {/* Invoice Preview Dialog. ak-adlq: full screen on phones (it was
+                a 296px panel holding a 420px pane), clear of the notch. */}
             <Dialog
                 open={previewOpen}
                 onClose={() => setPreviewOpen(false)}
                 maxWidth="md"
                 fullWidth
+                fullScreen={previewFullScreen}
                 PaperProps={{
                     sx: {
                         backgroundColor: "var(--color-surface)",
                         color: "var(--color-text)",
-                        minHeight: "70vh",
+                        minHeight: previewFullScreen ? "100dvh" : "70vh",
+                        ...(previewFullScreen ? {
+                            paddingTop: "env(safe-area-inset-top)",
+                            paddingBottom: "env(safe-area-inset-bottom)",
+                        } : {}),
                     },
                 }}
             >

@@ -53,3 +53,31 @@
   justify-content: flex-end;
   gap: 8px;
 }
+
+// ak-adlq (mobile S-C3): full screen under 600px (the panel left ~280px of
+// content at 360, and 100vh didn't shrink for the keyboard), with the action
+// row pinned to the bottom above the home bar.
+@media (max-width: 600px) {
+  .backdrop {
+    padding: 0;
+  }
+
+  .panel {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+    padding: calc(16px + env(safe-area-inset-top, 0px)) 16px 0;
+    overscroll-behavior: contain;
+  }
+
+  .actions {
+    position: sticky;
+    bottom: 0;
+    margin-top: auto;
+    padding: 12px 0 calc(12px + env(safe-area-inset-bottom, 0px));
+    background: var(--color-surface);
+    flex-wrap: wrap;
+  }
+}

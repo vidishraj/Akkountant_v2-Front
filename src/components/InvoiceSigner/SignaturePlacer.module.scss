@@ -144,3 +144,12 @@
     }
   }
 }
+
+// ak-adlq: the 12px resize handle gets a ~40px invisible hit area on touch.
+@media (pointer: coarse) {
+  .resizeHandle::after {
+    content: "";
+    position: absolute;
+    inset: -14px;
+  }
+}

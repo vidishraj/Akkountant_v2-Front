@@ -176,10 +176,13 @@ const InvoiceManager = ({
 
     const {setPayload} = useMessage();
     const itemsPerPage = 10;
+    // ak-adlq (5pas): a failed load must not read as "no invoices yet".
+    const [loadError, setLoadError] = useState(false);
 
     const loadInvoices = useCallback(async () => {
         try {
             setLoading(true);
+            setLoadError(false);
             const response = await fetchAllInvoices(
                 currentPage,
                 itemsPerPage,
@@ -195,6 +198,7 @@ const InvoiceManager = ({
             setDetailInvoice((prev) =>
                 prev ? response.invoices.find((i) => i.invoiceNumber === prev.invoiceNumber) ?? prev : prev);
         } catch (error) {
+            setLoadError(true);
             setPayload({
                 type: "error",
                 message: "Failed to load invoices. Backend connection required.",
@@ -398,9 +402,13 @@ const InvoiceManager = ({
     const handleBulkDownload = async (signed: boolean) => {
         setBulkLoading(true);
         let count = 0;
+        let failed = 0;
         for (const invoiceNumber of selectedInvoices) {
             const invoice = invoices.find(inv => inv.invoiceNumber === invoiceNumber);
-            if (!invoice) continue;
+            if (!invoice) {
+                failed++;
+                continue;
+            }
             try {
                 if (signed && defaultSignature) {
                     const blob = await signInvoicePDFLocal(invoice, {
@@ -414,11 +422,14 @@ const InvoiceManager = ({
                 }
                 count++;
             } catch {
-                // continue with remaining
+                failed++; // continue with the rest
             }
         }
         setBulkLoading(false);
-        setPayload({type: "success", message: `Downloaded ${count} PDF(s)`});
+        // ak-adlq (5pas): report failures instead of always claiming success.
+        setPayload(failed === 0
+            ? {type: "success", message: `Downloaded ${count} PDF(s)`}
+            : {type: "error", message: `Downloaded ${count} PDF(s), ${failed} failed`});
     };
 
     // Bulk operations
@@ -515,6 +526,8 @@ const InvoiceManager = ({
         return Number.isNaN(d.getTime()) ? v : d.toLocaleDateString('en-IN', {day: 'numeric', month: 'short', year: 'numeric'});
     };
     const moreActive = !!(dateFrom || dateTo || amountMin || amountMax);
+    // ak-adlq (5pas): these filters run in the browser over the loaded page only.
+    const pageOnlyFilters = !!(moreActive || currencyFilter !== "all");
 
     return (
         <div className={ownStyles.manage} data-screen-label="Manage invoices">
@@ -630,8 +643,20 @@ const InvoiceManager = ({
                 detail drawer (PDF / signed PDF / payment detail). */}
             {loading && invoices.length === 0 ? (
                 <div className={ownStyles.empty}>Loading invoices…</div>
+            ) : loadError && invoices.length === 0 ? (
+                <div className={ownStyles.empty} role="alert">
+                    Couldn't load invoices.{' '}
+                    <button type="button" className={ownStyles.linkBtn} onClick={() => void loadInvoices()}>Retry</button>
+                </div>
             ) : filteredInvoices.length === 0 ? (
-                <div className={ownStyles.empty}>No invoices found. Create your first invoice!</div>
+                <div className={ownStyles.empty}>
+                    {hasActiveFilters ? (
+                        <>
+                            No invoices match these filters.{' '}
+                            <button type="button" className={ownStyles.linkBtn} onClick={clearAllFilters}>Clear filters</button>
+                        </>
+                    ) : 'No invoices yet. Create your first invoice!'}
+                </div>
             ) : (
                 <div className={ownStyles.tableWrap}>
                     <table className={`table ${ownStyles.table}`}>
@@ -656,20 +681,20 @@ const InvoiceManager = ({
                                 const status = invoice.status || 'draft';
                                 return (
                                     <tr key={invoice.invoiceNumber} className={selected ? ownStyles.rowSelected : undefined}>
-                                        <td>
+                                        <td className={ownStyles.cSel}>
                                             <input type="checkbox" checked={selected} onChange={() => toggleSelectInvoice(invoice.invoiceNumber)} aria-label={`Select invoice ${invoice.invoiceNumber}`}/>
                                         </td>
-                                        <td className={ownStyles.nowrap}>
+                                        <td className={`${ownStyles.nowrap} ${ownStyles.cNum}`}>
                                             <button type="button" className={ownStyles.linkBtn} onClick={() => setDetailInvoice(invoice)} title="Open details">
                                                 {invoice.invoiceNumber}
                                             </button>
                                         </td>
-                                        <td className={ownStyles.muted400}>{invoice.projectName || '—'}</td>
-                                        <td>{invoice.to?.name || '—'}</td>
-                                        <td className={`${ownStyles.right} ${ownStyles.nowrap}`}>
+                                        <td className={`${ownStyles.muted400} ${ownStyles.cProject}`}>{invoice.projectName || '—'}</td>
+                                        <td className={ownStyles.cClient}>{invoice.to?.name || '—'}</td>
+                                        <td className={`${ownStyles.right} ${ownStyles.nowrap} ${ownStyles.cAmount}`}>
                                             {displayMoney(invoice.total, invoice.currency)}
                                         </td>
-                                        <td className={ownStyles.center}>
+                                        <td className={`${ownStyles.center} ${ownStyles.cStatus}`}>
                                             <select
                                                 className={`${ownStyles.statusSelect} ${STATUS_CHIP_CLASS[status] || ''}`}
                                                 value={status}
@@ -684,9 +709,9 @@ const InvoiceManager = ({
                                                 <option value="overdue">OVERDUE</option>
                                             </select>
                                         </td>
-                                        <td className={`${ownStyles.muted400} ${ownStyles.nowrap}`}>{fmtDay(invoice.issueDate)}</td>
-                                        <td className={`${ownStyles.muted500} ${ownStyles.nowrap}`}>{fmtDay(invoice.dueDate)}</td>
-                                        <td className={`${ownStyles.center} ${ownStyles.nowrap}`}>
+                                        <td className={`${ownStyles.muted400} ${ownStyles.nowrap} ${ownStyles.cIssue}`}>{fmtDay(invoice.issueDate)}</td>
+                                        <td className={`${ownStyles.muted500} ${ownStyles.nowrap} ${ownStyles.cDue}`}>{fmtDay(invoice.dueDate)}</td>
+                                        <td className={`${ownStyles.center} ${ownStyles.nowrap} ${ownStyles.cActions}`}>
                                             <button type="button" className={`btn btn-ghost ${ownStyles.rowBtn}`} onClick={() => onPreviewInvoice?.(invoice.invoiceNumber)}>Preview</button>
                                             <button type="button" className={`btn btn-ghost ${ownStyles.rowBtn}`} onClick={() => onEditInvoice?.(invoice.invoiceNumber)}>Edit</button>
                                             <button type="button" className={`btn btn-ghost ${ownStyles.rowBtn}`} onClick={() => onDuplicateInvoice?.(invoice)}>Duplicate</button>
@@ -697,6 +722,12 @@ const InvoiceManager = ({
                             })}
                         </tbody>
                     </table>
+                </div>
+            )}
+
+            {pageOnlyFilters && totalPages > 1 && (
+                <div className={ownStyles.pageNote}>
+                    Date, currency and amount filters apply to this page only.
                 </div>
             )}
 
@@ -810,8 +841,8 @@ const InvoiceManager = ({
                             <span className={ownStyles.drawerSectionTitle}>Overview</span>
                             <dl className={ownStyles.drawerDL}>
                                 <dt>Project</dt><dd>{detailInvoice.projectName || '—'}</dd>
-                                <dt>Issue date</dt><dd>{new Date(detailInvoice.issueDate).toLocaleDateString()}</dd>
-                                <dt>Due date</dt><dd>{new Date(detailInvoice.dueDate).toLocaleDateString()}</dd>
+                                <dt>Issue date</dt><dd>{fmtDay(detailInvoice.issueDate)}</dd>
+                                <dt>Due date</dt><dd>{fmtDay(detailInvoice.dueDate)}</dd>
                                 <dt>Status</dt>
                                 <dd>
                                     <select

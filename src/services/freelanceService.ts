@@ -428,18 +428,12 @@ function generatePDFCore(invoiceData: InvoiceData, signatureData?: SignatureData
     yPosition = Math.max(toY, detailsY) + 15;
 
     // Items table
-    const tableStartY = yPosition;
+    // ak-adlq (5pas): a long item list breaks across pages; each page's part
+    // of the table gets its own border and a repeated header row.
+    let tableStartY = yPosition;
     const colWidths = [70, 25, 35, 35]; // Description, Qty, Rate, Amount
     const tableWidth = colWidths.reduce((sum, width) => sum + width, 0);
     const tableStartX = margin;
-
-    // Table header
-    doc.setFillColor(245, 245, 245);
-    doc.rect(tableStartX, yPosition, tableWidth, 8, 'F');
-
-    doc.setFontSize(10);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(textColor[0], textColor[1], textColor[2]);
 
     // Column positions
     const col1X = tableStartX + 2; // Description
@@ -447,21 +441,49 @@ function generatePDFCore(invoiceData: InvoiceData, signatureData?: SignatureData
     const col3X = tableStartX + colWidths[0] + colWidths[1]; // Rate
     const col4X = tableStartX + colWidths[0] + colWidths[1] + colWidths[2]; // Amount
 
-    doc.text('Description', col1X, yPosition + 5.5);
-    doc.text('Qty', col2X + colWidths[1] - 2, yPosition + 5.5, {align: 'right'});
-    doc.text('Rate', col3X + colWidths[2] - 2, yPosition + 5.5, {align: 'right'});
-    doc.text('Amount', col4X + colWidths[3] - 2, yPosition + 5.5, {align: 'right'});
+    const drawTableHeader = () => {
+        doc.setFillColor(245, 245, 245);
+        doc.rect(tableStartX, yPosition, tableWidth, 8, 'F');
+        doc.setFontSize(10);
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(textColor[0], textColor[1], textColor[2]);
+        doc.text('Description', col1X, yPosition + 5.5);
+        doc.text('Qty', col2X + colWidths[1] - 2, yPosition + 5.5, {align: 'right'});
+        doc.text('Rate', col3X + colWidths[2] - 2, yPosition + 5.5, {align: 'right'});
+        doc.text('Amount', col4X + colWidths[3] - 2, yPosition + 5.5, {align: 'right'});
+        yPosition += 8;
+        doc.setFont('helvetica', 'normal');
+    };
+    const drawTableFrame = () => {
+        doc.setDrawColor(221, 221, 221);
+        doc.rect(tableStartX, tableStartY, tableWidth, yPosition - tableStartY);
+        let x = tableStartX;
+        for (let i = 0; i < colWidths.length - 1; i++) {
+            x += colWidths[i];
+            doc.line(x, tableStartY, x, yPosition);
+        }
+    };
+    const tablePageBottom = doc.internal.pageSize.getHeight() - margin;
 
-    yPosition += 8;
+    // Table header
+    drawTableHeader();
 
     // Table rows
-    doc.setFont('helvetica', 'normal');
     invoiceData.items.forEach((item, index) => {
         // Calculate dynamic row height based on description text wrapping
         const descriptionLines = doc.splitTextToSize(item.description, colWidths[0] - 4);
         const minRowHeight = 8;
         const lineHeight = 5;
         const rowHeight = Math.max(minRowHeight, descriptionLines.length * lineHeight + 4);
+
+        // Next page when this row would cross the bottom margin.
+        if (yPosition + rowHeight > tablePageBottom && index > 0) {
+            drawTableFrame();
+            doc.addPage();
+            yPosition = margin;
+            tableStartY = yPosition;
+            drawTableHeader();
+        }
 
         // Alternate row background
         if (index % 2 === 1) {
@@ -484,20 +506,16 @@ function generatePDFCore(invoiceData: InvoiceData, signatureData?: SignatureData
         yPosition += rowHeight;
     });
 
-    // Table border
-    doc.setDrawColor(221, 221, 221);
-    doc.rect(tableStartX, tableStartY, tableWidth, yPosition - tableStartY);
-
-    // Vertical lines for table
-    let currentX = tableStartX;
-    for (let i = 0; i < colWidths.length - 1; i++) {
-        currentX += colWidths[i];
-        doc.line(currentX, tableStartY, currentX, yPosition);
-    }
+    // Table border + vertical lines (for the last page's part of the table)
+    drawTableFrame();
 
     yPosition += 15;
 
-    // Totals section
+    // Totals section (ak-adlq: moved to the next page when it wouldn't fit, ~30mm)
+    if (yPosition + 30 > tablePageBottom) {
+        doc.addPage();
+        yPosition = margin + 5;
+    }
     const totalsX = pageWidth - margin - 60;
 
     doc.setFontSize(10);

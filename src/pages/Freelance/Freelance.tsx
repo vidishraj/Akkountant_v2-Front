@@ -322,7 +322,7 @@ const Freelance = () => {
                                 onClick={() => setActiveTopTab(tab.key)}
                             >
                                 <i className={`ph ${tab.icon}`} aria-hidden/>
-                                <span>{tab.label}</span>
+                                <span className={styles.segTabLabel}>{tab.label}</span>
                                 {tab.key === "invoices" && overdueCount !== null && overdueCount > 0 && (
                                     <span
                                         className={styles.tabBadge}
