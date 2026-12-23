@@ -1017,6 +1017,37 @@ $m-bad: oklch(0.74 0.15 25);
   text-align: right;
 }
 
+// ak-dxx5 (TS-4): at tablet width (721-1100px) the 900px table scrolls inside
+// its wrapper and the Actions column started off-screen. Keep Actions pinned to
+// the right edge while the other columns scroll under it (Jobs dialog pattern).
+// Under 720px the rows are cards (ak-adlq), so this stops there.
+@media (min-width: 721px) and (max-width: 1100px) {
+  .table th:last-child,
+  .table td.cActions {
+    position: sticky;
+    right: 0;
+    z-index: 1;
+    background: var(--color-bg);
+    // Nocturne paints the row rule on the <tr> background, which this opaque
+    // cell covers, so it repaints its own bottom rule.
+    box-shadow:
+      -1px 0 0 var(--color-divider),
+      inset 0 -1px 0 color-mix(in srgb, var(--color-text) 8%, transparent);
+  }
+
+  .table th:last-child {
+    box-shadow: -1px 0 0 var(--color-divider), inset 0 -1px 0 var(--color-divider);
+  }
+
+  .table tbody tr:hover td.cActions {
+    background: color-mix(in srgb, var(--color-text) 4%, var(--color-bg));
+  }
+
+  .table .rowSelected td.cActions {
+    background: color-mix(in srgb, var(--color-accent) 6%, var(--color-bg));
+  }
+}
+
 // ak-adlq (mobile S-C3): under 720px each invoice is a card (no 900px table,
 // no sideways scroll). Same markup; the cells are placed by grid area.
 //   [sel] number           amount
