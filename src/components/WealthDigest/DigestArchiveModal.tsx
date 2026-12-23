@@ -6,6 +6,7 @@ import {
 } from "../../services/wealthDigestService";
 import useModalA11y from "../../hooks/useModalA11y.ts";
 import style from "./WealthDigest.module.scss";
+import {recentIstDays} from "../../utils/istDate.ts";
 
 interface DigestArchiveModalProps {
     open: boolean;
@@ -15,15 +16,10 @@ interface DigestArchiveModalProps {
 
 const HISTORY_DAYS = 30;
 
+// ak-71dv: IST days. The old toISOString() list was UTC days, so from 00:00
+// to 05:30 IST it started at yesterday and today's digest was missing.
 function buildDateOptions(): string[] {
-    const out: string[] = [];
-    const today = new Date();
-    for (let i = 0; i < HISTORY_DAYS; i++) {
-        const d = new Date(today);
-        d.setDate(today.getDate() - i);
-        out.push(d.toISOString().slice(0, 10));
-    }
-    return out;
+    return recentIstDays(HISTORY_DAYS);
 }
 
 /**

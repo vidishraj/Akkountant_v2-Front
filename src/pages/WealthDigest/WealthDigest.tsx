@@ -50,6 +50,7 @@ import {
   signedMoney,
 } from "../../components/WealthDigest/formatters.ts";
 import wdStyle from "../../components/WealthDigest/WealthDigest.module.scss";
+import {istDayKey, shiftDayKey} from "../../utils/istDate.ts";
 
 const SNOOZE_LOCAL_KEY = "wealthDigestSnoozedUntil";
 const ACTION_DONE_LOCAL_KEY_PREFIX = "wealthDigestActionsDone:";
@@ -100,9 +101,7 @@ const ALLOCATION_LABELS: Record<string, string> = {
  * the current day's digest was rendering below.
  */
 function todayInIST(): string {
-  return new Date().toLocaleDateString("en-CA", {
-    timeZone: "Asia/Kolkata",
-  });
+  return istDayKey();
 }
 
 /**
@@ -377,9 +376,8 @@ const WealthDigest = () => {
   // keys older than the archive window — bounded namespace + free
   // housekeeping on the one guaranteed mount surface for this feature.
   useEffect(() => {
-    const cutoff = new Date();
-    cutoff.setDate(cutoff.getDate() - ACTION_DONE_TTL_DAYS);
-    sweepStaleActionDoneKeys(cutoff.toISOString().slice(0, 10));
+    // ak-71dv: IST day keys (the action-done keys are digest dates).
+    sweepStaleActionDoneKeys(shiftDayKey(istDayKey(), -ACTION_DONE_TTL_DAYS));
     // Shared open-issue count (Home strip + header bell use the same store).
     void refreshReconIssuesCount();
   }, []);
