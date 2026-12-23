@@ -126,8 +126,12 @@ const MEMO_MASK = {memo: true, keepFirst4: true} as const;
 
 // ak-3qom: shown in place of any amount while "Hide amounts" is on.
 const AMOUNT_MASK = "₹ ••••";
-/** Design isWide: from here the transaction detail docks beside the page. */
-const DOCK_MIN_WIDTH = 900;
+/**
+ * Up to here the page uses the mobile layout: the rail is an overlay and the
+ * transaction detail overlays the page; wider, the rail is a column and the
+ * detail docks (ak-fbvd: one breakpoint for both; matches the SCSS 1000px).
+ */
+const MOBILE_MAX_WIDTH = 1000;
 const CLR_GAIN = "oklch(0.80 0.13 155)";
 const CLR_LOSS = "oklch(0.74 0.15 25)";
 
@@ -686,20 +690,17 @@ const Transactions = () => {
 
     // Client-side mobile detection via resize — drops MUI's useMediaQuery.
     const [isMobile, setIsMobile] = useState<boolean>(
-        typeof window !== "undefined" ? window.innerWidth <= 1000 : false,
-    );
-    // ak-71dv slice 8: design isWide (900px+) docks the detail panel.
-    const [isWide, setIsWide] = useState<boolean>(
-        typeof window !== "undefined" ? window.innerWidth >= DOCK_MIN_WIDTH : false,
+        typeof window !== "undefined" ? window.innerWidth <= MOBILE_MAX_WIDTH : false,
     );
     useEffect(() => {
-        const onResize = () => {
-            setIsMobile(window.innerWidth <= 1000);
-            setIsWide(window.innerWidth >= DOCK_MIN_WIDTH);
-        };
+        const onResize = () => setIsMobile(window.innerWidth <= MOBILE_MAX_WIDTH);
         window.addEventListener("resize", onResize);
         return () => window.removeEventListener("resize", onResize);
     }, []);
+    // ak-fbvd: ONE breakpoint. The detail docks only in the desktop layout;
+    // at 900-1000px it used to dock while the rail was the mobile overlay,
+    // so both panels could be open at once.
+    const isWide = !isMobile;
 
     // The page reserves the docked panel's width while it is open.
     const detailDocked = isWide && detailTx !== null;

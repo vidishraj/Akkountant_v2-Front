@@ -70,7 +70,7 @@ interface Props {
     /** ak-bgbh: page-level "Hide amounts" — amounts render as ₹••••. */
     amountsHidden?: boolean;
     /**
-     * ak-71dv slice 8: wide screens (design isWide, 900px+) dock the panel
+     * ak-71dv slice 8: the desktop layout (wider than 1000px, ak-fbvd) docks the panel
      * beside the page instead of overlaying it: no backdrop, not modal, the
      * ledger stays usable (arrow keys keep moving the selection).
      */

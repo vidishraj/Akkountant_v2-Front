@@ -26,15 +26,11 @@
 
 /* ak-f5vf: full-width top stack (omni → toggle → filters → tiles). */
 /* ak-71dv slice 8: the transaction detail is docked (fixed, 380px) on the
-   right from 900px; the page keeps its content clear of it. */
+   right above 1000px (ak-fbvd: same breakpoint as the rail); the page keeps its content clear of it. */
 $dock-w: 380px;
 
 .pageDocked {
     padding-right: calc(28px + #{$dock-w});
-
-    @media (max-width: 1000px) {
-        padding-right: calc(14px + #{$dock-w});
-    }
 
     /* Too narrow for ledger + rail beside the panel: the rail drops below. */
     @media (max-width: 1480px) {
