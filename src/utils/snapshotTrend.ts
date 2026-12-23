@@ -246,10 +246,15 @@ export function trendRangeStart(range: {days: number; years?: number}, now: Date
 export const daysBetween = (a: string, b: string): number => dayNo(b) - dayNo(a);
 
 /** Shared copy for the trend charts (landing, digest). */
-export const TREND_GAP_NOTE = "Dashed = days an asset had no price, left out (never filled in)";
+// ak-71dv: design wording (Akkountant Redesign.dc.html Investments / Digest).
+export const TREND_GAP_NOTE = "Dashed breaks = omitted days (incomplete prices), never filled in";
+/** Investments landing (design R:115). */
 export const TREND_EMPTY_HINT =
-    "One snapshot of every asset is taken each night. The line appears once two complete days exist; "
-    + "a day where any asset had no price is left out, not filled in.";
+    "One snapshot is taken each day. The line appears once two complete days exist; "
+    + "days with a missing price are left out, not filled in.";
+/** Wealth Digest trend card (design R:659). */
+export const TREND_EMPTY_HINT_DIGEST =
+    "The trend appears once two complete days are recorded. It fills in meaningfully after about 30.";
 
 /** Live summary key → snapshot investmentType (InvestmentSnapshotTask names). */
 export const SNAPSHOT_TYPE: Record<string, string> = {

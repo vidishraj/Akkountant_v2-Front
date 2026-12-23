@@ -126,7 +126,7 @@ const InvoiceSigner = () => {
             } else {
                 const url = uploadedSignatureUrl(list, uploadResponse);
                 if (url) setSelectedSignature(url);
-                setPayload({type: "success", message: "Signature uploaded successfully!"});
+                setPayload({type: "success", message: "Signature uploaded"});
             }
         } catch (error) {
             setPayload({type: "error", message: "Failed to upload signature to server"});
@@ -305,7 +305,7 @@ const InvoiceSigner = () => {
                     <div className={ownStyles.placeRow}>
                         {/* F30: placement panel (mm) + legal note + Apply. */}
                         <div className={ownStyles.placeCard}>
-                            <span className={ownStyles.cardTitle}>Place signature</span>
+                            <span className={ownStyles.cardTitle}>Signature placement</span>
                             <span className={ownStyles.hint}>Drag the signature on the page, or type exact values.</span>
                             <span className={ownStyles.sub}>Position (mm)</span>
                             <div className={ownStyles.two}>
@@ -341,7 +341,7 @@ const InvoiceSigner = () => {
                 ) : (
                     <div className={ownStyles.cantPlace}>
                         {!selectedSignature
-                            ? 'Add or pick a signature in the library to place it.'
+                            ? 'Pick or add a signature from the library first.'
                             : 'Select an invoice to place your signature.'}
                     </div>
                 )}

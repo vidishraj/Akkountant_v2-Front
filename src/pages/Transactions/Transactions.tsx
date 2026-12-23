@@ -141,6 +141,8 @@ interface NocturnePagerProps {
     rowsPerPage: number;
     onPageChange: (page: number) => void;
     onRowsPerPageChange: (rows: number) => void;
+    /** ak-71dv: the design says "Rows per page" on the ledger, "Rows" on Statements. */
+    rowsLabel?: string;
 }
 
 const NocturnePager: React.FC<NocturnePagerProps> = ({
@@ -149,6 +151,7 @@ const NocturnePager: React.FC<NocturnePagerProps> = ({
     rowsPerPage,
     onPageChange,
     onRowsPerPageChange,
+    rowsLabel = 'Rows',
 }) => {
     const totalPages = Math.max(1, Math.ceil(count / Math.max(rowsPerPage, 1)));
     const curPage = Math.min(page, totalPages - 1);
@@ -157,7 +160,7 @@ const NocturnePager: React.FC<NocturnePagerProps> = ({
     return (
         <div className={style.pager}>
             <label className={style.pagerSize}>
-                <span>Rows</span>
+                <span>{rowsLabel}</span>
                 <select
                     value={rowsPerPage}
                     onChange={(e) => onRowsPerPageChange(Number(e.target.value) || 100)}
@@ -1030,7 +1033,7 @@ const Transactions = () => {
                     </div>
                 )}
                 <div className={style.heroTile}>
-                    <span className={style.heroLabel}>In · {period}{doubleCountTag}</span>
+                    <span className={style.heroLabel}>Credit · in · {period}{doubleCountTag}</span>
                     <span className={style.heroValue} style={{color: amountsHidden ? undefined : CLR_GAIN}}>
                         {amountsHidden ? AMOUNT_MASK : `+₹${formatCompact(Math.abs(credit))}`}
                     </span>
@@ -1039,7 +1042,7 @@ const Transactions = () => {
                     </span>
                 </div>
                 <div className={style.heroTile}>
-                    <span className={style.heroLabel}>Out · {period}{doubleCountTag}</span>
+                    <span className={style.heroLabel}>Debit · out · {period}{doubleCountTag}</span>
                     <span className={style.heroValue} style={{color: amountsHidden ? undefined : CLR_LOSS}}>
                         {amountsHidden ? AMOUNT_MASK : `−₹${formatCompact(Math.abs(debit))}`}
                     </span>
@@ -1052,7 +1055,7 @@ const Transactions = () => {
                         <i className="ph ph-funnel" aria-hidden="true"/>
                         {scopeLabel}
                     </span>
-                    <span className={style.heroScopeNote}>In / out follow the filters above</span>
+                    <span className={style.heroScopeNote}>Totals follow the filters above</span>
                     {/* ak-r4p7 / ak-phvh → ak-0ziu: net cash flow is secondary now (not a balance). */}
                     <span className={style.heroScopeNote} title={NET_FLOW_HINT}>
                         Net cash flow:{" "}
@@ -1236,6 +1239,7 @@ const Transactions = () => {
                     rowsPerPage={state.limit}
                     onPageChange={(p) => dispatch({type: "SET_PAGE", payload: p})}
                     onRowsPerPageChange={(r) => dispatch({type: "SET_LIMIT", payload: r})}
+                    rowsLabel="Rows per page"
                 />
             </div>
         </section>
@@ -1320,7 +1324,7 @@ const Transactions = () => {
                                             link.setAttribute("download", file.fileName);
                                             document.body.appendChild(link);
                                             link.click();
-                                            setPayload({message: "Download started successfully", type: "success"});
+                                            setPayload({message: "Download started", type: "success"});
                                             document.body.removeChild(link);
                                         })
                                         .catch(() => {

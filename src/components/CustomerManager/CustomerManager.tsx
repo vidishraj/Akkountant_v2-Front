@@ -459,7 +459,7 @@ const CustomerManager = () => {
                             <span>Destructive action</span>
                         </div>
                         <div className={ownStyles.confirmTitle}>
-                            Delete customer "{deleteConfirmCustomer.name}"?
+                            Delete {deleteConfirmCustomer.name}?
                         </div>
                         <div className={ownStyles.confirmBody}>
                             {/* ak-9k2h: design copy (Freelance.dc.html delCust). True since
@@ -474,7 +474,7 @@ const CustomerManager = () => {
                                 className="btn btn-secondary"
                                 onClick={() => setDeleteConfirmCustomer(null)}
                             >
-                                Cancel
+                                Keep
                             </button>
                             <button
                                 type="button"

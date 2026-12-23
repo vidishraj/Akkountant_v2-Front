@@ -122,7 +122,7 @@ const DocumentSigner = () => {
             } else {
                 const url = uploadedSignatureUrl(list, resp);
                 if (url) setSelectedSignature(url);
-                setPayload({type: "success", message: "Signature uploaded!"});
+                setPayload({type: "success", message: "Signature uploaded"});
             }
         } catch {
             setPayload({type: "error", message: "Failed to upload signature"});
@@ -408,8 +408,8 @@ const DocumentSigner = () => {
                 ) : (
                     <div className={ownStyles.cantPlace}>
                         {!selectedSignature
-                            ? 'Add or pick a signature in the library to place it.'
-                            : 'Choose a PDF to place your signature.'}
+                            ? 'Pick or add a signature from the library first.'
+                            : 'Upload a PDF to place your signature.'}
                     </div>
                 )}
             </section>

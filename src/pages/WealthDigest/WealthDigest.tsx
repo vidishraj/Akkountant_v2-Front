@@ -470,7 +470,7 @@ const WealthDigest = () => {
     until.setHours(until.getHours() + 24);
     try {
       localStorage.setItem(SNOOZE_LOCAL_KEY, until.toISOString());
-      setSnackbarMessage("Notifications snoozed for 24 hours");
+      setSnackbarMessage("Notifications snoozed for 24h");
     } catch {
       setSnackbarMessage("Couldn't save snooze setting");
     }
@@ -791,7 +791,7 @@ const WealthDigest = () => {
                 <div className={wdStyle.sectionEmpty}>
                   <i className="ph ph-newspaper" aria-hidden />
                   <span>
-                    No market context in this digest. Once the digest is web-grounded,
+                    No market context in today's digest. Once the digest is web-grounded,
                     each item here links to its source.
                   </span>
                 </div>

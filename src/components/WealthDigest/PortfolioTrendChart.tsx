@@ -4,7 +4,7 @@ import {useAllAssetTrend} from "../../hooks/useAllAssetTrend";
 import {formatCompact} from "./formatters";
 import {useAmountsHidden} from "../../contexts/PrivacyContext";
 import style from "./WealthDigest.module.scss";
-import {TREND_EMPTY_HINT, TREND_GAP_NOTE} from "../../utils/snapshotTrend";
+import {TREND_EMPTY_HINT_DIGEST, TREND_GAP_NOTE} from "../../utils/snapshotTrend";
 
 interface PortfolioTrendChartProps {
     days?: number;
@@ -143,7 +143,7 @@ const PortfolioTrendChart: React.FC<PortfolioTrendChartProps> = ({days = 90}) =>
                     <div className={style.widgetPlaceholder}>
                         Building your history
                         <span className={style.widgetPlaceholderHint}>
-                            {TREND_EMPTY_HINT}
+                            {TREND_EMPTY_HINT_DIGEST}
                         </span>
                     </div>
                 ) : (

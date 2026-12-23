@@ -203,10 +203,10 @@ const InvoiceFormTab = ({
         if (!data.from?.name) errs.push('Sender name is required');
         if (!data.to?.name) errs.push('Recipient name is required');
         if (!data.currency) errs.push('Currency is required');
-        if (!data.customerId && !unlinkedEditRef.current) errs.push('Please select a customer');
+        if (!data.customerId && !unlinkedEditRef.current) errs.push('Select a customer');
 
         if (!data.items || data.items.length === 0) {
-            errs.push('At least one line item is required');
+            errs.push('Add at least one line item with a description');
         } else {
             data.items.forEach((item, i) => {
                 if (!item.description) errs.push(`Item ${i + 1}: description is required`);
@@ -1048,7 +1048,7 @@ const InvoiceFormTab = ({
                 <aside className={formStyles.rail}>
                     <span className={formStyles.kicker}>Summary</span>
                     <span className={formStyles.railNo}>{formData.invoiceNumber || '—'}</span>
-                    <span className={formStyles.railClient}>{formData.to.company || formData.to.name || 'No customer selected'}</span>
+                    <span className={formStyles.railClient}>{formData.to.company || formData.to.name || 'No customer yet'}</span>
                     <span className={formStyles.railTotal}>{money(formData.total)}</span>
                     <span className={formStyles.railMeta}>
                         {formData.items.length} line{formData.items.length === 1 ? '' : 's'} · status {formData.status || 'draft'}

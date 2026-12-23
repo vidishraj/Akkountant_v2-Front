@@ -655,7 +655,7 @@ const InvoiceManager = ({
                             No invoices match these filters.{' '}
                             <button type="button" className={ownStyles.linkBtn} onClick={clearAllFilters}>Clear filters</button>
                         </>
-                    ) : 'No invoices yet. Create your first invoice!'}
+                    ) : 'No invoices found. Create your first invoice!'}
                 </div>
             ) : (
                 <div className={ownStyles.tableWrap}>
@@ -995,7 +995,7 @@ const InvoiceManager = ({
                         </div>
                         <div className={ownStyles.confirmTitle}>
                             {deleteConfirm.kind === 'single'
-                                ? `Delete invoice ${deleteConfirm.invoice.invoiceNumber}?`
+                                ? `Delete ${deleteConfirm.invoice.invoiceNumber}?`
                                 : `Delete ${deleteConfirm.count} selected invoices?`}
                         </div>
                         <div className={ownStyles.confirmBody}>
@@ -1009,7 +1009,7 @@ const InvoiceManager = ({
                                 className="btn btn-secondary"
                                 onClick={() => setDeleteConfirm(null)}
                             >
-                                Cancel
+                                Keep it
                             </button>
                             <button
                                 type="button"
