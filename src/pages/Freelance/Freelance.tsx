@@ -1,4 +1,5 @@
-import {useCallback, useEffect, useState} from "react";
+import {useCallback, useEffect, useRef, useState} from "react";
+import {useLocation} from "react-router-dom";
 import FreelanceDashboard from "../../components/FreelanceDashboard/FreelanceDashboard";
 import InvoiceCreator from "../../components/InvoiceCreator/InvoiceCreator";
 import InvoiceManager from "../../components/InvoiceManager/InvoiceManager";
@@ -12,6 +13,7 @@ import {FreelanceDashboard as DashboardData, InvoiceData} from "../../utils/inte
 import {fetchFreelanceDashboard} from "../../services/freelanceService";
 import styles from "./Freelance.module.scss";
 import {readStatusCounts} from "../../utils/invoiceCounts";
+import {freelanceStateFromSearch, type InvoiceSubType, type TopTabType} from "../../utils/freelanceUrl.ts";
 import {useMainAssistantMutations} from "../../hooks/useMainAssistantMutations.ts";
 
 /**
@@ -52,8 +54,6 @@ import {useMainAssistantMutations} from "../../hooks/useMainAssistantMutations.t
  * immediately user-visible and safe.
  */
 
-type TopTabType = "dashboard" | "invoices" | "export" | "customers" | "settings";
-type InvoiceSubType = "create" | "manage" | "signer" | "docsigner";
 
 interface TopTabDef {
     key: TopTabType;
@@ -83,34 +83,35 @@ const INVOICE_SUBS: InvoiceSubDef[] = [
     {key: "docsigner", label: "Sign doc", icon: "ph-file-text"},
 ];
 
-const TOP_TAB_KEYS: TopTabType[] = ["dashboard", "invoices", "export", "customers", "settings"];
-const INVOICE_SUB_KEYS: InvoiceSubType[] = ["create", "manage", "signer", "docsigner"];
-
-const isTopTab = (v: unknown): v is TopTabType =>
-    typeof v === "string" && (TOP_TAB_KEYS as string[]).includes(v);
-const isInvoiceSub = (v: unknown): v is InvoiceSubType =>
-    typeof v === "string" && (INVOICE_SUB_KEYS as string[]).includes(v);
-
 /**
  * Read initial state from URL. Called once at mount time via `useState`
- * initializer. Explicit `?tab=` wins; otherwise a `?sub=` implies
- * `?tab=invoices`.
+ * initializer.
  */
 function readInitialStateFromUrl(): {top: TopTabType; sub: InvoiceSubType} {
     if (typeof window === "undefined") return {top: "dashboard", sub: "create"};
-    const params = new URLSearchParams(window.location.search);
-    const rawSub = params.get("sub");
-    const sub = isInvoiceSub(rawSub) ? rawSub : "create";
-    const rawTop = params.get("tab");
-    if (isTopTab(rawTop)) return {top: rawTop, sub};
-    if (isInvoiceSub(rawSub)) return {top: "invoices", sub};
-    return {top: "dashboard", sub};
+    return freelanceStateFromSearch(window.location.search);
 }
 
 const Freelance = () => {
     const initial = readInitialStateFromUrl();
     const [activeTopTab, setActiveTopTab] = useState<TopTabType>(initial.top);
     const [invoiceSub, setInvoiceSub] = useState<InvoiceSubType>(initial.sub);
+
+    // ak-nzm7 P2-3: an in-app navigation to /freelance while it's open (a
+    // tapped notification via PushBridge, a link) doesn't remount the page,
+    // so follow the new ?tab/?sub. Keyed on location.key, not search: the
+    // URL sync below uses history.replaceState, which the router never sees,
+    // so its search can be stale and a link back to the original tab would
+    // otherwise look unchanged. The mount render already read the URL.
+    const location = useLocation();
+    const seenNavKey = useRef(location.key);
+    useEffect(() => {
+        if (location.key === seenNavKey.current) return;
+        seenNavKey.current = location.key;
+        const next = freelanceStateFromSearch(location.search);
+        setActiveTopTab(next.top);
+        setInvoiceSub(next.sub);
+    }, [location.key, location.search]);
 
     const [editingInvoiceId, setEditingInvoiceId] = useState<string | undefined>(undefined);
     const [duplicatingInvoiceData, setDuplicatingInvoiceData] = useState<InvoiceData | undefined>(undefined);
@@ -156,7 +157,9 @@ const Freelance = () => {
         const url = window.location.pathname
             + (next ? `?${next}` : "")
             + window.location.hash;
-        window.history.replaceState({}, "", url);
+        // Keep the router's history state (its key): the in-place navigation
+        // effect above tells navigations apart by location.key.
+        window.history.replaceState(window.history.state, "", url);
     }, [activeTopTab, invoiceSub]);
 
     // ak-zyli: cross-tab navigation helper used by every setActiveTab

@@ -1,0 +1,42 @@
+// Checks for ak-nzm7 P2-3 (utils/freelanceUrl.ts + Freelance's in-place navigation). No test runner:
+//   npx esbuild src/utils/freelanceUrl.check.ts --bundle --platform=node --format=esm \
+//     --outfile=/tmp/freelanceUrl.check.mjs && node /tmp/freelanceUrl.check.mjs
+// Run from the repo root.
+import {readFileSync} from "node:fs";
+import {freelanceStateFromSearch} from "./freelanceUrl.ts";
+
+let failures = 0;
+const check = (label: string, got: unknown, want: unknown): void => {
+    const ok = JSON.stringify(got) === JSON.stringify(want);
+    if (ok) { console.log(`ok   ${label}`); return; }
+    failures += 1;
+    console.log(`FAIL ${label}: got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
+};
+
+check("no params → dashboard", freelanceStateFromSearch(""), {top: "dashboard", sub: "create"});
+check("?tab=customers", freelanceStateFromSearch("?tab=customers"), {top: "customers", sub: "create"});
+check("?tab=invoices&sub=manage", freelanceStateFromSearch("?tab=invoices&sub=manage"), {top: "invoices", sub: "manage"});
+check("?sub alone implies invoices", freelanceStateFromSearch("?sub=signer"), {top: "invoices", sub: "signer"});
+check("explicit tab wins over sub", freelanceStateFromSearch("?tab=export&sub=manage"), {top: "export", sub: "manage"});
+check("unknown tab → dashboard", freelanceStateFromSearch("?tab=nope"), {top: "dashboard", sub: "create"});
+check("unknown sub → create", freelanceStateFromSearch("?tab=invoices&sub=nope"), {top: "invoices", sub: "create"});
+check("other params ignored", freelanceStateFromSearch("?x=1&tab=settings"), {top: "settings", sub: "create"});
+
+const src = readFileSync("src/pages/Freelance/Freelance.tsx", "utf8");
+check("mount still reads the URL via the shared parser",
+    /function readInitialStateFromUrl[\s\S]*?return freelanceStateFromSearch\(window\.location\.search\);/.test(src), true);
+const i = src.indexOf("const seenNavKey = useRef(location.key);");
+const effect = i < 0 ? "" : src.slice(i, src.indexOf("}, [location.key, location.search]);", i) + 40);
+check("in-place navigation effect exists", i >= 0, true);
+check("keyed on location.key (search can be stale after replaceState)",
+    /if \(location\.key === seenNavKey\.current\) return;\s*seenNavKey\.current = location\.key;/.test(effect), true);
+check("applies tab and sub from the new URL",
+    /const next = freelanceStateFromSearch\(location\.search\);\s*setActiveTopTab\(next\.top\);\s*setInvoiceSub\(next\.sub\);/.test(effect), true);
+check("URL sync keeps the router's history state",
+    src.includes('window.history.replaceState(window.history.state, "", url);') && !src.includes('replaceState({}, ""'), true);
+
+if (failures > 0) {
+    console.log(`\n${failures} freelanceUrl check(s) FAILED`);
+    process.exit(1);
+}
+console.log("\nAll freelanceUrl checks passed");
