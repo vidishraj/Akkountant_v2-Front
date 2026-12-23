@@ -55,6 +55,15 @@ for (const [file, cls] of [
     check(`page sticky .${cls} sits below the header`, new RegExp(`\\.${cls}\\s*{[^}]*top:\\s*var\\(--app-sticky-top`).test(read(file)));
 }
 
+// ak-91tv: the Transactions phone/tablet sidebar overlay is viewport-tall.
+// .sidebar has align-self: start (sticky desktop rail); on the fixed overlay
+// that sizes it to its content, past the viewport, with no way to scroll.
+const txScss = read("src/pages/Transactions/Transaction.module.scss");
+const sidebarMobileRule = /\.sidebarMobile\s*{([^}]*)}/.exec(txScss)?.[1] ?? "";
+check("tx sidebar overlay: fixed with top+bottom insets", /position:\s*fixed/.test(sidebarMobileRule) && /inset:\s*0 0 0 auto/.test(sidebarMobileRule));
+check("tx sidebar overlay: align-self stretch (not content-tall)", /align-self:\s*stretch/.test(sidebarMobileRule));
+check("tx sidebar overlay scrolls inside", /overflow-y:\s*auto/.test(sidebarMobileRule));
+
 const main = read("src/main.tsx");
 const iIndex = main.indexOf('import "./index.css"');
 const iBase = main.indexOf('import "./styles/mobile-baseline.css"');
