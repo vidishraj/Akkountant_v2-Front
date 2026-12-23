@@ -1,801 +1,268 @@
-.activeRunsSection {
-  padding: 12px 16px 0;
+/* Jobs Management. ak-71dv slice 7: body styles per AccountMenu.dc.html ›
+ * Jobs (2026-11-24 export). The dialog chrome (backdrop, 880px panel,
+ * header, full screen on phones) is AccountDialogShell. */
+
+$ok: oklch(0.80 0.13 155);
+$warn: oklch(0.80 0.13 85);
+$loss: oklch(0.74 0.15 25);
+
+/* ── Header controls (inside the shell header) ── */
+.headActions {
   display: flex;
-  flex-direction: column;
+  align-items: center;
   gap: 8px;
 }
 
-.activeRunCard {
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-accent);
-  border-left: 4px solid var(--color-accent);
-  border-radius: 8px;
-  padding: 12px 16px;
+.jobSelect {
+  width: 190px;
+  min-height: 32px;
+  font-size: 12.5px;
 }
 
-.cardList {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 16px;
-  overflow-y: auto;
-  flex: 1;
-}
-
-.jobCard {
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-divider);
-  border-radius: 10px;
-  padding: 16px;
-  transition: border-color 0.2s;
-
-  &:hover {
-    border-color: var(--color-neutral-700);
-  }
-}
-
-.cardHeader {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 12px;
-}
-
-.jobTitle {
-  color: var(--color-text);
-  font-weight: 600;
-  font-size: 0.95rem;
-}
-
-.healthBadge {
-  font-size: 11px;
-  font-weight: 600;
-  padding: 2px 10px;
-  border-radius: 12px;
+.runBtn {
+  font-size: 12.5px;
   white-space: nowrap;
 }
 
-.healthy {
-  background-color: color-mix(in srgb, oklch(0.80 0.13 155) 15%, transparent);
-  color: oklch(0.80 0.13 155);
+@media (max-width: 600px) {
+  /* The header wraps: controls take their own full-width row. */
+  .headActions {
+    order: 10;
+    flex: 1 1 100%;
+  }
+
+  .jobSelect {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
 }
 
-.degraded {
-  background-color: color-mix(in srgb, oklch(0.80 0.13 85) 15%, transparent);
-  color: oklch(0.80 0.13 85);
-}
-
-.critical {
-  background-color: color-mix(in srgb, oklch(0.74 0.15 25) 15%, transparent);
-  color: oklch(0.74 0.15 25);
-}
-
-.down {
-  background-color: color-mix(in srgb, oklch(0.74 0.15 25) 20%, transparent);
-  color: oklch(0.74 0.15 25);
-}
-
-.idle {
-  background-color: color-mix(in srgb, var(--color-neutral-500) 15%, transparent);
-  color: var(--color-neutral-500);
-}
-
-/* Day-by-day timeline bar */
-.timelineBar {
+/* ── Run rows ── */
+.runRow {
   display: flex;
-  gap: 2px;
-  align-items: flex-end;
-  height: 34px;
-  border-radius: 6px;
-  overflow: hidden;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  font-size: 13px;
 }
 
-.dayCell {
+.runTitle {
   flex: 1;
   min-width: 0;
-  height: 100%;
-  border-radius: 3px;
-  cursor: pointer;
-  transition: filter 0.15s, transform 0.15s;
-  position: relative;
-
-  &:hover {
-    filter: brightness(1.4);
-    transform: scaleY(1.15);
-    z-index: 1;
-  }
-}
-
-.dayCellEmpty {
-  background-color: var(--color-neutral-900);
-}
-
-.dayCellCompleted {
-  background-color: oklch(0.80 0.13 155);
-}
-
-.dayCellPending {
-  background-color: oklch(0.80 0.13 85);
-}
-
-.dayCellOverdue {
-  background-color: oklch(0.74 0.15 25);
-}
-
-.dayCellFailed {
-  background-color: oklch(0.60 0.25 300);
-}
-
-/* ak-4vsp: 'Deferred' (AI usage limit, retried later) — muted slate, never a failure colour. */
-.dayCellDeferred {
-  background-color: oklch(0.72 0.06 250);
-}
-
-.dayCellMixed {
-  /* For days with mixed statuses — use a gradient */
-  background: linear-gradient(to top, oklch(0.74 0.15 25) 0%, oklch(0.80 0.13 85) 50%, oklch(0.80 0.13 155) 100%);
-}
-
-.timelineLabels {
   display: flex;
-  justify-content: space-between;
-  margin-top: 4px;
-  font-size: 10px;
-  color: var(--color-neutral-600);
+  flex-direction: column;
+  gap: 2px;
 }
 
-/* Tooltip overlay */
-.dayTooltip {
-  position: absolute;
-  bottom: calc(100% + 6px);
-  left: 50%;
-  transform: translateX(-50%);
-  background: var(--color-bg);
-  border: 1px solid var(--color-divider);
-  border-radius: 6px;
-  padding: 6px 10px;
-  white-space: nowrap;
-  font-size: 11px;
-  color: var(--color-text);
-  z-index: 10;
-  pointer-events: none;
-
-  &::after {
-    content: '';
-    position: absolute;
-    top: 100%;
-    left: 50%;
-    transform: translateX(-50%);
-    border: 4px solid transparent;
-    border-top-color: var(--color-divider);
-  }
-}
-
-.tooltipDate {
-  font-weight: 600;
-  margin-bottom: 3px;
+.runError {
+  font-size: 12px;
   color: var(--color-neutral-400);
+  overflow-wrap: anywhere;
 }
 
-.tooltipRow {
-  display: flex;
-  align-items: center;
-  gap: 5px;
+.runRunning { color: $warn; }
+.runDone { color: $ok; }
+.runFailed { color: $loss; }
+.runWaiting { color: var(--color-neutral-400); }
+
+i.runRunning {
+  animation: spin 1s linear infinite;
 }
 
-.tooltipDot {
-  width: 6px;
-  height: 6px;
-  border-radius: 2px;
-  flex-shrink: 0;
+@keyframes spin {
+  to { transform: rotate(360deg); }
 }
 
-.cardFooter {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  color: var(--color-neutral-500);
-  font-size: 0.8rem;
-  margin-top: 10px;
+@media (prefers-reduced-motion: reduce) {
+  i.runRunning { animation: none; }
 }
 
-.footerItem {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-/* ak-4vsp: "N waiting · AI limit" footer chip (a button: opens the Deferred list). */
-.deferredCount {
-  appearance: none;
-  border: 0;
-  background: none;
-  padding: 0;
-  font: inherit;
-  color: var(--color-neutral-400);
-  cursor: pointer;
-
-  &:hover { color: var(--color-neutral-200); }
-  &:focus-visible { outline: 2px solid var(--color-accent-500); outline-offset: 2px; border-radius: 2px; }
-}
-
-.successRate {
-  font-weight: 600;
-}
-
-.priorityPill {
-  font-size: 11px;
-  font-weight: 600;
-  padding: 2px 8px;
-  border-radius: 10px;
-}
-
-.priorityHigh {
-  background-color: color-mix(in srgb, oklch(0.74 0.15 25) 15%, transparent);
-  color: oklch(0.74 0.15 25);
-}
-
-.priorityMedium {
-  background-color: color-mix(in srgb, oklch(0.80 0.13 85) 15%, transparent);
-  color: oklch(0.80 0.13 85);
-}
-
-.priorityLow {
-  background-color: color-mix(in srgb, var(--color-neutral-500) 15%, transparent);
-  color: var(--color-neutral-500);
-}
-
+/* ── Legend ── */
 .legend {
   display: flex;
-  gap: 12px;
-  margin-top: 6px;
+  gap: 14px;
   flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--color-neutral-400);
 }
 
 .legendItem {
   display: flex;
   align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  color: var(--color-neutral-500);
-  cursor: pointer;
-  padding: 2px 4px;
-  border-radius: 4px;
-  transition: background-color 0.15s;
-
-  &:hover {
-    background-color: rgba(255, 255, 255, 0.05);
-  }
+  gap: 6px;
 }
 
 .legendDot {
-  width: 8px;
-  height: 8px;
+  width: 9px;
+  height: 9px;
   border-radius: 2px;
-  flex-shrink: 0;
 }
 
-.expandedSection {
-  margin-top: 14px;
-  border-top: 1px solid var(--color-divider);
-  padding-top: 12px;
+.emptyNote {
+  padding: 24px 12px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--color-neutral-500);
 }
 
-.expandedHeader {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 8px;
-}
-
-.expandedTitle {
-  color: var(--color-neutral-400);
-  font-size: 0.85rem;
-  font-weight: 600;
-}
-
-@media screen and (max-width: 600px) {
-  .cardList {
-    padding: 10px;
-    gap: 10px;
-  }
-
-  .jobCard {
-    padding: 12px;
-  }
-
-  .jobTitle {
-    font-size: 0.85rem;
-  }
-
-  .cardFooter {
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-
-  .timelineBar {
-    height: 28px;
-    gap: 1px;
-  }
-}
-
-/* ─── ak-cfzj (ak-2n09a): Nocturne dialog chrome replacing MUI
- * Dialog/Table/TablePagination/Checkbox/Select/LinearProgress.
- * Shape matches FE-5 DepositsComponent + ak-2n09 FileTimestamps —
- * fixed backdrop + centered panel, Nocturne tokens throughout.
- */
-
-.backdrop {
-  position: fixed;
-  inset: 0;
-  background: color-mix(in srgb, var(--color-bg) 72%, transparent);
-  backdrop-filter: blur(2px);
-  z-index: 1000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.panel {
-  width: min(960px, calc(100vw - 32px));
-  max-height: 90vh;
+/* ── Job card ── */
+.jobCard {
   display: flex;
   flex-direction: column;
-  background: var(--color-bg);
-  border: 1px solid var(--color-divider);
-  border-radius: 12px;
-  box-shadow: 0 10px 30px color-mix(in srgb, var(--color-bg) 70%, transparent);
-  color: var(--color-text);
-  overflow: hidden;
-
-  &:focus-visible {
-    outline: 2px solid var(--color-accent);
-    outline-offset: 2px;
-  }
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 1px var(--color-neutral-800);
 }
 
-.header {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 16px 20px;
-  border-bottom: 1px solid var(--color-divider);
-  flex-wrap: wrap;
-
-  @media screen and (max-width: 720px) {
-    padding: 12px 14px;
-    gap: 10px;
-  }
-}
-
-.title {
-  font-size: 16px;
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-
-  i {
-    font-size: 17px;
-    color: var(--color-accent);
-  }
-}
-
-.toolbar {
+.cardHead {
   display: flex;
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
-
-  @media screen and (max-width: 720px) {
-    width: 100%;
-    justify-content: space-between;
-  }
 }
 
-.toolbarSelectGroup {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-
-  @media screen and (max-width: 720px) {
-    flex: 1;
-  }
-}
-
-.jobSelect {
-  all: unset;
-  cursor: pointer;
-  min-width: 160px;
-  padding: 7px 10px;
-  border-radius: 6px;
-  background: var(--color-surface);
-  color: var(--color-text);
-  border: 1px solid var(--color-divider);
-  font-size: 13px;
-  font-family: var(--font-body);
-
-  &:focus-visible {
-    outline: 2px solid var(--color-accent);
-    outline-offset: 2px;
-  }
-
-  &:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-  }
-
-  option {
-    background: var(--color-surface);
-    color: var(--color-text);
-  }
-}
-
-.runBtn {
-  all: unset;
-  cursor: pointer;
-  padding: 7px 14px;
-  border-radius: 6px;
-  background: var(--color-accent);
-  color: var(--color-text);
-  font-size: 13px;
-  font-weight: 500;
-  white-space: nowrap;
-
-  &:hover:not(:disabled) {
-    filter: brightness(1.08);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--color-accent-200);
-    outline-offset: 2px;
-  }
-
-  &:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-}
-
-.iconBtn {
-  all: unset;
-  cursor: pointer;
-  padding: 6px 8px;
-  border-radius: 6px;
-  color: var(--color-text);
-  font-size: 15px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-
-  &:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--color-text) 6%, transparent);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--color-accent);
-    outline-offset: 2px;
-  }
-
-  &:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-}
-
-.body {
+.jobName {
   flex: 1;
-  min-height: 0;
-  overflow-y: auto;
+  min-width: 140px;
+  font-size: 14px;
 }
 
-/* ─── ak-cfzj table replacing MUI Table/TableHead/TableRow/TableCell */
-
-.tableWrapper {
-  background: var(--color-bg);
-  border-radius: 6px;
-  border: 1px solid var(--color-divider);
-  overflow-x: auto;
-}
-
-.table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.8rem;
-
-  th, td {
-    text-align: left;
-    padding: 8px 12px;
-  }
-
-  thead th {
-    color: var(--color-neutral-500);
-    font-weight: 600;
-    font-size: 0.75rem;
-    border-bottom: 1px solid var(--color-divider);
-    white-space: nowrap;
-  }
-
-  tbody tr {
-    transition: background-color 0.15s;
-
-    &:hover {
-      background-color: color-mix(in srgb, var(--color-text) 3%, transparent);
-    }
-  }
-
-  tbody td {
-    color: var(--color-text);
-    border-bottom: 1px solid var(--color-surface);
-  }
-
-  tbody tr:last-child td {
-    border-bottom: none;
-  }
-}
-
-.tableLoadingCell {
-  color: var(--color-neutral-500) !important;
-  text-align: center !important;
-  padding: 16px 12px !important;
-}
-
-.tableResultCell {
-  max-width: 180px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.healthBadge {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 5px;
   white-space: nowrap;
 }
 
-.cancelIconBtn {
-  all: unset;
-  cursor: pointer;
-  padding: 4px 6px;
-  border-radius: 4px;
-  color: oklch(0.74 0.15 25);
-  font-size: 14px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-
-  &:hover {
-    background: color-mix(in srgb, oklch(0.74 0.15 25) 12%, transparent);
-  }
-
-  &:focus-visible {
-    outline: 2px solid oklch(0.74 0.15 25);
-    outline-offset: 2px;
-  }
-}
-
-.statusEnabled {
-  color: oklch(0.80 0.13 155);
-  font-size: 0.75rem;
-  font-weight: 600;
-}
-
-.statusDisabled {
-  color: oklch(0.74 0.15 25);
-  font-size: 0.75rem;
-  font-weight: 600;
-}
-
-/* ─── ak-cfzj pager replacing MUI TablePagination */
-
-.pager {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  padding: 8px 12px;
-  border-top: 1px solid var(--color-divider);
-  color: var(--color-neutral-500);
-  font-size: 0.75rem;
-}
-
-.pagerStatus {
-  font-variant-numeric: tabular-nums;
-}
-
-.pagerBtn {
-  all: unset;
-  cursor: pointer;
-  padding: 4px 8px;
-  border-radius: 4px;
+.healthy { color: $ok; background: color-mix(in srgb, #{$ok} 16%, transparent); }
+.degraded { color: $warn; background: color-mix(in srgb, #{$warn} 16%, transparent); }
+.critical,
+.down { color: $loss; background: color-mix(in srgb, #{$loss} 16%, transparent); }
+.idle {
   color: var(--color-neutral-400);
-  font-size: 14px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-
-  &:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--color-text) 6%, transparent);
-    color: var(--color-text);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--color-accent);
-    outline-offset: 2px;
-  }
-
-  &:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
-  }
+  background: color-mix(in srgb, var(--color-neutral-400) 16%, transparent);
 }
 
-/* ─── ak-cfzj checkbox replacing MUI Checkbox */
+.counts {
+  font-size: 12px;
+  color: var(--color-neutral-500);
+}
 
-.checkbox {
-  appearance: none;
-  -webkit-appearance: none;
-  cursor: pointer;
-  width: 16px;
-  height: 16px;
-  border-radius: 3px;
-  border: 1.5px solid var(--color-neutral-500);
-  background: transparent;
+.detailsBtn {
+  font-size: 12px;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  position: relative;
-  transition: background-color 0.12s, border-color 0.12s;
+  gap: 4px;
+}
 
-  &:hover {
-    border-color: var(--color-accent);
-  }
+/* 14-day strip */
+.strip {
+  display: grid;
+  grid-template-columns: repeat(14, 1fr);
+  gap: 3px;
+}
+
+.stripDay {
+  display: block;
+  height: 14px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: var(--color-neutral-900);
+}
+
+button.stripDay {
+  cursor: pointer;
+
+  &:hover { filter: brightness(1.15); }
 
   &:focus-visible {
     outline: 2px solid var(--color-accent);
     outline-offset: 1px;
   }
-
-  &:checked {
-    background: var(--color-accent);
-    border-color: var(--color-accent);
-
-    &::after {
-      content: "";
-      position: absolute;
-      inset: 0;
-      background:
-        linear-gradient(45deg, transparent 50%, var(--color-text) 50%) no-repeat,
-        linear-gradient(-45deg, transparent 50%, var(--color-text) 50%) no-repeat;
-      /* Simple checkmark via two lines — tiny CSS, no SVG dep. */
-      clip-path: polygon(14% 50%, 10% 60%, 40% 90%, 90% 25%, 80% 15%, 40% 65%);
-      background: var(--color-text);
-    }
-  }
-
-  &:indeterminate {
-    background: var(--color-accent);
-    border-color: var(--color-accent);
-
-    &::after {
-      content: "";
-      position: absolute;
-      left: 3px;
-      right: 3px;
-      top: 50%;
-      height: 2px;
-      transform: translateY(-50%);
-      background: var(--color-text);
-      border-radius: 1px;
-    }
-  }
 }
 
-/* ─── ak-cfzj progress strip (replaces MUI LinearProgress for run-polling) */
-
-.progressStrip {
-  height: 3px;
-  background: color-mix(in srgb, var(--color-accent) 15%, transparent);
-  border-radius: 2px;
-  margin-top: 8px;
-  overflow: hidden;
-  position: relative;
-
-  &::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    width: 40%;
-    background: var(--color-accent);
-    border-radius: 2px;
-    animation: jobsProgressSlide 1.2s ease-in-out infinite;
-  }
-}
-
-@keyframes jobsProgressSlide {
-  0%   { transform: translateX(-100%); }
-  100% { transform: translateX(300%); }
-}
-
-.activeRunHeader {
+.stripLabels {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  font-size: 10.5px;
+  color: var(--color-neutral-600);
+}
+
+/* ── Details ── */
+.details {
+  display: flex;
+  flex-direction: column;
   gap: 8px;
 }
 
-.activeRunTitle {
-  color: var(--color-text);
-  font-weight: 600;
-  font-size: 0.85rem;
-}
-
-.activeRunStatus {
-  font-size: 0.75rem;
-}
-
-.activeRunStatusRunning { color: oklch(0.80 0.13 85); }
-.activeRunStatusCompleted { color: oklch(0.80 0.13 155); }
-.activeRunStatusFailed { color: oklch(0.74 0.15 25); }
-.activeRunStatusDeferred { color: oklch(0.72 0.06 250); }
-
-.activeRunResult {
+.detailsBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
   color: var(--color-neutral-400);
-  margin-top: 4px;
-  font-size: 0.75rem;
-  display: block;
 }
 
-.activeRunError {
-  color: oklch(0.74 0.15 25);
-  margin-top: 4px;
-  font-size: 0.75rem;
-  display: block;
+.viewSelect {
+  width: auto;
+  min-height: 30px;
+  font-size: 12px;
 }
 
-.cancelBulkBtn {
-  all: unset;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 10px;
-  border-radius: 4px;
-  background: color-mix(in srgb, oklch(0.74 0.15 25) 12%, transparent);
-  color: oklch(0.74 0.15 25);
-  font-size: 0.75rem;
-  font-weight: 500;
-  border: 1px solid color-mix(in srgb, oklch(0.74 0.15 25) 40%, transparent);
-
-  i { font-size: 12px; }
-
-  &:hover:not(:disabled) {
-    background: color-mix(in srgb, oklch(0.74 0.15 25) 20%, transparent);
-  }
-
-  &:focus-visible {
-    outline: 2px solid oklch(0.74 0.15 25);
-    outline-offset: 2px;
-  }
-
-  &:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
+.selCount {
+  font-size: 12px;
+  color: var(--color-neutral-400);
 }
 
-.expandedHeaderActions {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
+.spacer { flex: 1; }
+
+.cancelSelected {
+  font-size: 12px;
+  color: $loss !important;
 }
 
+.tableWrapper {
+  overflow-x: auto;
+}
 
-/* ─── ak-5tbv (mobile S-C4): phones ─────────────────────────────────── */
+.table {
+  min-width: 560px;
+  font-size: 12.5px;
+}
 
-/* The Actions column was last in a 7-8 column table, off-screen on a phone:
-   keep it pinned to the right edge of the scrolling table. */
-.stickyActionCol {
-  position: sticky;
-  right: 0;
-  background: var(--color-bg);
-  box-shadow: -1px 0 0 var(--color-divider);
+.checkCol {
+  width: 28px;
+}
+
+.noWrap { white-space: nowrap; }
+
+.resultCell {
+  color: var(--color-neutral-400);
+  max-width: 180px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.priorityHigh { color: $loss; }
+.priorityMedium { color: $warn; }
+.priorityLow { color: var(--color-neutral-400); }
+
+.disabledTag {
+  margin-left: 6px;
+  color: var(--color-neutral-500);
+}
+
+.tableNote {
+  text-align: center;
+  padding: 16px 12px !important;
+  color: var(--color-neutral-500);
 }
 
 .retryLink {
@@ -810,45 +277,55 @@
   }
 }
 
-/* Full-screen on phones (was 90vh with ~200px of body in landscape). */
-@media (max-width: 600px), (max-height: 500px) {
-  .backdrop {
-    align-items: stretch;
-  }
+.rowIconBtn {
+  width: 26px !important;
+  height: 26px !important;
+  color: var(--color-neutral-400);
+}
 
-  .panel {
-    width: 100%;
-    height: 100dvh;
-    max-height: none;
-    border: 0;
-    border-radius: 0;
-    padding-top: env(safe-area-inset-top);
-    padding-bottom: env(safe-area-inset-bottom);
-  }
+/* ak-5tbv: keep Actions reachable when the table scrolls sideways. */
+.stickyActionCol {
+  position: sticky;
+  right: 0;
+  background: var(--color-surface);
+  box-shadow: -1px 0 0 var(--color-divider);
+}
 
-  .body {
-    overscroll-behavior: contain;
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--color-neutral-400);
+
+  :global(.btn-icon) {
+    width: 26px;
+    height: 26px;
   }
 }
 
+.pagerNote {
+  margin-right: auto;
+  color: var(--color-neutral-500);
+}
+
 @media (pointer: coarse) {
-  .iconBtn,
+  .rowIconBtn,
+  .pager :global(.btn-icon) {
+    width: 40px !important;
+    height: 40px !important;
+  }
+
+  .jobSelect,
+  .viewSelect,
   .runBtn,
-  .cancelIconBtn,
-  .pagerBtn {
+  .detailsBtn,
+  .cancelSelected {
     min-height: 40px;
-    min-width: 40px;
-    box-sizing: border-box;
-    justify-content: center;
   }
 
-  .runBtn {
-    display: inline-flex;
-    align-items: center;
-  }
-
-  .jobSelect {
-    min-height: 40px;
-    box-sizing: border-box;
+  .stripDay {
+    height: 20px;
   }
 }

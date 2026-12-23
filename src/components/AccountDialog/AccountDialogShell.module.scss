@@ -12,6 +12,7 @@
 
 .panel {
   max-height: calc(100vh - 40px);
+  max-height: calc(100dvh - 40px);
   display: flex;
   flex-direction: column;
   border-radius: var(--radius-lg);
@@ -25,6 +26,7 @@
 .head {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   padding: 14px 14px 12px 18px;
   background: linear-gradient(
@@ -43,6 +45,7 @@
 
 .title {
   flex: 1;
+  min-width: 0;
   font-size: 15px;
   font-weight: 500;
 }
@@ -59,4 +62,47 @@
   gap: 14px;
   padding: 16px 18px 18px;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  flex: 1;
+  min-height: 0;
+}
+
+/* ak-71dv: optional footer row (File timestamps: Close). */
+.footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 18px;
+  background: linear-gradient(
+    to right,
+    transparent,
+    var(--color-divider) 48px,
+    var(--color-divider) calc(100% - 48px),
+    transparent
+  ) no-repeat top / 100% 1px;
+}
+
+/* ak-71dv / ak-5tbv: full screen on phones and short landscape screens. */
+@media (max-width: 600px), (max-height: 500px) {
+  .backdropPhoneFull {
+    padding: 0;
+    place-items: stretch;
+  }
+
+  .panelPhoneFull {
+    width: 100% !important;
+    height: 100dvh;
+    max-height: none;
+    border-radius: 0;
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+    box-sizing: border-box;
+  }
+}
+
+@media (pointer: coarse) {
+  .headBtn {
+    width: 40px !important;
+    height: 40px !important;
+  }
 }

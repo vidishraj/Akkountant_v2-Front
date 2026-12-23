@@ -1,7 +1,7 @@
-import {useCallback, useEffect, useRef, useState} from "react";
+import {useCallback, useEffect, useState} from "react";
 import {getFileTimeStamps, type DataFileTimestamps} from "../../services/investmentService";
 import {useMessage} from "../../contexts/MessageContext";
-import useModalA11y from "../../hooks/useModalA11y";
+import AccountDialogShell from "../AccountDialog/AccountDialogShell";
 import styles from "./FileTimestampsDialog.module.scss";
 
 /**
@@ -71,12 +71,6 @@ const FileTimestampsDialog = ({open, onClose}: FileTimestampsDialogProps) => {
     const [loading, setLoading] = useState(false);
     const [timestamps, setTimestamps] = useState<DataFileTimestamps>({});
 
-    const panelRef = useRef<HTMLDivElement>(null);
-    useModalA11y({
-        open,
-        panelRef: panelRef as React.RefObject<HTMLElement>,
-    });
-
     const load = useCallback(async (clearCache = false) => {
         try {
             setLoading(true);
@@ -102,106 +96,62 @@ const FileTimestampsDialog = ({open, onClose}: FileTimestampsDialogProps) => {
         }
     }, [open, load]);
 
-    // Esc-to-close — inline per useModalA11y's "caller defines Esc
-    // policy" contract.
-    useEffect(() => {
-        if (!open) return;
-        const onKey = (e: KeyboardEvent) => {
-            if (e.key === "Escape") onClose();
-        };
-        document.addEventListener("keydown", onKey);
-        return () => document.removeEventListener("keydown", onKey);
-    }, [open, onClose]);
-
     if (!open) return null;
 
     const entries = sortEntries(timestamps);
 
+    // ak-71dv (slice 7): the shared account-dialog shell (AccountMenu.dc.html:
+    // 480px, accent icon + title, Refresh, Close X, Close footer), which also
+    // owns Esc, backdrop close and the focus trap. Title and data source are
+    // unchanged: the design's statement-source list (A3) waits on the
+    // Overseer's data-source answer.
     return (
-        <div
-            className={styles.backdrop}
-            onMouseDown={onClose}
-            role="presentation"
+        <AccountDialogShell
+            open={open}
+            onClose={onClose}
+            title="Data file timestamps"
+            icon="ph-clock"
+            width="480px"
+            onRefresh={() => void load(true)}
+            refreshing={loading}
+            footer={
+                <button type="button" className="btn btn-primary" onClick={onClose}>
+                    Close
+                </button>
+            }
         >
-            <div
-                ref={panelRef}
-                className={styles.panel}
-                role="dialog"
-                aria-modal="true"
-                aria-label="Data file timestamps"
-                tabIndex={-1}
-                onMouseDown={(e) => e.stopPropagation()}
-            >
-                <div className={styles.header}>
-                    <span className={styles.title}>
-                        <i className="ph ph-clock" aria-hidden/>
-                        <span>Data file timestamps</span>
-                    </span>
-                    <button
-                        type="button"
-                        className={styles.refreshBtn}
-                        onClick={() => void load(true)}
-                        disabled={loading}
-                        aria-label="Refresh timestamps"
-                        title="Refresh"
-                    >
-                        <i className="ph ph-arrows-clockwise"/>
-                    </button>
-                    <button
-                        type="button"
-                        className={styles.closeBtn}
-                        onClick={onClose}
-                        aria-label="Close"
-                    >
-                        <i className="ph ph-x"/>
-                    </button>
+            <span className={styles.subtitle}>
+                When each investment data file (rates, scheme details) was last refreshed.
+            </span>
+            {loading && entries.length === 0 ? (
+                <div className={styles.emptyState}>
+                    Loading timestamps…
                 </div>
-
-                <div className={styles.body}>
-                    <span className={styles.subtitle}>
-                        When each investment data file (rates, scheme details) was last refreshed.
-                    </span>
-                    {loading && entries.length === 0 ? (
-                        <div className={styles.emptyState}>
-                            Loading timestamps…
-                        </div>
-                    ) : entries.length === 0 ? (
-                        <div className={styles.emptyState}>
-                            No data files on record yet.
-                        </div>
-                    ) : (
-                        <div className={styles.table}>
-                            <div className={styles.tableHead}>
-                                <span>Source</span>
-                                <span className={styles.alignRight}>
-                                    Last updated
-                                </span>
-                            </div>
-                            {entries.map(([source, ts]) => (
-                                <div key={source} className={styles.tableRow}>
-                                    <span className={styles.source}>
-                                        {labelFor(source)}
-                                    </span>
-                                    <span className={`${styles.alignRight} ${styles.timestamp}`}>
-                                        {formatTimestampDisplay(ts)}
-                                    </span>
-                                </div>
-                            ))}
-                        </div>
-                    )}
+            ) : entries.length === 0 ? (
+                <div className={styles.emptyState}>
+                    No data files on record yet.
                 </div>
-
-                <div className={styles.footer}>
-                    <button
-                        type="button"
-                        className={`btn btn-primary ${styles.closeAction}`}
-                        onClick={onClose}
-                    >
-                        Close
-                    </button>
+            ) : (
+                <div className={styles.table}>
+                    <div className={styles.tableHead}>
+                        <span>Source</span>
+                        <span className={styles.alignRight}>
+                            Last updated
+                        </span>
+                    </div>
+                    {entries.map(([source, ts]) => (
+                        <div key={source} className={styles.tableRow}>
+                            <span className={styles.source}>
+                                {labelFor(source)}
+                            </span>
+                            <span className={`${styles.alignRight} ${styles.timestamp}`}>
+                                {formatTimestampDisplay(ts)}
+                            </span>
+                        </div>
+                    ))}
                 </div>
-            </div>
-        </div>
+            )}
+        </AccountDialogShell>
     );
 };
 

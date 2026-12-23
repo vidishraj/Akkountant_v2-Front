@@ -513,7 +513,7 @@ const PortfolioVisitorsModal: React.FC<PortfolioVisitorsModalProps> = ({open, on
                                             <div className={style.hiddenNotice}>
                                                 <i className="ph ph-lock" aria-hidden/>
                                                 <span>
-                                                    City-level details are hidden by default (§4 PII).
+                                                    City-level details are hidden by default.
                                                     Click <strong>Show cities</strong> to reveal.
                                                 </span>
                                             </div>

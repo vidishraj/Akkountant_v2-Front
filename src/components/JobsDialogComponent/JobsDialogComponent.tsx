@@ -14,12 +14,11 @@ import {
 } from '../../services/jobService.ts';
 import {fetchJobsTable} from '../../services/investmentService.ts';
 import {useMessage} from '../../contexts/MessageContext.tsx';
-import useModalA11y from '../../hooks/useModalA11y.ts';
+import AccountDialogShell from '../AccountDialog/AccountDialogShell.tsx';
 import {
     DEFERRED_TOAST,
     STATUS_COLORS,
     STATUS_ORDER,
-    deferredCount,
     dominantStatus,
     isTerminalRunStatus,
     lastNDatesIst,
@@ -27,54 +26,41 @@ import {
     RUN_LOST_MESSAGE,
     runPollShouldGiveUp,
     runToast,
-    successRate,
     statusLabel,
     summaryTotal,
 } from '../../utils/jobStatus.ts';
+import {
+    DETAIL_VIEWS,
+    DetailViewKey,
+    detailsNote,
+    detailView,
+    fetchStatusRows,
+    isCancellable,
+    jobCountsLine,
+    mergeJobRows,
+    pageCount,
+    pageRows,
+    shortDayLabel,
+    viewForStatus,
+} from '../../utils/jobDetails.ts';
 import cardStyles from './JobsDialog.module.scss';
 
 /**
- * ak-cfzj (ak-2n09a): JobsDialog MUI → Nocturne rewrite.
- *
- * Pre-ak-cfzj was 872 LOC of MUI (Dialog/Table/TablePagination/Checkbox/
- * Select/FormControl/InputLabel/Collapse/Tooltip/IconButton/Button/
- * LinearProgress/Typography/Box, plus @mui/icons-material). The visuals
- * were force-themed inline with sx={{color: '#FAFAFA', ...}} hex
- * overrides because the MUI theme wasn't Nocturne-skinned.
- *
- * This commit swaps every MUI surface for Nocturne primitives + native
- * HTML + Phosphor icons, preserving ALL state, effects, refs, callbacks
- * and data wiring byte-for-byte. The render shape is intentionally the
- * same as the FE-5 DepositsComponent + ak-2n09 FileTimestampsDialog:
- * fixed backdrop + centered panel, useModalA11y focus-trap, inline Esc.
- *
- * Structural equivalents
- *   MUI Dialog              → .backdrop + .panel + useModalA11y
- *   MUI DialogTitle         → .header
- *   MUI DialogContent       → .body
- *   MUI Table/Head/…        → native <table>/<thead>/…
- *   MUI TablePagination     → hand-rolled .pager strip
- *   MUI Checkbox            → native <input type="checkbox"> + .checkbox
- *   MUI Select + FormControl → native <select>/<option>
- *   MUI Button              → <button> + .runBtn / "btn btn-*" shared
- *   MUI IconButton          → <button> + .iconBtn + Phosphor icon
- *   MUI LinearProgress      → .progressStrip (CSS keyframe)
- *   MUI Collapse            → direct conditional render (was always
- *                              `in={true}` in the pre-ak-cfzj use)
- *   MUI Tooltip             → `title` attribute on the child
- *   MUI Typography          → <span>/<div> with explicit SCSS class
- *   @mui/icons-material/*   → Phosphor ph-*
- *     Refresh              → ph-arrows-clockwise
- *     Close                → ph-x
- *     KeyboardArrowUp      → ph-caret-up
- *     Cancel               → ph-x-circle
- *     Delete               → ph-trash
- *   useMediaQuery           → window.matchMedia + useEffect hook
- *
- * Data wiring is unchanged — same jobService calls, same message
- * payload shapes, same bulk-cancel + run-now polling + 15s auto-dismiss
- * semantics. The helpers (generateDateRange, dominantStatus,
- * buildGradient) are copied byte-for-byte.
+ * Jobs Management (account menu). ak-71dv slice 7: layout per
+ * AccountMenu.dc.html › Jobs (2026-11-24 export), on the shared
+ * AccountDialogShell (880px; full screen on phones):
+ *   - header: job select + Run Now, Refresh, Close;
+ *   - run rows (icon · title · status) while a run-now is live;
+ *   - status legend;
+ *   - one card per job: name, health badge, "n done · n pending · n overdue
+ *     · n failed", Details/Hide, a 14-day strip, "<from> … Today";
+ *   - Details: ONE table per job with "Select pending or overdue jobs to
+ *     cancel" / "Cancel selected", columns Priority, Due Date, Failures,
+ *     Result, Status, Actions, and a pager.
+ * Kept from the live dialog (later features / data the design doesn't
+ * model): the Deferred ("waiting – AI limit") status, a view picker in
+ * Details (the BE lists one status at a time, so Failed / Waiting /
+ * Completed stay reachable), and run-poll give-up (ak-5tbv).
  */
 
 interface JobsDialogProps {
@@ -83,123 +69,81 @@ interface JobsDialogProps {
 }
 
 interface ExpandedJobType {
-    title: string;
-    status: string;
+    view: DetailViewKey;
     page: number;
-    jobs: JobDetail[];
-    totalJobs: number;
-    selectedJobs: Set<number>;
+    rows: JobDetail[];
+    /** Server total across the view's statuses (may exceed rows.length). */
+    total: number;
+    selected: Set<number>;
     loading: boolean;
-    /** ak-5tbv: the load failed or came back non-success (was "Loading…" forever). */
     error?: boolean;
 }
 
-const HISTORY_DAYS = 90;
+// Design: a 14-day strip per job.
+const HISTORY_DAYS = 14;
 
-/**
- * ak-cfzj: palette-aware status tokens. The tooltip legend reads these
- * as inline `style={{backgroundColor}}` to match the per-day timeline
- * cells; swapping to oklch() keeps the dashboard legible across the
- * Nocturne palette (previously the inline hex codes didn't participate
- * in token updates).
- */
-// ak-4vsp: STATUS_COLORS now lives in utils/jobStatus (adds 'Deferred').
-
-const STATUS_CELL_CLASS: Record<string, string> = {
-    Completed: cardStyles.dayCellCompleted,
-    Pending: cardStyles.dayCellPending,
-    Overdue: cardStyles.dayCellOverdue,
-    Failed: cardStyles.dayCellFailed,
-    Deferred: cardStyles.dayCellDeferred,
+const PRIORITY_CLASS: Record<string, string> = {
+    High: cardStyles.priorityHigh,
+    Medium: cardStyles.priorityMedium,
 };
 
-/**
- * Generate an array of date strings for the last N days (oldest first).
- */
-// ak-5tbv: IST calendar dates (were UTC; see lastNDatesIst).
-const generateDateRange = (days: number): string[] => lastNDatesIst(days);
-
-// ak-4vsp: dominantStatus (worst wins, now Failed > Overdue > Deferred >
-// Pending > Completed) lives in utils/jobStatus.
-
-/**
- * ak-cfzj: FE-local useMediaQuery stand-in. Returns `true` when the
- * passed query matches. Preserves the pre-ak-cfzj `isMobile` semantics
- * (viewport ≤ 768px) without pulling @mui/material/useMediaQuery.
- */
-function useMediaQuery(query: string): boolean {
-    const [matches, setMatches] = useState<boolean>(() => {
-        if (typeof window === 'undefined') return false;
-        return window.matchMedia(query).matches;
-    });
-
-    useEffect(() => {
-        if (typeof window === 'undefined') return;
-        const mql = window.matchMedia(query);
-        const onChange = (e: MediaQueryListEvent) => setMatches(e.matches);
-        // Safari < 14 lacks addEventListener on MQL — defensive dual path.
-        if (typeof mql.addEventListener === 'function') {
-            mql.addEventListener('change', onChange);
-            setMatches(mql.matches);
-            return () => mql.removeEventListener('change', onChange);
-        }
-        // Fallback (legacy).
-        const legacy = mql as unknown as {
-            addListener: (cb: (e: MediaQueryListEvent) => void) => void;
-            removeListener: (cb: (e: MediaQueryListEvent) => void) => void;
-        };
-        legacy.addListener(onChange);
-        setMatches(mql.matches);
-        return () => legacy.removeListener(onChange);
-    }, [query]);
-
-    return matches;
-}
+const RUN_META = (status: string): {icon: string; className: string; label: string} => {
+    if (status === 'running') return {icon: 'ph-circle-notch', className: cardStyles.runRunning, label: 'Running…'};
+    if (status === 'Completed') return {icon: 'ph-check-circle', className: cardStyles.runDone, label: 'Completed'};
+    if (status === 'Failed') return {icon: 'ph-x-circle', className: cardStyles.runFailed, label: 'Failed'};
+    return {icon: 'ph-clock-countdown', className: cardStyles.runWaiting, label: statusLabel(status)};
+};
 
 const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
     const [jobsSummary, setJobsSummary] = useState<JobSummary[]>([]);
     const [dailyHistory, setDailyHistory] = useState<DailyHistory>({});
-    const [expandedJobs, setExpandedJobs] = useState<Record<string, ExpandedJobType>>({});
+    const [expanded, setExpanded] = useState<Record<string, ExpandedJobType>>({});
     const [loading, setLoading] = useState(false);
     const [availableJobs, setAvailableJobs] = useState<Record<string, string>>({});
     const [selectedJob, setSelectedJob] = useState<string>("");
-    const [hoveredDay, setHoveredDay] = useState<string | null>(null);
     const {setPayload} = useMessage();
-    const isMobile = useMediaQuery("(max-width:768px)");
 
     // Active runs (run-now with polling)
     const [activeRuns, setActiveRuns] = useState<Record<string, RunStatusResponse>>({});
     const pollRefs = useRef<Record<string, ReturnType<typeof setInterval>>>({});
 
-    // ak-cfzj: Nocturne modal a11y + inline Esc handler.
-    const panelRef = useRef<HTMLDivElement>(null);
-    useModalA11y({
-        open,
-        panelRef: panelRef as React.RefObject<HTMLElement>,
-    });
-
-    useEffect(() => {
-        if (!open) return;
-        const onKey = (e: KeyboardEvent) => {
-            if (e.key === "Escape") onClose();
-        };
-        document.addEventListener("keydown", onKey);
-        return () => document.removeEventListener("keydown", onKey);
-    }, [open, onClose]);
+    const loadJobsSummary = async (clearCache = false) => {
+        try {
+            setLoading(true);
+            const [summaryRes, historyRes] = await Promise.all([
+                fetchJobsSummary(clearCache),
+                fetchJobsDailyHistory(HISTORY_DAYS, clearCache),
+            ]);
+            if (summaryRes.status === 'success') setJobsSummary(summaryRes.data);
+            if (historyRes.status === 'success') setDailyHistory(historyRes.data);
+        } catch (error) {
+            setPayload({type: "error", message: "Failed to load jobs summary. Please try again!"});
+            console.error("Error fetching jobs summary:", error);
+        } finally {
+            setLoading(false);
+        }
+    };
 
     const startRunPolling = useCallback((runId: string, title: string) => {
         setActiveRuns(prev => ({
             ...prev,
             [runId]: {run_id: runId, job_id: 0, title, status: 'running', started_at: new Date().toISOString()},
         }));
+        const dismissLater = (ms: number) => setTimeout(() => {
+            setActiveRuns(prev => {
+                const next = {...prev};
+                delete next[runId];
+                return next;
+            });
+        }, ms);
         let consecutiveFailures = 0;
         pollRefs.current[runId] = setInterval(async () => {
             try {
                 const status = await getRunStatus(runId);
                 consecutiveFailures = 0;
                 setActiveRuns(prev => ({...prev, [runId]: status}));
-                // ak-4vsp: 'Deferred' (AI usage limit) also ends the run — it
-                // used to poll forever — and is an info toast, not an error.
+                // ak-4vsp: 'Deferred' (AI usage limit) also ends the run and
+                // is an info toast, not an error.
                 if (isTerminalRunStatus(status.status)) {
                     clearInterval(pollRefs.current[runId]);
                     delete pollRefs.current[runId];
@@ -211,18 +155,11 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
                             ? `${title}: ${DEFERRED_TOAST}`
                             : `${title}: ${status.result || status.error || status.status} (${status.duration_seconds}s)`,
                     });
-                    // Auto-dismiss after 15 seconds
-                    setTimeout(() => {
-                        setActiveRuns(prev => {
-                            const next = {...prev};
-                            delete next[runId];
-                            return next;
-                        });
-                    }, 15000);
+                    dismissLater(15000);
                 }
             } catch (err) {
-                // ak-5tbv (audit ak-5pas): a 404 (the BE restarted and forgot
-                // the run) or repeated failures used to poll every 3 s forever.
+                // ak-5tbv: a 404 (the BE restarted and forgot the run) or
+                // repeated failures used to poll every 3 s forever.
                 consecutiveFailures += 1;
                 if (!runPollShouldGiveUp(err, consecutiveFailures)) return;
                 clearInterval(pollRefs.current[runId]);
@@ -232,13 +169,7 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
                     [runId]: {...prev[runId], status: 'Unknown', error: RUN_LOST_MESSAGE},
                 } : prev);
                 loadJobsSummary(true);
-                setTimeout(() => {
-                    setActiveRuns(prev => {
-                        const next = {...prev};
-                        delete next[runId];
-                        return next;
-                    });
-                }, 30000);
+                dismissLater(30000);
             }
         }, 3000);
     }, [setPayload]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -250,31 +181,7 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
         };
     }, []);
 
-    const dateRange = generateDateRange(HISTORY_DAYS);
-
-    const loadJobsSummary = async (clearCache = false) => {
-        try {
-            setLoading(true);
-            const [summaryRes, historyRes] = await Promise.all([
-                fetchJobsSummary(clearCache),
-                fetchJobsDailyHistory(HISTORY_DAYS, clearCache),
-            ]);
-            if (summaryRes.status === 'success') {
-                setJobsSummary(summaryRes.data);
-            }
-            if (historyRes.status === 'success') {
-                setDailyHistory(historyRes.data);
-            }
-        } catch (error) {
-            setPayload({
-                type: "error",
-                message: "Failed to load jobs summary. Please try again!",
-            });
-            console.error("Error fetching jobs summary:", error);
-        } finally {
-            setLoading(false);
-        }
-    };
+    const dateRange = lastNDatesIst(HISTORY_DAYS);
 
     const loadAvailableJobs = async () => {
         try {
@@ -292,195 +199,114 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
         }
     }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    const loadJobDetails = async (title: string, status: string, page = 1) => {
-        const key = `${title}-${status}`;
-
+    /** Load a job's Details view: each status fetched, then merged. */
+    const loadDetails = async (title: string, view: DetailViewKey, page = 1) => {
+        setExpanded(prev => ({
+            ...prev,
+            [title]: {view, page, rows: [], total: 0, selected: new Set(), loading: true},
+        }));
         try {
-            setExpandedJobs(prev => ({
+            // Every page per status (the BE pages newest-first; page 1 alone hid the oldest).
+            const results = await Promise.all(
+                detailView(view).statuses.map((s) => fetchStatusRows(async (p, perPage) => {
+                    const r = await fetchJobsByTitleStatus(title, s, p, perPage);
+                    if (r.status !== 'success') throw new Error('non-success');
+                    return {jobs: r.data.jobs, total: r.data.pagination?.total};
+                })),
+            );
+            const rows = mergeJobRows(results.map((r) => r.rows));
+            const total = results.reduce((n, r) => n + r.total, 0);
+            setExpanded(prev => prev[title]?.view === view ? {
                 ...prev,
-                [key]: {
-                    title,
-                    status,
-                    page,
-                    jobs: [],
-                    totalJobs: 0,
-                    selectedJobs: new Set(),
-                    loading: true
-                }
-            }));
-
-            const response = await fetchJobsByTitleStatus(title, status, page, 10);
-            if (response.status === 'success') {
-                setExpandedJobs(prev => ({
-                    ...prev,
-                    [key]: {
-                        title,
-                        status,
-                        page: page,
-                        jobs: response.data.jobs,
-                        totalJobs: response.data.pagination.total,
-                        selectedJobs: new Set(),
-                        loading: false
-                    }
-                }));
-            } else {
-                setExpandedJobs(prev => ({
-                    ...prev,
-                    [key]: {...prev[key], loading: false, error: true},
-                }));
-            }
+                [title]: {view, page: Math.min(page, pageCount(rows.length)), rows, total, selected: new Set(), loading: false},
+            } : prev);
         } catch (error) {
-            setPayload({
-                type: "error",
-                message: `Failed to load ${status.toLowerCase()} jobs for ${title}`,
-            });
             console.error("Error fetching job details:", error);
-            setExpandedJobs(prev => ({
+            // ak-5tbv: an error row with Try again, not "Loading…" forever.
+            setExpanded(prev => prev[title]?.view === view ? {
                 ...prev,
-                [key]: {
-                    ...prev[key],
-                    loading: false,
-                    error: true,
-                }
-            }));
+                [title]: {...prev[title], loading: false, error: true},
+            } : prev);
         }
     };
 
-    const handleExpandToggle = (title: string, status: string) => {
-        const key = `${title}-${status}`;
-
-        if (expandedJobs[key]) {
-            setExpandedJobs(prev => {
-                const newState = {...prev};
-                delete newState[key];
-                return newState;
+    const toggleDetails = (title: string) => {
+        if (expanded[title]) {
+            setExpanded(prev => {
+                const next = {...prev};
+                delete next[title];
+                return next;
             });
         } else {
-            loadJobDetails(title, status);
+            void loadDetails(title, 'open');
         }
     };
 
-    const handleJobSelection = (jobId: number, title: string, status: string) => {
-        const key = `${title}-${status}`;
-        setExpandedJobs(prev => {
-            const currentData = prev[key];
-            if (!currentData || !currentData.selectedJobs) return prev;
+    const setPage = (title: string, page: number) =>
+        setExpanded(prev => prev[title] ? {...prev, [title]: {...prev[title], page}} : prev);
 
-            return {
-                ...prev,
-                [key]: {
-                    ...currentData,
-                    selectedJobs: currentData.selectedJobs.has(jobId)
-                        ? new Set([...currentData.selectedJobs].filter(id => id !== jobId))
-                        : new Set([...currentData.selectedJobs, jobId])
-                }
-            };
+    const toggleRow = (title: string, id: number) =>
+        setExpanded(prev => {
+            const cur = prev[title];
+            if (!cur) return prev;
+            const selected = new Set(cur.selected);
+            if (selected.has(id)) selected.delete(id); else selected.add(id);
+            return {...prev, [title]: {...cur, selected}};
         });
+
+    const toggleAllOnPage = (title: string) =>
+        setExpanded(prev => {
+            const cur = prev[title];
+            if (!cur) return prev;
+            const ids = pageRows(cur.rows, cur.page).filter((r) => isCancellable(r.status)).map((r) => r.id);
+            const all = ids.length > 0 && ids.every((id) => cur.selected.has(id));
+            const selected = new Set(cur.selected);
+            ids.forEach((id) => (all ? selected.delete(id) : selected.add(id)));
+            return {...prev, [title]: {...cur, selected}};
+        });
+
+    const afterCancel = async (title: string) => {
+        await loadJobsSummary(true);
+        const cur = expanded[title];
+        if (cur) await loadDetails(title, cur.view, cur.page);
     };
 
-    const handleSelectAll = (title: string, status: string) => {
-        const key = `${title}-${status}`;
-        const jobData = expandedJobs[key];
-        if (!jobData || !jobData.jobs || !jobData.selectedJobs) return;
-
-        const allSelected = jobData.jobs.every(job => jobData.selectedJobs.has(job.id));
-        setExpandedJobs(prev => ({
-            ...prev,
-            [key]: {
-                ...prev[key],
-                selectedJobs: allSelected
-                    ? new Set()
-                    : new Set(jobData.jobs.map(job => job.id))
-            }
-        }));
-    };
-
-    const handleCancelJob = async (jobId: number, title: string, status: string) => {
-        const key = `${title}-${status}`;
-        const currentJobData = expandedJobs[key];
-
+    const handleCancelJob = async (jobId: number, title: string) => {
         try {
             const response = await cancelJob(jobId);
             if (response.status === 'success') {
-                setPayload({
-                    type: "success",
-                    message: response.message,
-                });
-
-                await loadJobsSummary(true);
-
-                const currentPage = currentJobData?.page || 1;
-                const currentJobsCount = currentJobData?.jobs?.length || 0;
-
-                let pageToLoad = currentPage;
-                if (currentJobsCount === 1 && currentPage > 1) {
-                    pageToLoad = currentPage - 1;
-                }
-
-                await loadJobDetails(title, status, pageToLoad);
+                setPayload({type: "success", message: response.message});
+                await afterCancel(title);
             }
         } catch (error) {
-            setPayload({
-                type: "error",
-                message: "Failed to cancel job",
-            });
+            setPayload({type: "error", message: "Failed to cancel job"});
             console.error("Error canceling job:", error);
         }
     };
 
-    const handleBulkCancel = async (title: string, status: string) => {
-        const key = `${title}-${status}`;
-        const selectedIds = Array.from(expandedJobs[key]?.selectedJobs || []);
-        const currentJobData = expandedJobs[key];
-
-        if (selectedIds.length === 0) {
-            setPayload({
-                type: "warning",
-                message: "Please select jobs to cancel",
-            });
+    const handleCancelSelected = async (title: string) => {
+        const ids = Array.from(expanded[title]?.selected ?? []);
+        if (ids.length === 0) {
+            setPayload({type: "warning", message: "Select jobs to cancel"});
             return;
         }
-
         try {
-            const response = await cancelJobsBulk(selectedIds);
+            const response = await cancelJobsBulk(ids);
             if (response.status === 'success') {
-                setPayload({
-                    type: "success",
-                    message: `${response.message} (${selectedIds.length} jobs)`,
-                });
-
-                await loadJobsSummary(true);
-
-                const currentPage = currentJobData?.page || 1;
-                const currentJobsCount = currentJobData?.jobs?.length || 0;
-                const cancelledCount = selectedIds.length;
-
-                let pageToLoad = currentPage;
-                if (cancelledCount >= currentJobsCount && currentPage > 1) {
-                    pageToLoad = currentPage - 1;
-                }
-
-                await loadJobDetails(title, status, pageToLoad);
+                setPayload({type: "success", message: `${response.message} (${ids.length} job${ids.length > 1 ? 's' : ''})`});
+                await afterCancel(title);
             }
         } catch (error) {
-            setPayload({
-                type: "error",
-                message: "Failed to cancel selected jobs",
-            });
+            setPayload({type: "error", message: "Failed to cancel selected jobs"});
             console.error("Error canceling jobs:", error);
         }
     };
 
-    const handlePageChange = (title: string, status: string, newPage: number) => {
-        loadJobDetails(title, status, newPage + 1);
-    };
-
-    const handleJobCreation = async () => {
+    const handleRunNow = async () => {
         if (!selectedJob) {
-            setPayload({type: "warning", message: "Please select a job to start"});
+            setPayload({type: "warning", message: "Select a job to start"});
             return;
         }
-
         try {
             const response = await runJobNow(selectedJob);
             setPayload({type: "success", message: `${selectedJob} started — running now`});
@@ -488,507 +314,316 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
             setSelectedJob("");
         } catch (error) {
             const anyErr = error as {response?: {data?: {message?: string}}};
-            const msg = anyErr?.response?.data?.message || "Failed to start job";
-            setPayload({type: "error", message: msg});
+            setPayload({type: "error", message: anyErr?.response?.data?.message || "Failed to start job"});
             console.error("Error starting job:", error);
         }
     };
 
-    const canCancelJobs = (status: string) =>
-        status.toLowerCase() === 'pending' || status.toLowerCase() === 'overdue';
-
-    // --- Card helpers ---
-
-    // ak-4vsp: totals include deferred_count; health counts only failed +
-    // overdue (a deferral is a retry, not a problem).
-    const getTotal = (job: JobSummary) => summaryTotal(job);
-
-    // ak-4vsp review: deferred jobs are excluded from the success denominator.
-    const getSuccessRate = (job: JobSummary) => successRate(job);
-
-    const getHealthStatus = (job: JobSummary): { label: string; className: string } => {
-        if (job.is_disabled) return { label: 'Down', className: cardStyles.down };
-        const total = getTotal(job);
-        if (total === 0) return { label: 'Idle', className: cardStyles.idle };
+    const getHealthStatus = (job: JobSummary): {label: string; className: string} => {
+        if (job.is_disabled) return {label: 'Down', className: cardStyles.down};
+        const total = summaryTotal(job);
+        if (total === 0) return {label: 'Idle', className: cardStyles.idle};
         const problematic = problemCount(job);
-        if (problematic === 0) return { label: 'Healthy', className: cardStyles.healthy };
-        if (problematic / total > 0.5) return { label: 'Critical', className: cardStyles.critical };
-        return { label: 'Degraded', className: cardStyles.degraded };
+        if (problematic === 0) return {label: 'Healthy', className: cardStyles.healthy};
+        if (problematic / total > 0.5) return {label: 'Critical', className: cardStyles.critical};
+        return {label: 'Degraded', className: cardStyles.degraded};
     };
 
-    const getPriorityClass = (priority: string) => {
-        switch (priority) {
-            case 'High': return cardStyles.priorityHigh;
-            case 'Medium': return cardStyles.priorityMedium;
-            default: return cardStyles.priorityLow;
-        }
+    const formatDue = (raw: string): string => {
+        const d = new Date(raw);
+        if (!Number.isFinite(d.getTime())) return raw || '—';
+        return d.toLocaleDateString('en-IN', {year: 'numeric', month: 'short', day: 'numeric'});
     };
 
-    const getExpandedStatuses = (title: string) => {
-        return Object.keys(expandedJobs).filter(k => k.startsWith(`${title}-`));
-    };
-
-    // --- Render day cells for a job ---
-    const renderTimeline = (job: JobSummary) => {
+    const renderStrip = (job: JobSummary) => {
         const jobHistory = dailyHistory[job.title] || {};
-        const hoverKey = hoveredDay ? `${job.title}-${hoveredDay}` : null;
-
         return (
-            <div style={{ position: 'relative' }}>
-                <div className={cardStyles.timelineBar}>
-                    {dateRange.map(date => {
+            <>
+                <div className={cardStyles.strip}>
+                    {dateRange.map((date) => {
                         const dayData = jobHistory[date];
-                        const thisDayKey = `${job.title}-${date}`;
-                        const isHovered = hoverKey === thisDayKey;
-
-                        if (!dayData) {
-                            return (
-                                <div
-                                    key={date}
-                                    className={`${cardStyles.dayCell} ${cardStyles.dayCellEmpty}`}
-                                    onMouseEnter={() => setHoveredDay(date)}
-                                    onMouseLeave={() => setHoveredDay(null)}
-                                    onClick={() => {
-                                        // No data for this day
-                                    }}
-                                >
-                                    {isHovered && (
-                                        <div className={cardStyles.dayTooltip}>
-                                            <div className={cardStyles.tooltipDate}>
-                                                {new Date(date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })}
-                                            </div>
-                                            <div style={{ color: 'var(--color-neutral-600)' }}>No jobs</div>
-                                        </div>
-                                    )}
-                                </div>
-                            );
+                        const label = shortDayLabel(date);
+                        if (!dayData || Object.values(dayData).every((n) => !n)) {
+                            return <span key={date} className={cardStyles.stripDay} title={`${label}: no runs`}/>;
                         }
-
-                        const statuses = Object.keys(dayData);
+                        const total = Object.values(dayData).reduce((a, b) => a + b, 0);
+                        const statuses = Object.keys(dayData).filter((s) => dayData[s] > 0);
                         const dominant = dominantStatus(dayData);
-                        const totalDay = Object.values(dayData).reduce((a, b) => a + b, 0);
-                        const cellClass = statuses.length > 1 ? cardStyles.dayCellMixed : (STATUS_CELL_CLASS[dominant] || cardStyles.dayCellEmpty);
-
+                        const title = `${label}: ${statuses.map((s) => `${statusLabel(s)} ${dayData[s]}`).join(', ')}`;
                         return (
-                            <div
+                            <button
+                                type="button"
                                 key={date}
-                                className={`${cardStyles.dayCell} ${cellClass}`}
-                                style={statuses.length > 1 ? {
-                                    background: buildGradient(dayData, totalDay),
-                                } : undefined}
-                                onMouseEnter={() => setHoveredDay(date)}
-                                onMouseLeave={() => setHoveredDay(null)}
-                                onClick={() => {
-                                    // Expand the dominant status for this job
-                                    handleExpandToggle(job.title, dominant);
+                                className={cardStyles.stripDay}
+                                style={{
+                                    background: statuses.length > 1
+                                        ? buildGradient(dayData, total)
+                                        : (STATUS_COLORS as Record<string, string>)[dominant] ?? 'var(--color-neutral-700)',
                                 }}
-                            >
-                                {isHovered && (
-                                    <div className={cardStyles.dayTooltip}>
-                                        <div className={cardStyles.tooltipDate}>
-                                            {new Date(date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })}
-                                        </div>
-                                        {Object.entries(dayData).map(([status, count]) => (
-                                            <div key={status} className={cardStyles.tooltipRow}>
-                                                <span
-                                                    className={cardStyles.tooltipDot}
-                                                    style={{ backgroundColor: (STATUS_COLORS as Record<string, string>)[status] || 'var(--color-neutral-500)' }}
-                                                />
-                                                {statusLabel(status)}: {count}
-                                            </div>
-                                        ))}
-                                    </div>
-                                )}
-                            </div>
+                                title={title}
+                                aria-label={`${title}. Show these jobs`}
+                                onClick={() => void loadDetails(job.title, viewForStatus(dominant))}
+                            />
                         );
                     })}
                 </div>
-                <div className={cardStyles.timelineLabels}>
-                    <span>{new Date(dateRange[0]).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })}</span>
+                <div className={cardStyles.stripLabels}>
+                    <span>{shortDayLabel(dateRange[0])}</span>
                     <span>Today</span>
+                </div>
+            </>
+        );
+    };
+
+    const renderDetails = (job: JobSummary, d: ExpandedJobType) => {
+        const rows = pageRows(d.rows, d.page);
+        const pages = pageCount(d.rows.length);
+        const cancellableOnPage = rows.filter((r) => isCancellable(r.status));
+        const allSel = cancellableOnPage.length > 0 && cancellableOnPage.every((r) => d.selected.has(r.id));
+        const someSel = !allSel && cancellableOnPage.some((r) => d.selected.has(r.id));
+        const canCancelView = detailView(d.view).statuses.some(isCancellable);
+        return (
+            <div className={cardStyles.details}>
+                <div className={cardStyles.detailsBar}>
+                    <select
+                        className={`input ${cardStyles.viewSelect}`}
+                        value={d.view}
+                        onChange={(e) => void loadDetails(job.title, e.target.value as DetailViewKey)}
+                        aria-label={`Which ${job.title} jobs to show`}
+                    >
+                        {DETAIL_VIEWS.map((v) => <option key={v.key} value={v.key}>{v.label}</option>)}
+                    </select>
+                    {canCancelView && (
+                        <span className={cardStyles.selCount}>
+                            {d.selected.size > 0 ? `${d.selected.size} selected` : 'Select pending or overdue jobs to cancel'}
+                        </span>
+                    )}
+                    <span className={cardStyles.spacer}/>
+                    {canCancelView && (
+                        <button
+                            type="button"
+                            className={`btn btn-secondary ${cardStyles.cancelSelected}`}
+                            onClick={() => void handleCancelSelected(job.title)}
+                            disabled={d.selected.size === 0}
+                        >
+                            Cancel selected
+                        </button>
+                    )}
+                </div>
+                <div className={cardStyles.tableWrapper}>
+                    <table className={`table ${cardStyles.table}`}>
+                        <thead>
+                            <tr>
+                                <th className={cardStyles.checkCol}>
+                                    {canCancelView && (
+                                        <input
+                                            type="checkbox"
+                                            checked={allSel}
+                                            ref={(el) => { if (el) el.indeterminate = someSel; }}
+                                            onChange={() => toggleAllOnPage(job.title)}
+                                            disabled={cancellableOnPage.length === 0}
+                                            aria-label="Select all on page"
+                                        />
+                                    )}
+                                </th>
+                                <th>Priority</th>
+                                <th>Due Date</th>
+                                <th>Failures</th>
+                                <th>Result</th>
+                                <th>Status</th>
+                                <th className={cardStyles.stickyActionCol}>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {d.loading ? (
+                                <tr><td colSpan={7} className={cardStyles.tableNote}>Loading…</td></tr>
+                            ) : d.error ? (
+                                <tr>
+                                    <td colSpan={7} className={cardStyles.tableNote}>
+                                        Couldn't load these jobs.{' '}
+                                        <button
+                                            type="button"
+                                            className={cardStyles.retryLink}
+                                            onClick={() => void loadDetails(job.title, d.view, d.page)}
+                                        >
+                                            Try again
+                                        </button>
+                                    </td>
+                                </tr>
+                            ) : rows.length === 0 ? (
+                                <tr><td colSpan={7} className={cardStyles.tableNote}>No {detailView(d.view).label.toLowerCase()} jobs.</td></tr>
+                            ) : rows.map((r) => {
+                                const cancellable = isCancellable(r.status);
+                                return (
+                                    <tr key={r.id}>
+                                        <td className={cardStyles.checkCol}>
+                                            {cancellable && (
+                                                <input
+                                                    type="checkbox"
+                                                    checked={d.selected.has(r.id)}
+                                                    onChange={() => toggleRow(job.title, r.id)}
+                                                    aria-label={`Select job ${r.id}`}
+                                                />
+                                            )}
+                                        </td>
+                                        <td className={PRIORITY_CLASS[r.priority] ?? cardStyles.priorityLow}>{r.priority}</td>
+                                        <td className={cardStyles.noWrap}>{formatDue(r.due_date)}</td>
+                                        <td>{r.failures}</td>
+                                        <td className={cardStyles.resultCell} title={r.result || 'No result yet'}>
+                                            {r.result || 'Pending…'}
+                                        </td>
+                                        <td className={cardStyles.noWrap}>
+                                            {statusLabel(r.status)}
+                                            {r.job_type_disabled && <span className={cardStyles.disabledTag}> · disabled</span>}
+                                        </td>
+                                        <td className={cardStyles.stickyActionCol}>
+                                            {cancellable && (
+                                                <button
+                                                    type="button"
+                                                    className={`btn btn-icon ${cardStyles.rowIconBtn}`}
+                                                    onClick={() => void handleCancelJob(r.id, job.title)}
+                                                    aria-label={`Cancel job ${r.id}`}
+                                                    title="Cancel job"
+                                                >
+                                                    <i className="ph ph-x-circle" aria-hidden/>
+                                                </button>
+                                            )}
+                                        </td>
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
+                </div>
+                <div className={cardStyles.pager}>
+                    {detailsNote(d.rows.length, d.total) && (
+                        <span className={cardStyles.pagerNote}>{detailsNote(d.rows.length, d.total)}</span>
+                    )}
+                    <button
+                        type="button"
+                        className={`btn btn-icon ${cardStyles.rowIconBtn}`}
+                        onClick={() => setPage(job.title, d.page - 1)}
+                        disabled={d.page <= 1 || d.loading}
+                        aria-label="Previous page"
+                    >
+                        <i className="ph ph-caret-left" aria-hidden/>
+                    </button>
+                    <span>Page {Math.min(d.page, pages)} / {pages}</span>
+                    <button
+                        type="button"
+                        className={`btn btn-icon ${cardStyles.rowIconBtn}`}
+                        onClick={() => setPage(job.title, d.page + 1)}
+                        disabled={d.page >= pages || d.loading}
+                        aria-label="Next page"
+                    >
+                        <i className="ph ph-caret-right" aria-hidden/>
+                    </button>
                 </div>
             </div>
         );
     };
 
-    if (!open) return null;
+    const headerActions = (
+        <div className={cardStyles.headActions}>
+            <select
+                className={`input ${cardStyles.jobSelect}`}
+                value={selectedJob}
+                onChange={(e) => setSelectedJob(e.target.value)}
+                aria-label="Select job"
+            >
+                <option value="">Select a job to run…</option>
+                {Object.entries(availableJobs).map(([key, value]) => (
+                    <option key={key} value={key}>{value}</option>
+                ))}
+            </select>
+            <button
+                type="button"
+                className={`btn btn-primary ${cardStyles.runBtn}`}
+                onClick={() => void handleRunNow()}
+                disabled={!selectedJob || loading}
+            >
+                <i className="ph ph-play" aria-hidden/>
+                Run Now
+            </button>
+        </div>
+    );
 
     return (
-        <div
-            className={cardStyles.backdrop}
-            onMouseDown={onClose}
-            role="presentation"
+        <AccountDialogShell
+            open={open}
+            onClose={onClose}
+            title="Jobs Management"
+            icon="ph-briefcase"
+            width="880px"
+            headerActions={headerActions}
+            onRefresh={() => void loadJobsSummary(true)}
+            refreshing={loading}
+            fullScreenOnPhone
         >
-            <div
-                ref={panelRef}
-                className={cardStyles.panel}
-                role="dialog"
-                aria-modal="true"
-                aria-label="Jobs management"
-                tabIndex={-1}
-                onMouseDown={(e) => e.stopPropagation()}
-            >
-                <div className={cardStyles.header}>
-                    <span className={cardStyles.title}>
-                        <i className="ph ph-briefcase" aria-hidden/>
-                        <span>Jobs Management</span>
-                    </span>
+            {Object.values(activeRuns).map((run) => {
+                const meta = RUN_META(run.status);
+                return (
+                    <div key={run.run_id} className={cardStyles.runRow}>
+                        <i className={`ph ${meta.icon} ${meta.className}`} aria-hidden/>
+                        <span className={cardStyles.runTitle}>
+                            {run.title}
+                            {run.error && <span className={cardStyles.runError}>{run.error}</span>}
+                        </span>
+                        <span className={meta.className}>
+                            {meta.label}{run.duration_seconds != null && run.status !== 'running' ? ` (${run.duration_seconds}s)` : ''}
+                        </span>
+                    </div>
+                );
+            })}
 
-                    <div className={cardStyles.toolbar}>
-                        <div className={cardStyles.toolbarSelectGroup}>
-                            <select
-                                className={cardStyles.jobSelect}
-                                value={selectedJob}
-                                onChange={(e) => setSelectedJob(e.target.value)}
-                                aria-label="Select job"
-                            >
-                                <option value="" disabled>
-                                    Select job…
-                                </option>
-                                {Object.entries(availableJobs).map(([key, value]) => (
-                                    <option key={key} value={key}>
-                                        {value}
-                                    </option>
-                                ))}
-                            </select>
+            <div className={cardStyles.legend}>
+                {STATUS_ORDER.map((status) => (
+                    <span key={status} className={cardStyles.legendItem}>
+                        <span className={cardStyles.legendDot} style={{backgroundColor: STATUS_COLORS[status]}}/>
+                        {statusLabel(status)}
+                    </span>
+                ))}
+            </div>
+
+            {loading && jobsSummary.length === 0 && (
+                <div className={cardStyles.emptyNote}>Loading jobs…</div>
+            )}
+
+            {jobsSummary.map((job) => {
+                const health = getHealthStatus(job);
+                const d = expanded[job.title];
+                return (
+                    <section key={job.title} className={cardStyles.jobCard} aria-label={job.title}>
+                        <div className={cardStyles.cardHead}>
+                            <span className={cardStyles.jobName}>{job.title}</span>
+                            <span className={`${cardStyles.healthBadge} ${health.className}`}>{health.label}</span>
+                            <span className={cardStyles.counts}>{jobCountsLine(job)}</span>
                             <button
                                 type="button"
-                                className={cardStyles.runBtn}
-                                onClick={handleJobCreation}
-                                disabled={!selectedJob || loading}
+                                className={`btn btn-ghost ${cardStyles.detailsBtn}`}
+                                onClick={() => toggleDetails(job.title)}
+                                aria-expanded={!!d}
                             >
-                                {isMobile ? 'Run' : 'Run Now'}
+                                {d ? 'Hide' : 'Details'}
+                                <i className={`ph ${d ? 'ph-caret-up' : 'ph-caret-down'}`} aria-hidden/>
                             </button>
                         </div>
-
-                        <button
-                            type="button"
-                            className={cardStyles.iconBtn}
-                            onClick={() => loadJobsSummary(true)}
-                            disabled={loading}
-                            aria-label="Refresh"
-                            title="Refresh"
-                        >
-                            <i className="ph ph-arrows-clockwise"/>
-                        </button>
-                        <button
-                            type="button"
-                            className={cardStyles.iconBtn}
-                            onClick={onClose}
-                            aria-label="Close"
-                            title="Close"
-                        >
-                            <i className="ph ph-x"/>
-                        </button>
-                    </div>
-                </div>
-
-                <div className={cardStyles.body}>
-                    {/* Active Runs */}
-                    {Object.keys(activeRuns).length > 0 && (
-                        <div className={cardStyles.activeRunsSection}>
-                            {Object.values(activeRuns).map(run => {
-                                const statusClass =
-                                    run.status === 'Completed'
-                                        ? cardStyles.activeRunStatusCompleted
-                                        : run.status === 'Failed'
-                                            ? cardStyles.activeRunStatusFailed
-                                            : run.status === 'Deferred' || run.status === 'Unknown'
-                                                ? cardStyles.activeRunStatusDeferred
-                                                : cardStyles.activeRunStatusRunning;
-                                return (
-                                    <div key={run.run_id} className={cardStyles.activeRunCard}>
-                                        <div className={cardStyles.activeRunHeader}>
-                                            <span className={cardStyles.activeRunTitle}>
-                                                {run.title}
-                                            </span>
-                                            <span className={`${cardStyles.activeRunStatus} ${statusClass}`}>
-                                                {run.status === 'running'
-                                                    ? 'Running…'
-                                                    : run.duration_seconds == null
-                                                        ? statusLabel(run.status)
-                                                        : `${statusLabel(run.status)} (${run.duration_seconds}s)`}
-                                            </span>
-                                        </div>
-                                        {run.status === 'running' && (
-                                            <div className={cardStyles.progressStrip} aria-hidden/>
-                                        )}
-                                        {run.result && (
-                                            <span className={cardStyles.activeRunResult}>
-                                                {run.result}
-                                            </span>
-                                        )}
-                                        {run.error && (
-                                            <span className={cardStyles.activeRunError}>
-                                                {run.error}
-                                            </span>
-                                        )}
-                                    </div>
-                                );
-                            })}
-                        </div>
-                    )}
-
-                    <div className={cardStyles.cardList}>
-                        {/* Legend at top */}
-                        <div className={cardStyles.legend}>
-                            {STATUS_ORDER.map((status) => (
-                                <div key={status} className={cardStyles.legendItem} style={{ cursor: 'default' }}>
-                                    <span className={cardStyles.legendDot} style={{ backgroundColor: STATUS_COLORS[status] }} />
-                                    {statusLabel(status)}
-                                </div>
-                            ))}
-                        </div>
-
-                        {jobsSummary.map((job) => {
-                            const health = getHealthStatus(job);
-                            const total = getTotal(job);
-                            const expandedKeys = getExpandedStatuses(job.title);
-
-                            return (
-                                <div key={job.title}>
-                                    {/* Job Card */}
-                                    <div className={cardStyles.jobCard}>
-                                        {/* Card Header */}
-                                        <div className={cardStyles.cardHeader}>
-                                            <span className={cardStyles.jobTitle}>{job.title}</span>
-                                            <span className={`${cardStyles.healthBadge} ${health.className}`}>
-                                                {health.label}
-                                            </span>
-                                        </div>
-
-                                        {/* Day-by-day timeline */}
-                                        {renderTimeline(job)}
-
-                                        {/* Card Footer */}
-                                        <div className={cardStyles.cardFooter}>
-                                            <div className={cardStyles.footerItem}>
-                                                <span>{total} total</span>
-                                            </div>
-                                            <div className={cardStyles.footerItem}>
-                                                <span className={cardStyles.successRate}>{getSuccessRate(job)}%</span>
-                                                <span>success</span>
-                                            </div>
-                                            {deferredCount(job) > 0 && (
-                                                <button
-                                                    type="button"
-                                                    className={`${cardStyles.footerItem} ${cardStyles.deferredCount}`}
-                                                    onClick={() => handleExpandToggle(job.title, 'Deferred')}
-                                                    title="Hit an AI usage limit; retried automatically later. Not a failure."
-                                                >
-                                                    <span className={cardStyles.legendDot} style={{ backgroundColor: STATUS_COLORS.Deferred }} aria-hidden/>
-                                                    <span>{deferredCount(job)} waiting · AI limit</span>
-                                                </button>
-                                            )}
-                                            <span className={`${cardStyles.priorityPill} ${getPriorityClass(job.priority)}`}>
-                                                {job.priority}
-                                            </span>
-                                        </div>
-                                    </div>
-
-                                    {/* Expanded detail sections */}
-                                    {expandedKeys.map((expandedKey) => {
-                                        const jobData = expandedJobs[expandedKey];
-                                        if (!jobData) return null;
-                                        const status = jobData.status;
-                                        const canCancel = canCancelJobs(status);
-                                        const selectedSize = jobData?.selectedJobs?.size || 0;
-                                        const allSelectedOnPage = jobData?.jobs?.length > 0
-                                            && jobData.jobs.every(j => jobData?.selectedJobs?.has(j.id));
-                                        const someSelectedOnPage = selectedSize > 0 && !allSelectedOnPage;
-                                        const totalPages = Math.max(1, Math.ceil(jobData.totalJobs / 10));
-
-                                        return (
-                                            <div key={expandedKey} className={cardStyles.expandedSection}>
-                                                <div className={cardStyles.expandedHeader}>
-                                                    <span className={cardStyles.expandedTitle}>
-                                                        {job.title} — {statusLabel(status)} Jobs
-                                                    </span>
-                                                    <div className={cardStyles.expandedHeaderActions}>
-                                                        {canCancel && (
-                                                            <button
-                                                                type="button"
-                                                                className={cardStyles.cancelBulkBtn}
-                                                                onClick={() => handleBulkCancel(job.title, status)}
-                                                                disabled={selectedSize === 0}
-                                                            >
-                                                                <i className="ph ph-trash"/>
-                                                                <span>Cancel ({selectedSize})</span>
-                                                            </button>
-                                                        )}
-                                                        <button
-                                                            type="button"
-                                                            className={cardStyles.iconBtn}
-                                                            onClick={() => handleExpandToggle(job.title, status)}
-                                                            aria-label="Collapse"
-                                                            title="Collapse"
-                                                        >
-                                                            <i className="ph ph-caret-up"/>
-                                                        </button>
-                                                    </div>
-                                                </div>
-
-                                                <div className={cardStyles.tableWrapper}>
-                                                    <table className={cardStyles.table}>
-                                                        <thead>
-                                                            <tr>
-                                                                {canCancel && (
-                                                                    <th>
-                                                                        <input
-                                                                            type="checkbox"
-                                                                            className={cardStyles.checkbox}
-                                                                            checked={allSelectedOnPage}
-                                                                            ref={(el) => {
-                                                                                if (el) el.indeterminate = someSelectedOnPage;
-                                                                            }}
-                                                                            onChange={() => handleSelectAll(job.title, status)}
-                                                                            aria-label="Select all on page"
-                                                                        />
-                                                                    </th>
-                                                                )}
-                                                                <th>ID</th>
-                                                                <th>Priority</th>
-                                                                <th>Due Date</th>
-                                                                <th>Failures</th>
-                                                                <th>Result</th>
-                                                                <th>Status</th>
-                                                                {canCancel && <th className={cardStyles.stickyActionCol}>Actions</th>}
-                                                            </tr>
-                                                        </thead>
-                                                        <tbody>
-                                                            {jobData.loading ? (
-                                                                <tr>
-                                                                    <td
-                                                                        className={cardStyles.tableLoadingCell}
-                                                                        colSpan={canCancel ? 8 : 6}
-                                                                    >
-                                                                        Loading…
-                                                                    </td>
-                                                                </tr>
-                                                            ) : jobData.error ? (
-                                                                <tr>
-                                                                    <td
-                                                                        className={cardStyles.tableLoadingCell}
-                                                                        colSpan={canCancel ? 8 : 6}
-                                                                    >
-                                                                        Couldn't load these jobs.{' '}
-                                                                        <button
-                                                                            type="button"
-                                                                            className={cardStyles.retryLink}
-                                                                            onClick={() => loadJobDetails(job.title, status, jobData.page || 1)}
-                                                                        >
-                                                                            Try again
-                                                                        </button>
-                                                                    </td>
-                                                                </tr>
-                                                            ) : jobData.jobs.map((jobDetail) => (
-                                                                <tr key={jobDetail.id}>
-                                                                    {canCancel && (
-                                                                        <td>
-                                                                            <input
-                                                                                type="checkbox"
-                                                                                className={cardStyles.checkbox}
-                                                                                checked={jobData?.selectedJobs?.has(jobDetail.id) || false}
-                                                                                onChange={() => handleJobSelection(jobDetail.id, job.title, status)}
-                                                                                aria-label={`Select job ${jobDetail.id}`}
-                                                                            />
-                                                                        </td>
-                                                                    )}
-                                                                    <td>{jobDetail.id}</td>
-                                                                    <td>{jobDetail.priority}</td>
-                                                                    <td>
-                                                                        {new Date(jobDetail.due_date).toLocaleString(undefined, {
-                                                                            year: 'numeric',
-                                                                            month: 'short',
-                                                                            day: 'numeric',
-                                                                            hour: '2-digit',
-                                                                            minute: '2-digit',
-                                                                        })}
-                                                                    </td>
-                                                                    <td>{jobDetail.failures}</td>
-                                                                    <td
-                                                                        className={cardStyles.tableResultCell}
-                                                                        title={jobDetail.result || 'No result yet'}
-                                                                    >
-                                                                        {jobDetail.result || 'Pending…'}
-                                                                    </td>
-                                                                    <td>
-                                                                        <span className={jobDetail.job_type_disabled ? cardStyles.statusDisabled : cardStyles.statusEnabled}>
-                                                                            {jobDetail.job_type_disabled ? 'Disabled' : 'Enabled'}
-                                                                        </span>
-                                                                    </td>
-                                                                    {canCancel && (
-                                                                        <td className={cardStyles.stickyActionCol}>
-                                                                            <button
-                                                                                type="button"
-                                                                                className={cardStyles.cancelIconBtn}
-                                                                                onClick={() => handleCancelJob(jobDetail.id, job.title, status)}
-                                                                                aria-label="Cancel job"
-                                                                                title="Cancel job"
-                                                                            >
-                                                                                <i className="ph ph-x-circle"/>
-                                                                            </button>
-                                                                        </td>
-                                                                    )}
-                                                                </tr>
-                                                            ))}
-                                                        </tbody>
-                                                    </table>
-
-                                                    {/* ak-cfzj: hand-rolled pager replacing MUI
-                                                        TablePagination. 10 rows/page is fixed
-                                                        (pre-ak-cfzj rowsPerPage was non-configurable
-                                                        too). `handlePageChange` takes a 0-indexed
-                                                        page to preserve the pre-ak-cfzj callback
-                                                        signature. */}
-                                                    <div className={cardStyles.pager}>
-                                                        <span className={cardStyles.pagerStatus}>
-                                                            {jobData.totalJobs === 0
-                                                                ? '0 jobs'
-                                                                : `Page ${jobData.page} of ${totalPages} · ${jobData.totalJobs} total`}
-                                                        </span>
-                                                        <button
-                                                            type="button"
-                                                            className={cardStyles.pagerBtn}
-                                                            onClick={() => handlePageChange(job.title, status, jobData.page - 2)}
-                                                            disabled={jobData.page <= 1 || jobData.loading}
-                                                            aria-label="Previous page"
-                                                        >
-                                                            <i className="ph ph-caret-left"/>
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            className={cardStyles.pagerBtn}
-                                                            onClick={() => handlePageChange(job.title, status, jobData.page)}
-                                                            disabled={jobData.page >= totalPages || jobData.loading}
-                                                            aria-label="Next page"
-                                                        >
-                                                            <i className="ph ph-caret-right"/>
-                                                        </button>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        );
-                                    })}
-                                </div>
-                            );
-                        })}
-                    </div>
-                </div>
-            </div>
-        </div>
+                        {renderStrip(job)}
+                        {d && renderDetails(job, d)}
+                    </section>
+                );
+            })}
+        </AccountDialogShell>
     );
 };
 
 /**
- * Build a CSS gradient showing proportional status colors for a mixed-status day.
+ * A CSS gradient showing proportional status colors for a mixed-status day.
  */
 function buildGradient(dayData: Record<string, number>, total: number): string {
-    const order = STATUS_ORDER;
     const stops: string[] = [];
     let pct = 0;
-
-    for (const status of order) {
+    for (const status of STATUS_ORDER) {
         const count = dayData[status];
         if (!count) continue;
         const color = STATUS_COLORS[status];
@@ -997,7 +632,6 @@ function buildGradient(dayData: Record<string, number>, total: number): string {
         stops.push(`${color} ${nextPct}%`);
         pct = nextPct;
     }
-
     return `linear-gradient(to top, ${stops.join(', ')})`;
 }
 
