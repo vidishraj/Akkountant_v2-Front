@@ -25,6 +25,7 @@ import Header from "./components/Header/Header.tsx";
 import {MSNProvider} from "./contexts/MSNContext.tsx";
 import {MessageProvider} from "./contexts/MessageContext.tsx";
 import {AgentChatBridgeProvider} from "./contexts/AgentChatBridgeContext.tsx";
+import MainAssistant from "./components/AgentChat/MainAssistant.tsx";
 import {WealthDigestProvider} from "./contexts/WealthDigestContext.tsx";
 import {KiteProvider} from "./contexts/KiteContext.tsx";
 import {PrivacyProvider} from "./contexts/PrivacyContext.tsx";
@@ -64,6 +65,8 @@ createRoot(document.getElementById("root")!).render(
                                                         until FE-1 moves them under this wrapper. */}
                                                     <div className="nocturne" id={MAIN_CONTENT_ID} tabIndex={-1}>
                                                         <App/>
+                                                        {/* ak-8yzz: the app-wide main Assistant drawer. */}
+                                                        <MainAssistant/>
                                                         {/* ak-p612: app-wide re-auth prompt. */}
                                                         <SessionExpiredDialog/>
                                                     </div>

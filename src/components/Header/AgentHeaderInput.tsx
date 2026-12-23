@@ -7,6 +7,7 @@ const PLACEHOLDER: Record<AgentType, string> = {
   transaction: "Ask about transactions...",
   investment: "Ask about investments...",
   freelance: "Ask about freelance...",
+  main: "Ask the Assistant...",
 };
 
 interface AgentHeaderInputProps {
@@ -16,16 +17,12 @@ interface AgentHeaderInputProps {
 const AgentHeaderInput = ({ agentType }: AgentHeaderInputProps) => {
   const [text, setText] = useState("");
   const [showDropdown, setShowDropdown] = useState(false);
-  const { setCommand, conversations, conversationsAgentType } =
-    useAgentChatBridge();
+  const { setCommand, conversationsFor } = useAgentChatBridge();
   const wrapperRef = useRef<HTMLDivElement>(null);
 
-  // Show only conversations for the agent currently mounted in the page.
-  // The bridge can briefly hold a prior agent's list during an agentType swap
-  // — gating on conversationsAgentType keeps the dropdown from showing stale
-  // entries from the previous tab.
-  const visibleConversations =
-    conversationsAgentType === agentType ? conversations : [];
+  // Show only conversations for the agent currently mounted in the page
+  // (ak-8yzz: the bridge keeps one list per agent type).
+  const visibleConversations = conversationsFor(agentType);
 
   // Close dropdown on outside click
   useEffect(() => {
@@ -54,6 +51,7 @@ const AgentHeaderInput = ({ agentType }: AgentHeaderInputProps) => {
         type: "send_message",
         payload: text.trim(),
         timestamp: Date.now(),
+        target: agentType,
       });
       setText("");
       setShowDropdown(false);
@@ -67,6 +65,7 @@ const AgentHeaderInput = ({ agentType }: AgentHeaderInputProps) => {
       // server id; the drawer parses it back with Number().
       payload: String(id),
       timestamp: Date.now(),
+      target: agentType,
     });
     setShowDropdown(false);
   };

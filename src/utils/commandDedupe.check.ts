@@ -25,6 +25,10 @@ check("open_drawer never deduped", isDuplicateSend({type: "open_drawer", payload
 check("load_conversation never deduped", isDuplicateSend({type: "load_conversation", payload: "7", timestamp: 0}, {type: "load_conversation", payload: "7", timestamp: 10}), false);
 check("send after a different command type passes", isDuplicateSend({type: "open_drawer", payload: "x", timestamp: 0}, send("x", 10)), false);
 check("clock going backwards passes", isDuplicateSend(send("x", 100), send("x", 50)), false);
+// ak-8yzz: the same text to two different assistants is not a double-tap.
+check("same payload, different target passes", isDuplicateSend({...send("x", 0), target: "main"}, {...send("x", 10), target: "investment"}), false);
+check("same payload, target vs none passes", isDuplicateSend({...send("x", 0), target: "main"}, send("x", 10)), false);
+check("same payload, same target is dropped", isDuplicateSend({...send("x", 0), target: "main"}, {...send("x", 10), target: "main"}), true);
 
 if (failures > 0) {
     console.log(`\n${failures} commandDedupe check(s) FAILED`);

@@ -43,6 +43,8 @@ check("legacy string step text unchanged", stepText("Fetching invoices"), "Fetch
 // BE ak-4lb5 addendum: a write after a consult always asks, with this reason.
 check("consult_in_turn → confirm-card note", confirmReasonNote("consult_in_turn")?.text, "This change follows data from another assistant. Check the details before applying.");
 check("attachment_in_turn note unchanged", confirmReasonNote("attachment_in_turn")?.icon, "ph ph-paperclip");
+// ak-8yzz: a domain chat that consulted the main Assistant.
+check("main consult without a label → 'Consulted Assistant'", consultStep({ agent: "main", status: "answered" }).label, "Consulted Assistant");
 
 if (failures > 0) {
   console.log(`\n${failures} consultStep check(s) FAILED`);

@@ -26,6 +26,7 @@ import { consultStep, type Step } from "./consultStep";
 import DegradedDedupBanner from "../DegradedDedupBanner/DegradedDedupBanner";
 import styles from "./AgentChat.module.scss";
 import { useAgentChatBridge } from "../../contexts/AgentChatBridgeContext";
+import { commandIsFor } from "../../utils/agentCommandTarget";
 import { useMessage } from "../../contexts/MessageContext";
 import FileAttachmentCard from "./FileAttachmentCard";
 import useModalA11y from "../../hooks/useModalA11y";
@@ -47,7 +48,7 @@ const formatBytes = (bytes: number): string => {
 
 // All AgentType values — used to retire the dead localStorage cache once
 // per session (ak-5v9 dropped localStorage as the primary store).
-const ALL_AGENT_TYPES: AgentType[] = ["investment", "transaction", "freelance"];
+const ALL_AGENT_TYPES: AgentType[] = ["investment", "transaction", "freelance", "main"];
 const STORAGE_KEY_PREFIX = "agent-chat-history-";
 
 /**
@@ -213,6 +214,8 @@ const AGENT_TITLES: Record<AgentType, string> = {
   investment: "Investment Assistant",
   transaction: "Transaction Assistant",
   freelance: "Freelance Assistant",
+  // ak-8yzz: the cross-domain main Assistant (BE ak-ajn2).
+  main: "Assistant",
 };
 
 // ak-wzgi (I2): design subtitles. The investment line ("never places
@@ -222,6 +225,8 @@ const AGENT_SUBTITLES: Record<AgentType, string> = {
   investment: "Records, reads and researches your portfolio — never places trades",
   transaction: "Searches, sums and explains your ledger",
   freelance: "Invoices, customers and earnings",
+  // ak-8yzz: S1 is read-only (BE MAIN_SYSTEM_PROMPT) and consults the three.
+  main: "Reads across transactions, invoices and investments — asks the specialist assistants for detail; makes no changes",
 };
 
 // ak-wzgi (I4): empty-state prompt groups. Every prompt maps to a real BE
@@ -243,6 +248,12 @@ const CAPABILITIES: Record<AgentType, { label: string; icon: string; items: stri
     { label: "Invoices", icon: "ph-receipt", items: ["Which invoices are overdue?", "Draft a follow-up for my oldest overdue invoice."] },
     { label: "Earnings", icon: "ph-chart-line-up", items: ["How much did I earn this quarter?", "Who are my top customers by revenue?"] },
   ],
+  // ak-8yzz: each prompt maps to a BE MAIN_READ_TOOL_NAMES tool (or ask_agent).
+  main: [
+    { label: "Across your money", icon: "ph-squares-four", items: ["What are my account balances and how is my portfolio split right now?", "Did my last invoice payment reach the bank?"] },
+    { label: "Spending & income", icon: "ph-receipt", items: ["How much did I spend by category last month?", "Is anything waiting for my review?"] },
+    { label: "Invoices & investments", icon: "ph-chart-line-up", items: ["Who owes me money, and how overdue is it?", "What are my investment returns so far?"] },
+  ],
 };
 
 // ak-wzgi (I4): what the agent can't do — investment only (the design's
@@ -258,6 +269,7 @@ const COMPOSER_PROMPTS: Record<AgentType, string[]> = {
   investment: ["What's my MF allocation right now?", "My Kite token is expired — give me the reconnect link."],
   transaction: ["Show my largest debits this week.", "How much did I spend last month?"],
   freelance: ["Which invoices are overdue?", "How much did I earn this quarter?"],
+  main: ["What are my account balances?", "Who owes me money right now?"],
 };
 
 // ak-wzgi (I1): at this width the panel docks beside the page instead of
@@ -268,6 +280,8 @@ const DOCK_QUERY = "(min-width: 1280px)";
 // ak-5v9 retires. Idempotent thereafter — repeated calls are no-ops once the
 // keys are gone.
 let legacyCacheCleared = false;
+// ak-8yzz: how many drawers are docked right now (see the dock effect).
+let dockedCount = 0;
 const clearLegacyLocalStorageCache = () => {
   if (legacyCacheCleared) return;
   try {
@@ -379,10 +393,12 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
   const {
     command,
     clearCommand,
-    conversations,
+    conversationsFor,
     setConversations,
     upsertConversation,
     removeConversation,
+    openAgent,
+    setOpenAgent,
   } = useAgentChatBridge();
   // ak-z8uc: toast surface for the token-expired recovery path —
   // used by the onError handler when the BE rejects a stale confirm
@@ -414,11 +430,26 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
   const docked = isOpen && isWide;
   // Docked → the page reserves room for the panel (index.css
   // `body.agent-docked`); the drawer stays an overlay on narrow screens.
+  // ak-8yzz: two drawers can hand over (main ↔ page), so the class is
+  // reference-counted — one closing never strips it from the other.
   useEffect(() => {
     if (!docked) return;
+    dockedCount += 1;
     document.body.classList.add("agent-docked");
-    return () => document.body.classList.remove("agent-docked");
+    return () => {
+      dockedCount = Math.max(0, dockedCount - 1);
+      if (dockedCount === 0) document.body.classList.remove("agent-docked");
+    };
   }, [docked]);
+
+  // ak-8yzz: one drawer open at a time. Opening claims the bridge slot; a
+  // drawer that is open when another claims it closes itself.
+  useEffect(() => {
+    if (isOpen) setOpenAgent(agentType);
+  }, [isOpen, agentType, setOpenAgent]);
+  useEffect(() => {
+    if (openAgent && openAgent !== agentType) setIsOpen(false);
+  }, [openAgent, agentType]);
 
   // Docked is non-modal (the page stays usable) → no focus trap there.
   useModalA11y({
@@ -1220,6 +1251,8 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
   // open_drawer just before/after navigating here).
   useEffect(() => {
     if (!command) return;
+    // ak-8yzz: leave a command meant for another drawer on the bridge.
+    if (!commandIsFor(command.target, agentType)) return;
     if (command.type === "send_message") {
       setIsOpen(true);
       setTimeout(() => sendMessage(command.payload), 50);
@@ -1237,12 +1270,12 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
       setIsOpen(true);
     }
     clearCommand();
-  }, [command, clearCommand, sendMessage, switchConversation]);
+  }, [command, clearCommand, sendMessage, switchConversation, agentType]);
 
   // Only show the agent's own conversations even though the bridge may briefly
   // hold a prior agent's list during an agentType swap (mount-effect repopulates
   // shortly after).
-  const visibleConversations = conversations.filter(
+  const visibleConversations = conversationsFor(agentType).filter(
     (c) => c.agent_type === agentType
   );
 

@@ -26,6 +26,9 @@ interface AgentChatCommand {
   type: "send_message" | "load_conversation" | "open_drawer";
   payload: string;
   timestamp: number;
+  // ak-8yzz: the agent the command is for. Unset = the page's own drawer
+  // (utils/agentCommandTarget.commandIsFor); "main" = the app-wide Assistant.
+  target?: AgentType;
 }
 
 interface AgentChatBridgeContextType {
@@ -34,16 +37,24 @@ interface AgentChatBridgeContextType {
   setCommand: (cmd: AgentChatCommand) => void;
   clearCommand: () => void;
 
-  // ── Shared conversation list (server-first, ak-5v9) ─────────────────────
+  // ── Shared conversation lists (server-first, ak-5v9) ────────────────────
   // The drawer (AgentChat) owns writes — fetches on mount, mutates on
   // send/delete. The header dropdown (AgentHeaderInput) is a read-only
   // consumer so both surfaces stay in sync without re-fetching twice.
-  conversations: Conversation[];
-  conversationsAgentType: AgentType | null;
+  // ak-8yzz: one list PER agent type — the app-wide main Assistant and the
+  // page's drawer are mounted together and must not overwrite each other.
+  conversationsFor: (agentType: AgentType) => Conversation[];
   setConversations: (list: Conversation[], agentType: AgentType) => void;
   upsertConversation: (conv: Conversation) => void;
   removeConversation: (id: number) => void;
+
+  // ── ak-8yzz: one drawer open at a time ──────────────────────────────────
+  // A drawer that opens claims this; any other open drawer closes itself.
+  openAgent: AgentType | null;
+  setOpenAgent: (agentType: AgentType | null) => void;
 }
+
+const EMPTY: Conversation[] = [];
 
 const AgentChatBridgeContext = createContext<
   AgentChatBridgeContextType | undefined
@@ -57,16 +68,15 @@ const AgentChatBridgeProvider: React.FC<AgentChatBridgeProviderProps> = ({
   children,
 }) => {
   const [command, setCommandState] = useState<AgentChatCommand | null>(null);
-  const [conversations, setConversationsState] = useState<Conversation[]>([]);
-  const [conversationsAgentType, setConversationsAgentType] =
-    useState<AgentType | null>(null);
+  const [lists, setLists] = useState<Partial<Record<AgentType, Conversation[]>>>({});
+  const [openAgent, setOpenAgent] = useState<AgentType | null>(null);
 
   // ak-y35w: drop an identical send_message arriving within the dedupe
   // window (human double-tap on a dispatchAgent caller). Timed with the
   // bridge's own clock, not the caller's timestamp.
   const lastSend = useRef<CommandLike | null>(null);
   const setCommand = useCallback((cmd: AgentChatCommand) => {
-    const received: CommandLike = { type: cmd.type, payload: cmd.payload, timestamp: Date.now() };
+    const received: CommandLike = { type: cmd.type, payload: cmd.payload, timestamp: Date.now(), target: cmd.target };
     if (isDuplicateSend(lastSend.current, received)) return;
     if (cmd.type === "send_message") lastSend.current = received;
     setCommandState(cmd);
@@ -75,27 +85,31 @@ const AgentChatBridgeProvider: React.FC<AgentChatBridgeProviderProps> = ({
 
   const setConversations = useCallback(
     (list: Conversation[], agentType: AgentType) => {
-      setConversationsAgentType(agentType);
-      setConversationsState(list);
+      setLists((prev) => ({ ...prev, [agentType]: list }));
     },
     []
   );
 
   const upsertConversation = useCallback((conv: Conversation) => {
-    setConversationsState((prev) => {
-      const idx = prev.findIndex((c) => c.id === conv.id);
+    setLists((prev) => {
+      const list = prev[conv.agent_type] ?? [];
       // Reorder so the touched conversation moves to the top (matches the
       // server's updated_at DESC ordering after the next refetch).
-      if (idx === -1) return [conv, ...prev];
-      const next = [...prev];
-      next.splice(idx, 1);
-      return [conv, ...next];
+      return { ...prev, [conv.agent_type]: [conv, ...list.filter((c) => c.id !== conv.id)] };
     });
   }, []);
 
   const removeConversation = useCallback((id: number) => {
-    setConversationsState((prev) => prev.filter((c) => c.id !== id));
+    setLists((prev) => {
+      const next: Partial<Record<AgentType, Conversation[]>> = {};
+      for (const [k, list] of Object.entries(prev) as [AgentType, Conversation[]][]) {
+        next[k] = list.filter((c) => c.id !== id);
+      }
+      return next;
+    });
   }, []);
+
+  const conversationsFor = useCallback((agentType: AgentType) => lists[agentType] ?? EMPTY, [lists]);
 
   return (
     <AgentChatBridgeContext.Provider
@@ -103,11 +117,12 @@ const AgentChatBridgeProvider: React.FC<AgentChatBridgeProviderProps> = ({
         command,
         setCommand,
         clearCommand,
-        conversations,
-        conversationsAgentType,
+        conversationsFor,
         setConversations,
         upsertConversation,
         removeConversation,
+        openAgent,
+        setOpenAgent,
       }}
     >
       {children}

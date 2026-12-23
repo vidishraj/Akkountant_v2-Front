@@ -73,10 +73,13 @@ const NAV_ITEMS: NavItem[] = [
 
 // ak-rns8: per-page assistant pill label (design: "Transactions assistant",
 // "Freelance assistant"; Investments says "Assistant" next to its Ask input).
+// ak-8yzz: "Assistant" now names the app-wide main Assistant (its own
+// button on every page), so the Investments page pill says what it is.
 const ASSISTANT_LABEL: Record<AgentType, string> = {
     transaction: "Transactions assistant",
-    investment: "Assistant",
+    investment: "Investments assistant",
     freelance: "Freelance assistant",
+    main: "Assistant",
 };
 
 const Header = () => {
@@ -112,7 +115,7 @@ const Header = () => {
 
     // Per-page agent input — same gating as before: null on Home (omni lives
     // in-page), rendered inline on content pages that have a scoped agent.
-    const activeAgentType: AgentType | null = useMemo(() => {
+    const activeAgentType: Exclude<AgentType, "main"> | null = useMemo(() => {
         const p = location.pathname;
         if (p.startsWith("/transactions")) return "transaction";
         if (p.startsWith("/investments")) return "investment";
@@ -341,7 +344,7 @@ const Header = () => {
                 <button
                     type="button"
                     className={`btn btn-secondary ${styles.assistantPill}`}
-                    onClick={() => setCommand({type: "open_drawer", payload: "", timestamp: Date.now()})}
+                    onClick={() => setCommand({type: "open_drawer", payload: "", timestamp: Date.now(), target: activeAgentType})}
                     // ak-b0lt (A5): the text collapses to icon-only ≤1000px,
                     // so the button carries its own accessible name + tooltip.
                     aria-label={ASSISTANT_LABEL[activeAgentType]}
@@ -349,6 +352,20 @@ const Header = () => {
                 >
                     <i className="ph ph-sparkle" aria-hidden/>
                     <span>{ASSISTANT_LABEL[activeAgentType]}</span>
+                </button>
+            )}
+            {/* ak-8yzz (Overseer 12-23): the main Assistant on every page —
+                opens the same app-wide drawer as the Home omni bar. */}
+            {authReady && (
+                <button
+                    type="button"
+                    className={`btn btn-secondary ${styles.assistantPill}`}
+                    onClick={() => setCommand({type: "open_drawer", payload: "", timestamp: Date.now(), target: "main"})}
+                    aria-label={ASSISTANT_LABEL.main}
+                    title={ASSISTANT_LABEL.main}
+                >
+                    <i className="ph ph-sparkle" aria-hidden/>
+                    <span>{ASSISTANT_LABEL.main}</span>
                 </button>
             )}
 

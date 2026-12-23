@@ -1,0 +1,36 @@
+import {useEffect, useState} from "react";
+import LazyAgentChat from "./LazyAgentChat.tsx";
+import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext.tsx";
+import {useAuth} from "../../contexts/AuthContext.tsx";
+import {MAIN_AGENT} from "../../utils/agentCommandTarget.ts";
+
+/**
+ * ak-8yzz (BE ak-ajn2 S1): the app-wide main Assistant drawer — opened by the
+ * Home omni bar and the header "Assistant" button on every page (bridge
+ * commands with target "main"). It sits beside a domain page's own drawer;
+ * only one is open at a time (AgentChatBridge openAgent).
+ *
+ * Not mounted until the first command for it, and only when signed in: no
+ * chunk download and no conversation fetch for a session that never opens it.
+ * Once mounted it stays mounted across pages, so the thread survives
+ * navigation.
+ *
+ * S1 is read-only (no writes, so no page data to refresh); onMutation is a
+ * no-op until the write slice (S3).
+ */
+const noMutation = () => {};
+
+const MainAssistant = () => {
+    const {currentUser} = useAuth();
+    const {command} = useAgentChatBridge();
+    const [armed, setArmed] = useState(false);
+
+    useEffect(() => {
+        if (command?.target === MAIN_AGENT) setArmed(true);
+    }, [command]);
+
+    if (!currentUser || !armed) return null;
+    return <LazyAgentChat agentType={MAIN_AGENT} onMutation={noMutation}/>;
+};
+
+export default MainAssistant;

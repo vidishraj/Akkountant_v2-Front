@@ -79,6 +79,8 @@ check("chat_write (ak-62ok) → plain 'changes your data' note",
   confirmReasonNote("chat_write"),
   { icon: "ph ph-pencil-simple-line", text: "Changes your data. Check before applying." });
 check("no/unknown reason → no note", [confirmReasonNote(undefined), confirmReasonNote("web_fetch")], [null, null]);
+// ak-8yzz: BE ak-ajn2 S1 gives main no read_attachment tool.
+check("main Assistant: no attachments yet", agentSupportsAttachments("main"), false);
 
 if (failures > 0) {
   console.log(`\n${failures} attachmentPolicy check(s) FAILED`);

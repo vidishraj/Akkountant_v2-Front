@@ -40,6 +40,8 @@ const AGENT_FALLBACK: Record<string, string> = {
     freelance: "Freelance",
     transaction: "Transactions",
     investment: "Investment",
+    // ak-8yzz: a domain chat that consulted the main Assistant (BE ak-ajn2 S4).
+    main: "Assistant",
 };
 
 const text = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);

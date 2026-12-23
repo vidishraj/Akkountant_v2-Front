@@ -89,6 +89,9 @@ export function attachmentIcon(contentType: string): string {
 // investment agent had them alone since ak-1x4; freelance + transaction join
 // with BE ak-0uex, which wires read_attachment for them and forces a confirm
 // card on every write in a turn that carries attachments.
+// ak-8yzz: NOT the main Assistant yet — BE ak-ajn2 S1 gives it no
+// read_attachment tool (MAIN_READ_TOOL_NAMES), so an attachment would reach
+// an agent that can't open it. Add "main" when the BE contract does.
 const AGENTS_WITH_ATTACHMENTS: ReadonlySet<AgentType> = new Set<AgentType>([
   "investment",
   "freelance",

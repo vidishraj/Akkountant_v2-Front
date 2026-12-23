@@ -12,6 +12,8 @@ export interface CommandLike {
     type: string;
     payload: string;
     timestamp: number;
+    /** ak-8yzz: the agent the command is for (absent = the page's own). */
+    target?: string;
 }
 
 export function isDuplicateSend(
@@ -21,6 +23,8 @@ export function isDuplicateSend(
 ): boolean {
     if (!last || next.type !== "send_message" || last.type !== "send_message") return false;
     if (next.payload.trim() !== last.payload.trim()) return false;
+    // ak-8yzz: the same text sent to two different assistants is not a double-tap.
+    if ((next.target ?? "") !== (last.target ?? "")) return false;
     const dt = next.timestamp - last.timestamp;
     return dt >= 0 && dt < windowMs;
 }

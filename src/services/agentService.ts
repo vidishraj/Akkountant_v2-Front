@@ -3,7 +3,9 @@ import { API_BASE_URL, getFirebaseAuthHeader } from "./AxiosConfig.tsx";
 import { reportIfSessionUnauthorized } from "./sessionExpiry.ts";
 import { createTurnSettler } from "./streamSettle";
 
-export type AgentType = "investment" | "transaction" | "freelance";
+// ak-8yzz (BE ak-ajn2 S1): "main" is the cross-domain Assistant — same
+// /agent/chat + /agent/conversations endpoints, agent_type "main".
+export type AgentType = "investment" | "transaction" | "freelance" | "main";
 
 export interface AgentMessage {
   role: "user" | "assistant" | "partial_assistant";

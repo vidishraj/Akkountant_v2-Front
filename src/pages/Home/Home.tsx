@@ -26,7 +26,6 @@ import {formatCompact, formatCurrency, moneyColor, signedMoney} from "../../comp
 import {aggregateDayChange, LoadedLists, MsnListKey} from "../../utils/dayChange.ts";
 import {fetchUserSecurities} from "../../services/investmentService.ts";
 import type {FreelanceDashboard, FreelanceEarning, Transaction} from "../../utils/interfaces.ts";
-import type {AgentType} from "../../services/agentService.ts";
 import {isOwnTransfer, TXN_NEUTRAL_COLOR, txnAmountText, txnDisplay} from "../../utils/txnDirection.ts";
 import {readTransferTotals, TransferTotals, transfersExcludedText} from "../../utils/transferTotals.ts";
 import AccountsCard from "../../components/AccountsCard/AccountsCard.tsx";
@@ -60,10 +59,10 @@ import {readStatusCounts} from "../../utils/invoiceCounts";
  *   changeAmount. Never displays '₹0 / 0%' ambiguous.
  * - Hide toggle masks amount faces with '₹ ••••'; sparkline is kept because
  *   it carries no explicit rupee readout — only shape.
- * - Omni bar routes to the in-page AgentChat drawer on the content page
- *   that owns that agent — NOT the per-page AgentHeaderInput — via
- *   `useAgentChatBridge().setCommand({type:'send_message', ...})` after
- *   navigating. Lands the message in the destination page's drawer.
+ * - ak-8yzz (Overseer 12-23, ak-oa6g decision 1 = drawer): the omni bar
+ *   sends to the main Assistant (agent_type "main", BE ak-ajn2) in the
+ *   app-wide drawer, IN PLACE on Home — no navigation, no keyword routing
+ *   guess. `setCommand({type: 'send_message', target: 'main', ...})`.
  * - INR formatting uses the shared `formatCurrency` / `formatCompact`
  *   helpers (en-IN locale, tabular-nums via SCSS).
  * - IST dates via Intl.DateTimeFormat('en-IN', {timeZone:'Asia/Kolkata'}).
@@ -89,22 +88,6 @@ function todayISTLabel(): string {
         month: "long",
     }).format(new Date());
     return `${parts} · IST`;
-}
-
-function routeForText(text: string): {
-    key: AgentType;
-    label: string;
-    icon: string;
-    href: string;
-} {
-    const t = (text || "").toLowerCase();
-    if (/invoice|client|freelance|overdue|customer|paid me|rde|soultalk|traivibe/.test(t)) {
-        return {key: "freelance", label: "Freelance assistant", icon: "ph-briefcase", href: "/freelance"};
-    }
-    if (/spend|spent|transaction|atm|debit|credit card|merchant|upi|withdraw|bank/.test(t)) {
-        return {key: "transaction", label: "Transactions assistant", icon: "ph-receipt", href: "/transactions"};
-    }
-    return {key: "investment", label: "Investment assistant", icon: "ph-chart-line-up", href: "/investments"};
 }
 
 /**
@@ -389,21 +372,17 @@ const Home = () => {
         return `${prefix} things need you today`;
     })();
 
-    const route = useMemo(() => routeForText(omni), [omni]);
-
     const omniSubmit = () => {
         const text = omni.trim();
         if (!text) return;
-        // Set the agent-chat command FIRST so the destination page's drawer
-        // picks it up on mount; then navigate. AgentChatBridgeContext holds
-        // the command across navigation (it's at root-provider scope).
+        // ak-8yzz: the main Assistant opens in its drawer right here.
         setCommand({
             type: "send_message",
             payload: text,
             timestamp: Date.now(),
+            target: "main",
         });
         setOmni("");
-        navigate(route.href);
     };
 
     const samplePrompts: {label: string; icon: string}[] = [
@@ -598,8 +577,8 @@ const Home = () => {
                             aria-label="Ask Akkountant"
                         />
                         <span className={style.omniRoute}>
-                            <i className={`ph ${route.icon}`}/>
-                            <span>{route.label}</span>
+                            <i className="ph ph-sparkle"/>
+                            <span>Assistant</span>
                         </span>
                         <button
                             type="button"
