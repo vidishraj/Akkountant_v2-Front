@@ -1,4 +1,5 @@
 import {labelSuggestion, vaultCardTitle, vaultDocType} from "../../utils/vaultDocType.ts";
+import {watermarkStamp, WATERMARK_PURPOSE_MAX} from "../../utils/vaultWatermark.ts";
 import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import style from './Files.module.scss';
 import {TrashedFileData, UserFileData, UserFolderData} from '../../utils/interfaces';
@@ -58,9 +59,10 @@ interface CategoryMeta {
 }
 
 const CATEGORY_META: Record<FileCategory, CategoryMeta> = {
-    identity: {key: 'identity', label: 'Identity', icon: 'ph-identification-badge', isIdentity: true},
-    insurance: {key: 'insurance', label: 'Insurance', icon: 'ph-shield-check', isIdentity: false},
-    tax: {key: 'tax', label: 'Tax', icon: 'ph-receipt', isIdentity: false},
+    // ak-71dv: group icons as in the design (Files.dc.html G list).
+    identity: {key: 'identity', label: 'Identity', icon: 'ph-identification-card', isIdentity: true},
+    insurance: {key: 'insurance', label: 'Insurance', icon: 'ph-umbrella', isIdentity: false},
+    tax: {key: 'tax', label: 'Tax', icon: 'ph-calculator', isIdentity: false},
     travel: {key: 'travel', label: 'Travel', icon: 'ph-airplane-tilt', isIdentity: true},
     property: {key: 'property', label: 'Property', icon: 'ph-house-line', isIdentity: false},
     other: {key: 'other', label: 'Other', icon: 'ph-file', isIdentity: false},
@@ -84,7 +86,9 @@ function classifyFile(f: UserFileData): FileCategory {
 
     if (/\b(aadhaar|aadhar|pan|voter)\b|pan[\s_-]?card/.test(needle)) return 'identity';
     if (/driving|licen[sc]e|\bdl\b|dl[\s_-]?no/.test(needle)) return 'identity';
-    if (/passport/.test(needle)) return 'travel';
+    // ak-71dv: the design files a passport under Identity (it was its own
+    // Travel group; both are isIdentity, so the protections are unchanged).
+    if (/passport/.test(needle)) return 'identity';
     if (/visa|ticket|boarding|itinerary/.test(needle)) return 'travel';
     if (/insur|policy|mediclaim|health|motor|bike|car[\s_-]?insur/.test(needle)) return 'insurance';
     if (/tax|itr|form\s?16|26as|tds|gst/.test(needle)) return 'tax';
@@ -104,6 +108,11 @@ function iconForExtension(ext: string): string {
 }
 
 const ALLOWED_EXTENSIONS = VAULT_ALLOWED_EXTENSIONS;
+
+/** Group heading count, as in the design: "1 item" / "3 items". */
+function itemCount(n: number): string {
+    return `${n} ${n === 1 ? 'item' : 'items'}`;
+}
 
 function formatFileSize(bytes: number): string {
     if (bytes < 1024) return `${bytes} B`;
@@ -164,7 +173,8 @@ const Files = () => {
 
     // Move file dialog
     const [movingFile, setMovingFile] = useState<UserFileData | null>(null);
-    const [moveTargetFolderId, setMoveTargetFolderId] = useState<string | null>(null);
+    // ak-71dv: undefined = no target picked yet (Move stays disabled); null = All documents.
+    const [moveTargetFolderId, setMoveTargetFolderId] = useState<string | null | undefined>(undefined);
     // ak-5tbv: every folder (nested too), not only the top level.
     const [allFolders, setAllFolders] = useState<FolderOption[]>([]);
     const [allFoldersLoading, setAllFoldersLoading] = useState(false);
@@ -216,15 +226,19 @@ const Files = () => {
     // Non-identity files download unchanged (no modal).
     const [downloadWatermarkFile, setDownloadWatermarkFile] = useState<UserFileData | null>(null);
     const [watermarking, setWatermarking] = useState<boolean>(false);
+    // ak-71dv (design dlg 'download'): what the copy is for, and the opt-out.
+    const [watermarkPurpose, setWatermarkPurpose] = useState<string>('');
+    const [watermarkSkip, setWatermarkSkip] = useState<boolean>(false);
 
     // ak-iqa6 (ak-kxdr companion FE): Trash surface state.
-    // `vaultView` toggles between the active-files surface (default
-    // 'active') and the trashed-files surface ('trash'). The trash
-    // view is a sibling list (not a nested folder) — it has its own
+    // ak-71dv: the trashed files show in an inline panel (showTrash);
+    // the list is a sibling of the active one (not a nested folder) — it has its own
     // fetch path, its own card shape, and its own action set
     // (Restore + Hard-delete). No overlap with the active-view
     // upload / folder / reveal flows.
-    const [vaultView, setVaultView] = useState<'active' | 'trash'>('active');
+// ak-71dv: Recently deleted is an inline panel above the documents (design),
+    // not a separate view.
+    const [showTrash, setShowTrash] = useState<boolean>(false);
     const [trashedFiles, setTrashedFiles] = useState<TrashedFileData[]>([]);
     const [trashLoading, setTrashLoading] = useState<boolean>(false);
     const [trashCount, setTrashCount] = useState<number>(0);
@@ -394,38 +408,16 @@ const Files = () => {
         [setPayload],
     );
 
-    // Auto-fire on first transition to the trash view. We don't
-    // pre-fetch the trash list on mount since the common case is
-    // the overseer staying in the active view; one-shot lazy fetch
-    // keeps cold-page-load traffic lean. Same pattern as the Kite
-    // margins / trades edge-detected auto-fires in ak-oc5s / ak-2k93.
-    //
-    // ak-ncfr MINOR 2: cancelled-flag unmount guard — passes an
-    // `isActive` predicate into loadTrash so an in-flight fetch
-    // that resolves after unmount / vaultView flip doesn't
-    // setState into the dead component. Matches the same guard
-    // ak-oc5s / ak-2k93 use in their auto-fire effects.
-    // ak-5tbv (audit ak-5pas): the "Recently deleted · n" count stayed blank
-    // until the trash was opened. Fetch the count once, quietly.
+    // ak-71dv (F6): load the trash once with the page so the toolbar's
+    // "Recently deleted · N" count is right before the panel is opened.
+    // Cancelled-flag guard as before (ak-ncfr MINOR 2).
     useEffect(() => {
         let cancelled = false;
-        listTrash(false)
-            .then((data) => { if (!cancelled) setTrashCount(data.count); })
-            .catch(() => undefined);
-        return () => { cancelled = true; };
-    }, []);
-
-    const trashLoadedForViewRef = useRef<boolean>(false);
-    useEffect(() => {
-        if (vaultView === 'trash' && !trashLoadedForViewRef.current) {
-            trashLoadedForViewRef.current = true;
-            let cancelled = false;
-            void loadTrash(false, () => !cancelled);
-            return () => {
-                cancelled = true;
-            };
-        }
-    }, [vaultView, loadTrash]);
+        void loadTrash(false, () => !cancelled);
+        return () => {
+            cancelled = true;
+        };
+    }, [loadTrash]);
 
     // ak-iqa6: restore a trashed file. On success, remove from the
     // local trash list optimistically + refresh the active list so
@@ -618,14 +610,13 @@ const Files = () => {
 
     // ak-cw3d: watermark a PDF via pdf-lib. Draws a diagonal translucent
     // banner across every page carrying:
-    //   "COPY FOR OVERSEER · {IST date} · not for re-share"
+    //   watermarkStamp(): "{purpose or the default} · {IST date} · not for re-share"
     // Returns a Uint8Array of the new PDF bytes. The source PDF is never
     // mutated (pdf-lib clones page content streams on draw).
-    const buildWatermarkedPdf = async (bytes: ArrayBuffer): Promise<Uint8Array> => {
+    const buildWatermarkedPdf = async (bytes: ArrayBuffer, stamp: string): Promise<Uint8Array> => {
         const {PDFDocument, rgb, StandardFonts, degrees} = await import('pdf-lib');
         const doc = await PDFDocument.load(bytes);
         const font = await doc.embedFont(StandardFonts.HelveticaBold);
-        const stamp = `COPY FOR OVERSEER · ${watermarkDateIst()} · not for re-share`;
         for (const page of doc.getPages()) {
             const {width, height} = page.getSize();
             page.drawText(stamp, {
@@ -644,7 +635,7 @@ const Files = () => {
     // ak-cw3d: watermark a raster image via canvas. Draws the original
     // bitmap to a canvas, overlays the same diagonal banner translucent
     // text, and re-encodes via canvas.toBlob. Preserves source dimensions.
-    const buildWatermarkedImage = (blob: Blob, mime: string): Promise<Blob> => {
+    const buildWatermarkedImage = (blob: Blob, mime: string, stamp: string): Promise<Blob> => {
         return new Promise((resolve, reject) => {
             const img = new Image();
             const url = URL.createObjectURL(blob);
@@ -665,11 +656,7 @@ const Files = () => {
                     ctx.font = `bold ${fontSize}px Inter, system-ui, sans-serif`;
                     ctx.textAlign = 'center';
                     ctx.textBaseline = 'middle';
-                    ctx.fillText(
-                        `COPY FOR OVERSEER · ${watermarkDateIst()} · not for re-share`,
-                        0,
-                        0,
-                    );
+                    ctx.fillText(stamp, 0, 0);
                     ctx.restore();
                     URL.revokeObjectURL(url);
                     canvas.toBlob(
@@ -697,13 +684,14 @@ const Files = () => {
     // reliably applied client-side to those formats.
     const downloadWithWatermark = async (file: UserFileData) => {
         setWatermarking(true);
+        const stamp = watermarkStamp(watermarkPurpose, watermarkDateIst());
         try {
             const blob = await downloadVaultFile(file.id);
             const ext = (file.file_extension || '').toLowerCase();
             const mime = file.file_type || '';
             if (ext === 'pdf' || mime === 'application/pdf') {
                 const bytes = await blob.arrayBuffer();
-                const out = await buildWatermarkedPdf(bytes);
+                const out = await buildWatermarkedPdf(bytes, stamp);
                 // Wrap in a fresh ArrayBuffer so the Blob constructor sees
                 // a plain BlobPart (avoids SharedArrayBuffer issues).
                 const copy = new Uint8Array(out).buffer;
@@ -712,7 +700,7 @@ const Files = () => {
                     file.original_filename,
                 );
             } else if (isImage(mime)) {
-                const out = await buildWatermarkedImage(blob, mime);
+                const out = await buildWatermarkedImage(blob, mime, stamp);
                 triggerBlobDownload(out, file.original_filename);
             } else {
                 // Unsupported for client-side watermark — fall back and
@@ -740,6 +728,8 @@ const Files = () => {
     const handleDownload = async (file: UserFileData) => {
         const cat = CATEGORY_META[classifyFile(file)];
         if (cat.isIdentity) {
+            setWatermarkPurpose('');
+            setWatermarkSkip(false);
             setDownloadWatermarkFile(file);
             return;
         }
@@ -776,8 +766,10 @@ const Files = () => {
             });
             try {
                 await deleteVaultFile(file.id);
-                setPayload({type: 'success', message: 'File deleted'});
+                // ak-71dv: the undo toast already said "moved to Recently
+                // deleted"; refresh the list and the trash count.
                 await loadFiles(currentFolderIdRef.current, true);
+                void loadTrash(true);
             } catch {
                 setPayload({type: 'error', message: 'Delete failed'});
                 // Restore the card — the BE never actually deleted it.
@@ -868,6 +860,14 @@ const Files = () => {
     };
 
     // Rename folder
+    // ak-71dv: opened from the folder card menu and the in-folder bar; the
+    // same dialog as Create Folder, titled "Rename Folder" (design).
+    const startRenameFolder = (folder: {id: string | null; name: string}) => {
+        if (!folder.id) return;
+        setRenamingFolderId(folder.id);
+        setRenameFolderValue(folder.name);
+    };
+
     const handleRenameFolder = async (folderId: string) => {
         if (!renameFolderValue.trim()) return;
         try {
@@ -943,10 +943,14 @@ const Files = () => {
 
     // Move file
     const handleMoveFile = async () => {
-        if (!movingFile) return;
+        if (!movingFile || moveTargetFolderId === undefined) return;
+        const target = moveTargetFolderId;
+        const targetName = target === null
+            ? 'All documents'
+            : (allFolders.find((f) => f.id === target)?.path.split(' / ').pop() ?? 'the folder');
         try {
-            await moveFile(movingFile.id, moveTargetFolderId);
-            setPayload({type: 'success', message: 'File moved'});
+            await moveFile(movingFile.id, target);
+            setPayload({type: 'success', message: `Moved to ${targetName}`});
             setMovingFile(null);
             await loadFiles(currentFolderId, true);
         } catch {
@@ -956,7 +960,7 @@ const Files = () => {
 
     const openMoveDialog = async (file: UserFileData) => {
         setMovingFile(file);
-        setMoveTargetFolderId(file.folder_id ?? null);
+        setMoveTargetFolderId(undefined);
         // ak-5tbv (audit ak-5pas): list every folder, nested ones included
         // (it listed only the top level). The BE lists one level per call.
         setAllFolders([]);
@@ -1042,7 +1046,7 @@ const Files = () => {
     const previewPanelRef = useRef<HTMLDivElement>(null);
     const watermarkPanelRef = useRef<HTMLDivElement>(null);
     const scanPanelRef = useRef<HTMLDivElement>(null);
-    useModalA11y({open: showCreateFolder, panelRef: createFolderPanelRef as React.RefObject<HTMLElement>});
+    useModalA11y({open: showCreateFolder || renamingFolderId !== null, panelRef: createFolderPanelRef as React.RefObject<HTMLElement>});
     useModalA11y({open: movingFile !== null, panelRef: movePanelRef as React.RefObject<HTMLElement>});
     useModalA11y({open: showUpload, panelRef: uploadPanelRef as React.RefObject<HTMLElement>});
     useModalA11y({open: peekFile !== null, panelRef: peekPanelRef as React.RefObject<HTMLElement>});
@@ -1130,8 +1134,15 @@ const Files = () => {
             .map((k) => ({...CATEGORY_META[k], files: groups[k]}));
     }, [filteredFiles]);
 
+    // ak-71dv: the search matches folder names too (design), so a folder
+    // group can show alongside matching files.
+    const visibleFolders = useMemo(() => {
+        const q = searchTerm.trim().toLowerCase();
+        return q ? folders.filter((f) => f.name.toLowerCase().includes(q)) : folders;
+    }, [folders, searchTerm]);
+
     const isEmpty = files.length === 0 && folders.length === 0;
-    const isFilteredEmpty = !isEmpty && filteredFiles.length === 0;
+    const isFilteredEmpty = !isEmpty && filteredFiles.length === 0 && visibleFolders.length === 0;
 
     return (
         <div className={style.filesPage} onClick={closeContextMenu}>
@@ -1149,10 +1160,10 @@ const Files = () => {
                             Document vault · only you
                         </span>
                         <h2 className={style.pageTitle}>
-                            {vaultView === 'trash' ? 'Recently deleted' : 'Your documents'}
+                            Your documents
                         </h2>
                     </div>
-                    {vaultView === 'active' && (
+                    {(
                         <div className={style.headerActions}>
                             <button
                                 type="button"
@@ -1207,7 +1218,7 @@ const Files = () => {
                             </button>
                         )}
                     </label>
-                    {vaultView === 'active' && (<>
+                    {(<>
                         {/* ak-015p (2): Grid / List segment (design: labelled). */}
                         <div className={style.segment} role="tablist" aria-label="View mode">
                             <button
@@ -1227,7 +1238,7 @@ const Files = () => {
                                 onClick={() => setViewMode('list')}
                                 className={`${style.segmentBtn} ${viewMode === 'list' ? style.segmentBtnActive : ''}`}
                             >
-                                <i className="ph ph-list" aria-hidden/>
+                                <i className="ph ph-rows" aria-hidden/>
                                 <span>List</span>
                             </button>
                         </div>
@@ -1249,19 +1260,17 @@ const Files = () => {
                             <span>{coversOff ? 'Names shown' : 'Names hidden'}</span>
                         </button>
                     </>)}
-                    {/* ak-iqa6 / ak-aukp: single toggle into the Trash view. */}
+                    {/* ak-iqa6 / ak-aukp / ak-71dv: opens the inline Recently deleted
+                        panel (design); the count loads with the page. */}
                     <button
                         type="button"
                         className={`btn btn-ghost ${style.trashToggle}`}
-                        aria-pressed={vaultView === 'trash'}
-                        onClick={() => setVaultView((v) => (v === 'trash' ? 'active' : 'trash'))}
+                        aria-expanded={showTrash}
+                        aria-controls="vault-recently-deleted"
+                        onClick={() => setShowTrash((v) => !v)}
                     >
-                        <i className={`ph ${vaultView === 'trash' ? 'ph-arrow-left' : 'ph-trash'}`} aria-hidden/>
-                        <span>
-                            {vaultView === 'trash'
-                                ? 'All documents'
-                                : `Recently deleted${trashCount > 0 ? ` · ${trashCount}` : ''}`}
-                        </span>
+                        <i className="ph ph-trash" aria-hidden/>
+                        <span>{`Recently deleted${trashCount > 0 ? ` · ${trashCount}` : ''}`}</span>
                     </button>
                 </section>
             </div>
@@ -1269,7 +1278,7 @@ const Files = () => {
             {/* ak-aukp: Renewals (design). Expiry dates aren't stored yet, so
                 each card says so honestly; "Read from document" needs a BE
                 expiry reader and is shown disabled until one exists. */}
-            {vaultView === 'active' && breadcrumbs.length <= 1 && !searchTerm && (
+            {breadcrumbs.length <= 1 && !searchTerm && (
                 <section className={`${style.renewals} ${style.phoneHidden}`} aria-label="Renewals">
                     <div className={style.renewalsHead}>
                         <h4 className={style.renewalsTitle}>Renewals</h4>
@@ -1304,7 +1313,7 @@ const Files = () => {
             {/* ak-aukp (G9): in-folder bar (design) — "← All documents / folder",
                 Upload here, Rename, and a drop line that really accepts drops
                 (stages the files and opens the upload dialog for this folder). */}
-            {vaultView === 'active' && breadcrumbs.length > 1 && (
+            {breadcrumbs.length > 1 && (
                 <section className={style.folderBar} aria-label="Current folder">
                     <div className={style.folderBarRow}>
                         <button
@@ -1324,22 +1333,7 @@ const Files = () => {
                                     {isCurrent ? (
                                         <>
                                             <i className={`ph ph-folder-simple ${style.folderCrumbIcon}`} aria-hidden/>
-                                            {renamingFolderId === crumb.id ? (
-                                                <input
-                                                    autoFocus
-                                                    className={`input ${style.folderRenameInput}`}
-                                                    value={renameFolderValue}
-                                                    aria-label="Folder name"
-                                                    onChange={(e) => setRenameFolderValue(e.target.value)}
-                                                    onBlur={() => crumb.id && handleRenameFolder(crumb.id)}
-                                                    onKeyDown={(e) => {
-                                                        if (e.key === 'Enter' && crumb.id) handleRenameFolder(crumb.id);
-                                                        if (e.key === 'Escape') setRenamingFolderId(null);
-                                                    }}
-                                                />
-                                            ) : (
-                                                <span className={style.folderCrumbName}>{crumb.name}</span>
-                                            )}
+                                            <span className={style.folderCrumbName}>{crumb.name}</span>
                                         </>
                                     ) : (
                                         <button
@@ -1365,12 +1359,7 @@ const Files = () => {
                         <button
                             type="button"
                             className={`btn btn-ghost ${style.folderRename}`}
-                            onClick={() => {
-                                const cur = breadcrumbs[breadcrumbs.length - 1];
-                                if (!cur.id) return;
-                                setRenamingFolderId(cur.id);
-                                setRenameFolderValue(cur.name);
-                            }}
+                            onClick={() => startRenameFolder(breadcrumbs[breadcrumbs.length - 1])}
                         >
                             Rename
                         </button>
@@ -1390,124 +1379,59 @@ const Files = () => {
                 </section>
             )}
 
-            {/* ak-iqa6: Trash view — sibling list of soft-deleted files.
-                Each row shows name + size + a `days_remaining` chip
-                (BE-computed) + two actions: Restore + Delete
-                permanently (opens the confirm_id modal). Covers /
-                Upload / Folder affordances are hidden inside this
-                branch since none of them apply to a trashed row. */}
-            {vaultView === 'trash' ? (
-                <section className={style.trashView}>
-                    <div className={style.trashHeader}>
-                        <h3 className={style.trashTitle}>
-                            <i className="ph ph-trash" aria-hidden/>
-                            <span>Trash</span>
-                            <span className={style.trashCountChip}>{trashCount}</span>
-                        </h3>
-                        <span className={style.trashHint}>
-                            Files here are restorable until the retention
-                            window expires — then they're purged
-                            permanently. Use "Delete permanently" to
-                            remove a file now (you'll type "{HARD_DELETE_WORD}" to confirm).
-                        </span>
-                    </div>
-                    {trashLoading ? (
-                        <div className={style.loadingState}>Loading trash…</div>
+            {/* ak-iqa6 + ak-71dv (F8): Recently deleted, an inline panel above
+                the documents as in the design ("· restorable for 30 days",
+                Restore per row, "Nothing here."). Names follow the Names
+                hidden toggle. "Delete permanently" stays (BE confirm_id gate);
+                the days left are in each row's tooltip. */}
+            {showTrash && (
+                <section id="vault-recently-deleted" className={style.trashPanel} aria-label="Recently deleted">
+                    <span className={style.trashPanelTitle}>
+                        Recently deleted <span className={style.trashPanelSub}>· restorable for 30 days</span>
+                    </span>
+                    {trashLoading && trashedFiles.length === 0 ? (
+                        <span className={style.trashPanelEmpty}>Loading…</span>
                     ) : trashedFiles.length === 0 ? (
-                        <div className={style.emptyState}>
-                            <span>Trash is empty.</span>
-                            <button
-                                type="button"
-                                className={`btn btn-secondary ${style.folderBtn}`}
-                                onClick={() => setVaultView('active')}
-                            >
-                                Back to files
-                            </button>
-                        </div>
+                        <span className={style.trashPanelEmpty}>Nothing here.</span>
                     ) : (
-                        <ul className={style.trashList}>
+                        <ul className={style.trashRows}>
                             {trashedFiles.map((file) => {
-                                // Days-remaining band: 0 = terminal (purge imminent);
-                                // 1-3 = warning (amber); 4+ = healthy (neutral).
-                                // Zero chosen as the explicit terminal because BE
-                                // clamps to [0, VAULT_RETENTION_DAYS] and reports 0
-                                // when retention has expired but the sweep hasn't
-                                // run yet.
-                                const dr = typeof file.days_remaining === 'number'
-                                    ? file.days_remaining
-                                    : null;
-                                const chipColor = dr === null
-                                    ? 'var(--color-neutral-500)'
+                                const dr = typeof file.days_remaining === 'number' ? file.days_remaining : null;
+                                const left = dr === null
+                                    ? 'Retention unknown'
                                     : dr === 0
-                                        ? 'oklch(0.74 0.15 25)'
-                                        : dr <= 3
-                                            ? 'oklch(0.82 0.12 75)'
-                                            : 'var(--color-neutral-400)';
-                                const chipText = dr === null
-                                    ? 'retention unknown'
-                                    : dr === 0
-                                        ? '0 days · awaiting purge'
-                                        : dr === 1
-                                            ? '1 day left'
-                                            : `${dr} days left`;
+                                        ? 'Awaiting purge'
+                                        : `${dr} day${dr === 1 ? '' : 's'} left`;
                                 return (
-                                    <li key={file.id} className={style.trashItem}>
-                                        <div className={style.trashItemIcon}>
-                                            <i className={`ph ${iconForExtension(file.file_extension)}`} aria-hidden/>
-                                        </div>
-                                        <div className={style.trashItemBody}>
-                                            <div className={style.trashItemName} title={nameOf(file)}>
-                                                {nameOf(file)}
-                                            </div>
-                                            <div className={style.trashItemMeta}>
-                                                {formatFileSize(file.file_size)}
-                                                {file.label && (
-                                                    <>
-                                                        {" · "}
-                                                        <span className={style.trashItemLabel}>{file.label}</span>
-                                                    </>
-                                                )}
-                                            </div>
-                                        </div>
-                                        <span
-                                            className={style.trashDaysChip}
-                                            style={{
-                                                color: chipColor,
-                                                boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${chipColor} 35%, transparent)`,
+                                    <li key={file.id} className={style.trashRow} title={left}>
+                                        <i className={`ph ${vaultDocType(file).glyph || iconForExtension(file.file_extension)} ${style.trashRowIcon}`} aria-hidden/>
+                                        <span className={style.trashRowName}>{nameOf(file)}</span>
+                                        <button
+                                            type="button"
+                                            className={`btn btn-ghost ${style.trashRowBtn}`}
+                                            onClick={() => handleRestore(file)}
+                                        >
+                                            Restore
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className={`btn btn-ghost ${style.trashRowBtn} ${style.trashRowDanger}`}
+                                            onClick={() => {
+                                                setHardDeleteFile(file);
+                                                setHardDeleteConfirmInput("");
                                             }}
                                         >
-                                            {chipText}
-                                        </span>
-                                        <div className={style.trashItemActions}>
-                                            <button
-                                                type="button"
-                                                className={`btn btn-secondary ${style.trashActionBtn}`}
-                                                onClick={() => handleRestore(file)}
-                                                title="Restore file"
-                                            >
-                                                <i className="ph ph-arrow-counter-clockwise" aria-hidden/>
-                                                <span>Restore</span>
-                                            </button>
-                                            <button
-                                                type="button"
-                                                className={`btn btn-ghost ${style.trashActionBtn} ${style.trashHardDeleteBtn}`}
-                                                onClick={() => {
-                                                    setHardDeleteFile(file);
-                                                    setHardDeleteConfirmInput("");
-                                                }}
-                                                title="Delete permanently"
-                                            >
-                                                <i className="ph ph-x-circle" aria-hidden/>
-                                                <span>Delete permanently</span>
-                                            </button>
-                                        </div>
+                                            Delete permanently
+                                        </button>
                                     </li>
                                 );
                             })}
                         </ul>
                     )}
                 </section>
-            ) : loading ? (
+            )}
+
+            {loading ? (
                 <div className={style.loadingState}>Loading files...</div>
             ) : isEmpty ? (
                 <div className={style.emptyState}>
@@ -1526,55 +1450,55 @@ const Files = () => {
                 </div>
             ) : (
                 <>
-                    {/* Folders (unchanged position, now with Phosphor icon) */}
-                    {!searchTerm && folders.length > 0 && (
-                        <div className={style.folderGrid}>
-                            {folders.map((folder) => renamingFolderId === folder.id ? (
-                                // ak-5tbv (audit ak-5pas): the rename input used to sit
-                                // inside the folder <button> (invalid, and a tap on the
-                                // input also opened the folder).
-                                <div key={folder.id} className={style.folderCard}>
-                                    <i className={`ph ph-folder-simple ${style.folderIconPh}`} aria-hidden/>
-                                    <input
-                                        autoFocus
-                                        className={style.renameInput}
-                                        value={renameFolderValue}
-                                        aria-label="Folder name"
-                                        onClick={(e) => e.stopPropagation()}
-                                        onChange={(e) => setRenameFolderValue(e.target.value)}
-                                        onBlur={() => handleRenameFolder(folder.id)}
-                                        onKeyDown={(e) => {
-                                            if (e.key === 'Enter') handleRenameFolder(folder.id);
-                                            if (e.key === 'Escape') setRenamingFolderId(null);
-                                        }}
-                                    />
-                                </div>
-                            ) : (
-                                <button
-                                    type="button"
-                                    key={folder.id}
-                                    className={style.folderCard}
-                                    onClick={() => navigateToFolder(folder)}
-                                    onContextMenu={(e) => handleContextMenu(e, undefined, folder)}
-                                >
-                                    <i className={`ph ph-folder-simple ${style.folderIconPh}`} aria-hidden/>
-                                    <div className={style.folderName} title={folder.name}>
-                                        {folder.name}
-                                    </div>
-                                </button>
-                            ))}
-                        </div>
-                    )}
-
                     {/* FE-10: files grouped by category with Phosphor type icons. */}
                     {fileGroups.map((group) => (
                         <section key={group.key} className={style.categorySection}>
                             <h3 className={style.categoryHeading}>
                                 <i className={`ph ${group.icon}`} aria-hidden/>
                                 <span>{group.label}</span>
-                                <span className={style.categoryCount}>{group.files.length}</span>
+                                <span className={style.categoryCount}>{itemCount(group.files.length)}</span>
                             </h3>
-                            <div className={`${style.fileGrid} ${viewMode === 'list' ? style.fileGridList : ''}`}>
+                            {viewMode === 'list' ? (
+                                <div className={style.listTableWrap}>
+                                    <table className={`table ${style.listTable}`}>
+                                        <thead>
+                                            <tr><th>Document</th><th>Size</th><th>Uploaded</th><th>Last opened</th><th aria-label="Actions"/></tr>
+                                        </thead>
+                                        <tbody>
+                                            {group.files.map((file) => {
+                                                const docType = vaultDocType(file);
+                                                const cat = CATEGORY_META[classifyFile(file)];
+                                                const label = (file.label || '').trim();
+                                                // Design listSub: the type when names are hidden,
+                                                // else the filename under a label / "No label".
+                                                const sub = namesHidden ? docType.name : (label ? file.original_filename : 'No label');
+                                                return (
+                                                    <tr key={file.id} onContextMenu={(e) => handleContextMenu(e, file)}>
+                                                        <td>
+                                                            <span className={style.listDoc}>
+                                                                <i className={`ph ${docType.glyph || iconForExtension(file.file_extension)} ${cat.isIdentity ? style.listGlyphId : style.listGlyph}`} aria-hidden/>
+                                                                <span className={style.listDocText}>
+                                                                    <span>{nameOf(file)}</span>
+                                                                    <span className={style.listSub}>{sub}</span>
+                                                                </span>
+                                                            </span>
+                                                        </td>
+                                                        <td className={style.listMuted}>{formatFileSize(file.file_size)}</td>
+                                                        <td className={style.listFaint}>{activityDate(file.created_at) || '—'}</td>
+                                                        {/* No "last opened" is recorded yet: "—" as in the design. */}
+                                                        <td className={style.listFaint}>—</td>
+                                                        <td className={style.listActions}>
+                                                            <button type="button" className={`btn btn-ghost ${style.listBtn}`} onClick={() => handleDownload(file)}>Download</button>
+                                                            <button type="button" className={`btn btn-ghost ${style.listBtn} ${style.listBtnMuted}`} onClick={() => handleDelete(file)}>Delete</button>
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            ) : (
+                            <div className={style.fileGrid}>
                                 {group.files.map((file) => {
                                     const cat = CATEGORY_META[classifyFile(file)];
                                     // ak-015p (3): `coversOff` is a SECOND gate — when the
@@ -1735,8 +1659,115 @@ const Files = () => {
                                     );
                                 })}
                             </div>
+                            )}
                         </section>
                     ))}
+
+                    {/* ak-71dv (F11): folders are their own "Folders" group of
+                        cards at the end, as in the design (cover "Open folder",
+                        meta "Folder", Open / Delete / More). In list view they
+                        are table rows. Rename goes through the Rename Folder
+                        dialog (folder ··· menu or the in-folder bar). */}
+                    {visibleFolders.length > 0 && (
+                        <section className={style.categorySection}>
+                            <h3 className={style.categoryHeading}>
+                                <i className="ph ph-folders" aria-hidden/>
+                                <span>Folders</span>
+                                <span className={style.categoryCount}>{itemCount(visibleFolders.length)}</span>
+                            </h3>
+                            {viewMode === 'list' ? (
+                                <div className={style.listTableWrap}>
+                                    <table className={`table ${style.listTable}`}>
+                                        <thead>
+                                            <tr><th>Document</th><th>Size</th><th>Uploaded</th><th>Last opened</th><th aria-label="Actions"/></tr>
+                                        </thead>
+                                        <tbody>
+                                            {visibleFolders.map((folder) => (
+                                                <tr key={folder.id} onContextMenu={(e) => handleContextMenu(e, undefined, folder)}>
+                                                    <td>
+                                                        <span className={style.listDoc}>
+                                                            <i className={`ph ph-folder-simple ${style.listGlyphFolder}`} aria-hidden/>
+                                                            <span className={style.listDocText}>
+                                                                <span>{folder.name}</span>
+                                                                <span className={style.listSub}>Folder</span>
+                                                            </span>
+                                                        </span>
+                                                    </td>
+                                                    <td className={style.listMuted}/>
+                                                    <td className={style.listFaint}>{activityDate(folder.created_at) || '—'}</td>
+                                                    <td className={style.listFaint}>—</td>
+                                                    <td className={style.listActions}>
+                                                        <button type="button" className={`btn btn-ghost ${style.listBtn}`} onClick={() => navigateToFolder(folder)}>Open</button>
+                                                        <button type="button" className={`btn btn-ghost ${style.listBtn} ${style.listBtnMuted}`} onClick={() => handleDeleteFolder(folder)}>Delete</button>
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            ) : (
+                                <div className={style.fileGrid}>
+                                    {visibleFolders.map((folder) => (
+                                        <div
+                                            key={folder.id}
+                                            className={`${style.fileCard} ${style.folderCardV2}`}
+                                            onContextMenu={(e) => handleContextMenu(e, undefined, folder)}
+                                        >
+                                            <button
+                                                type="button"
+                                                className={`${style.thumbnailContainer} ${style.folderCover}`}
+                                                onClick={() => navigateToFolder(folder)}
+                                                title="Open"
+                                            >
+                                                <i className={`ph ph-folder-simple ${style.typeIcon} ${style.folderGlyph}`} aria-hidden/>
+                                                <span className={style.coverNote}>Open folder</span>
+                                            </button>
+                                            <div className={style.fileInfo}>
+                                                <button
+                                                    type="button"
+                                                    className={style.fileTitle}
+                                                    onClick={() => navigateToFolder(folder)}
+                                                    title="Open"
+                                                >
+                                                    {folder.name}
+                                                </button>
+                                                <div className={style.fileMeta}>Folder</div>
+                                            </div>
+                                            <div className={style.fileActions}>
+                                                <button
+                                                    type="button"
+                                                    className={`btn btn-secondary ${style.downloadBtn}`}
+                                                    onClick={() => navigateToFolder(folder)}
+                                                >
+                                                    <i className="ph ph-folder-open" aria-hidden/>
+                                                    Open
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    className={`btn btn-icon ${style.iconActionBtn} ${style.deleteBtn}`}
+                                                    onClick={() => handleDeleteFolder(folder)}
+                                                    title="Delete"
+                                                    aria-label={`Delete folder ${folder.name}`}
+                                                >
+                                                    <i className="ph ph-trash"/>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    className={`btn btn-icon ${style.iconActionBtn}`}
+                                                    onClick={(e) => handleContextMenu(e, undefined, folder)}
+                                                    title="More"
+                                                    aria-label="More actions"
+                                                    aria-haspopup="menu"
+                                                >
+                                                    <i className="ph ph-dots-three"/>
+                                                </button>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </section>
+                    )}
 
                     {/* ak-015p (5): Access-log sample section. Static mock
                         rows per bead ("Sample for future audit surface").
@@ -1772,147 +1803,108 @@ const Files = () => {
                 </>
             )}
 
-            {/* FE-10 (ak-2o3x) Nocturne destructive confirm-gate — replaces
-                the window.confirm() path. Matches FE-7's destructive variant
-                (ph-warning + kicker + "Confirm delete" affordance). */}
+            {/* FE-10 (ak-2o3x) destructive confirm-gate, ak-71dv design skin:
+                "Delete {title}?", Keep it / Move to Recently deleted. */}
             {deleteConfirmFile && (
-                <>
-                    <div
-                        className={style.dialogBackdrop}
-                        onClick={() => setDeleteConfirmFile(null)}
-                        role="presentation"
-                    />
+                <div className={`dialog-backdrop ${style.vDlgBackdrop}`} onClick={() => setDeleteConfirmFile(null)} role="presentation">
                     <div
                         ref={deleteDialogRef}
-                        className={style.confirmDialog}
+                        className={`dialog ${style.vDlg}`}
                         role="alertdialog"
                         aria-modal="true"
-                        aria-label="Confirm delete"
+                        aria-labelledby="vault-del-title"
                         tabIndex={-1}
+                        onClick={(e) => e.stopPropagation()}
                     >
-                        <div className={style.confirmKicker}>
-                            <i className="ph ph-warning" aria-hidden/>
-                            <span>Destructive action</span>
-                        </div>
-                        <div className={style.confirmTitle}>
-                            Delete "{nameOf(deleteConfirmFile)}"?
+                        <div id="vault-del-title" className={`dialog-title ${style.vDlgTitle}`}>
+                            <i className={`ph ph-trash ${style.vDangerIcon}`} aria-hidden/>
+                            Delete {nameOf(deleteConfirmFile)}?
                         </div>
                         {/* ak-aukp: copy matches the BE — delete is a SOFT delete
                             (fileStorageService.delete_file sets deleted_at); the
                             file is restorable from Recently deleted for
                             VAULT_RETENTION_DAYS = 30, then purged. */}
-                        <div className={style.confirmBody}>
-                            It moves to Recently deleted, where you can restore it for
-                            30 days. After that it's deleted for good.
+                        <div className="dialog-body">
+                            It moves to Recently deleted and can be restored for 30 days.
+                            After that it's gone for good.
                         </div>
-                        <div className={style.confirmActions}>
-                            <button
-                                type="button"
-                                className={`btn btn-secondary ${style.confirmNo}`}
-                                onClick={() => setDeleteConfirmFile(null)}
-                            >
-                                Cancel
+                        <div className="dialog-actions">
+                            <button type="button" className="btn btn-secondary" onClick={() => setDeleteConfirmFile(null)}>
+                                Keep it
                             </button>
-                            <button
-                                type="button"
-                                className={`${style.confirmYesDestructive}`}
-                                onClick={confirmDelete}
-                            >
-                                Confirm delete
+                            <button type="button" className={`btn btn-secondary ${style.vDangerBtn}`} onClick={confirmDelete}>
+                                Move to Recently deleted
                             </button>
                         </div>
                     </div>
-                </>
+                </div>
             )}
 
-            {/* ak-zl3o MINOR 2: folder-delete destructive gate (replaces
-                the native window.confirm path). Same shape as the file
-                dialog above — role="alertdialog", ph-warning kicker,
-                useModalA11y focus-trap, Nocturne destructive variant. */}
+            {/* ak-zl3o MINOR 2 folder-delete gate, ak-71dv design skin
+                ("Destructive action", "Delete folder X?", Keep it / Delete
+                folder). The body stays as the BE behaves (re-parent). */}
             {deleteConfirmFolder && (
-                <>
-                    <div
-                        className={style.dialogBackdrop}
-                        onClick={() => setDeleteConfirmFolder(null)}
-                        role="presentation"
-                    />
+                <div className={`dialog-backdrop ${style.vDlgBackdrop}`} onClick={() => setDeleteConfirmFolder(null)} role="presentation">
                     <div
                         ref={deleteFolderDialogRef}
-                        className={style.confirmDialog}
+                        className={`dialog ${style.vDlg}`}
                         role="alertdialog"
                         aria-modal="true"
-                        aria-label="Confirm delete folder"
+                        aria-labelledby="vault-delfolder-title"
                         tabIndex={-1}
+                        onClick={(e) => e.stopPropagation()}
                     >
-                        <div className={style.confirmKicker}>
+                        <span className={style.vKicker}>
                             <i className="ph ph-warning" aria-hidden/>
-                            <span>Destructive action</span>
-                        </div>
-                        <div className={style.confirmTitle}>
-                            Delete folder "{deleteConfirmFolder.name}"?
+                            Destructive action
+                        </span>
+                        <div id="vault-delfolder-title" className="dialog-title">
+                            Delete folder {deleteConfirmFolder.name}?
                         </div>
                         {/* ak-aukp: copy matches the BE — delete_folder re-parents
                             the folder's files AND subfolders to its parent, then
                             removes the folder. Nothing goes to Recently deleted. */}
-                        <div className={style.confirmBody}>
+                        <div className="dialog-body">
                             The folder is removed. Everything inside it — files and
                             subfolders — moves up to{' '}
                             {breadcrumbs.length > 1 ? `“${breadcrumbs[breadcrumbs.length - 1].name}”` : 'All documents'}.
                             No files are deleted. You'll have a few seconds to undo.
                         </div>
-                        <div className={style.confirmActions}>
-                            <button
-                                type="button"
-                                className={`btn btn-secondary ${style.confirmNo}`}
-                                onClick={() => setDeleteConfirmFolder(null)}
-                            >
-                                Cancel
+                        <div className="dialog-actions">
+                            <button type="button" className="btn btn-secondary" onClick={() => setDeleteConfirmFolder(null)}>
+                                Keep it
                             </button>
-                            <button
-                                type="button"
-                                className={`${style.confirmYesDestructive}`}
-                                onClick={confirmDeleteFolder}
-                            >
-                                Confirm delete
+                            <button type="button" className={`btn btn-secondary ${style.vDangerBtn}`} onClick={confirmDeleteFolder}>
+                                Delete folder
                             </button>
                         </div>
                     </div>
-                </>
+                </div>
             )}
 
             {/* ak-zl3o MINOR 1+2: soft-delete undo stack — one toast per
-                in-flight file / folder delete. Each keeps its own 5s undo
-                affordance; the prior single-slot design dropped any first
-                file's undo button whenever a second delete landed inside
-                the window. Files render above folders for stable order. */}
+                in-flight file / folder delete, each with its own 5s Undo.
+                ak-71dv: design toast (surface, check icon, ghost Undo). */}
             {(pendingDeletes.size > 0 || pendingFolderDeletes.size > 0) && (
                 <div className={style.undoToastStack} role="status" aria-live="polite">
                     {Array.from(pendingDeletes.values()).map(({file}) => (
                         <div key={`file:${file.id}`} className={style.undoToast}>
-                            <i className="ph ph-trash" aria-hidden/>
+                            <i className={`ph-fill ph-check-circle ${style.undoToastIcon}`} aria-hidden/>
                             <span className={style.undoToastText}>
-                                "{nameOf(file)}" will be deleted in 5s
+                                {nameOf(file)} moved to Recently deleted
                             </span>
-                            <button
-                                type="button"
-                                onClick={() => undoDelete(file.id)}
-                                className={`btn btn-primary ${style.undoToastBtn}`}
-                            >
+                            <button type="button" onClick={() => undoDelete(file.id)} className={`btn btn-ghost ${style.undoToastBtn}`}>
                                 Undo
                             </button>
                         </div>
                     ))}
                     {Array.from(pendingFolderDeletes.values()).map(({folder}) => (
                         <div key={`folder:${folder.id}`} className={style.undoToast}>
-                            <i className="ph ph-folder-minus" aria-hidden/>
+                            <i className={`ph-fill ph-check-circle ${style.undoToastIcon}`} aria-hidden/>
                             <span className={style.undoToastText}>
-                                Folder "{folder.name}" will be deleted in 5s
+                                Folder {folder.name} removed
                             </span>
-                            <button
-                                type="button"
-                                onClick={() => undoDeleteFolder(folder.id)}
-                                className={`btn btn-primary ${style.undoToastBtn}`}
-                            >
+                            <button type="button" onClick={() => undoDeleteFolder(folder.id)} className={`btn btn-ghost ${style.undoToastBtn}`}>
                                 Undo
                             </button>
                         </div>
@@ -1920,148 +1912,145 @@ const Files = () => {
                 </div>
             )}
 
-            {/* Context Menu. ak-5tbv (mobile S-C4): clamped to the viewport on
-                desktop; a bottom sheet with a backdrop on phones; role=menu with
-                arrow keys / Esc (useMenuKeyboard). */}
-            {contextMenu && (
-                <>
-                    <div className={style.contextMenuBackdrop} aria-hidden="true"/>
-                    <div
-                        ref={menuRef}
-                        className={style.contextMenu}
-                        role="menu"
-                        aria-label={contextMenu.file ? 'File actions' : 'Folder actions'}
-                        style={menuPos
-                            ? {top: menuPos.top, left: menuPos.left}
-                            : {top: 0, left: 0, visibility: 'hidden'}}
-                        onClick={(e) => e.stopPropagation()}
-                    >
-                        <div className={style.contextMenuTitle}>
-                            {contextMenu.file ? nameOf(contextMenu.file) : contextMenu.folder?.name}
-                        </div>
-                        {contextMenu.file && (
-                            <>
-                                <button type="button" role="menuitem" onClick={() => { handlePreview(contextMenu.file!); closeContextMenu(); }}>Preview</button>
-                                {/* ak-aukp: the card face keeps only Download / Delete /
-                                    More, so reveal + label edit live here too. */}
-                                <button type="button" role="menuitem" onClick={() => { toggleReveal(contextMenu.file!.id); closeContextMenu(); }}>
-                                    {revealedIds.has(contextMenu.file!.id) ? 'Hide preview' : 'Show preview (5 s)'}
-                                </button>
-                                <button type="button" role="menuitem" onClick={() => {
-                                    setEditingLabelId(contextMenu.file!.id);
-                                    setEditLabelValue(contextMenu.file!.label || '');
-                                    closeContextMenu();
-                                }}>Edit label</button>
-                                <button type="button" role="menuitem" onClick={() => { handleDownload(contextMenu.file!); closeContextMenu(); }}>Download</button>
-                                <button type="button" role="menuitem" onClick={() => { openMoveDialog(contextMenu.file!); closeContextMenu(); }}>Move to...</button>
-                                <button type="button" role="menuitem" onClick={() => { handleDelete(contextMenu.file!); closeContextMenu(); }}>Delete</button>
-                            </>
-                        )}
-                        {contextMenu.folder && (
-                            <>
-                                <button type="button" role="menuitem" onClick={() => { navigateToFolder(contextMenu.folder!); closeContextMenu(); }}>Open</button>
-                                <button type="button" role="menuitem" onClick={() => {
-                                    setRenamingFolderId(contextMenu.folder!.id);
-                                    setRenameFolderValue(contextMenu.folder!.name);
-                                    closeContextMenu();
-                                }}>Rename</button>
-                                <button type="button" role="menuitem" onClick={() => { handleDeleteFolder(contextMenu.folder!); closeContextMenu(); }}>Delete</button>
-                            </>
-                        )}
+            {/* Context menu — ak-71dv design: icon + label rows, Delete in red.
+                Preview opens the peek; Edit label stays (also on the title). */}
+            {/* ak-5tbv (mobile S-C4): clamped to the viewport on desktop; a
+                bottom sheet with a backdrop on phones; arrow keys / Esc. */}
+            {contextMenu && (<>
+                <div className={style.contextMenuBackdrop} aria-hidden="true"/>
+                <div
+                    ref={menuRef}
+                    className={style.contextMenu}
+                    role="menu"
+                    aria-label={contextMenu.file ? 'File actions' : 'Folder actions'}
+                    style={menuPos
+                        ? {top: menuPos.top, left: menuPos.left}
+                        : {top: 0, left: 0, visibility: 'hidden'}}
+                    onClick={(e) => e.stopPropagation()}
+                >
+                    <div className={style.contextMenuTitle}>
+                        {contextMenu.file ? nameOf(contextMenu.file) : contextMenu.folder?.name}
                     </div>
-                </>
-            )}
-
-            {/* Create Folder Dialog */}
-            {showCreateFolder && (
-                <div className={style.uploadOverlay} onClick={() => setShowCreateFolder(false)} role="presentation">
-                    <div
-                        ref={createFolderPanelRef}
-                        className={style.uploadDialog}
-                        onClick={(e) => e.stopPropagation()}
-                        role="dialog"
-                        aria-modal="true"
-                        aria-labelledby="vault-create-folder-title"
-                    >
-                        <div className={style.uploadDialogHeader}>
-                            <h3 id="vault-create-folder-title">Create Folder</h3>
-                            <button type="button" onClick={() => setShowCreateFolder(false)} aria-label="Close">&times;</button>
-                        </div>
-                        <div className={style.labelInput}>
-                            <label htmlFor="vault-new-folder-name">Folder Name</label>
-                            <input
-                                id="vault-new-folder-name"
-                                autoFocus
-                                value={newFolderName}
-                                onChange={(e) => setNewFolderName(e.target.value)}
-                                placeholder="e.g. Tax Documents"
-                                onKeyDown={(e) => {
-                                    if (e.key === 'Enter') handleCreateFolder();
-                                }}
-                            />
-                        </div>
-                        <div className={style.uploadActions}>
-                            <button className={style.cancelBtn} onClick={() => { setShowCreateFolder(false); setNewFolderName(''); }}>
-                                Cancel
+                    {contextMenu.file && (
+                        <>
+                            <button type="button" role="menuitem" onClick={() => { setPeekFile(contextMenu.file!); closeContextMenu(); }}>
+                                <i className="ph ph-eye" aria-hidden/>Preview
                             </button>
-                            <button className={style.submitBtn} disabled={!newFolderName.trim()} onClick={handleCreateFolder}>
-                                Create
+                            <button type="button" role="menuitem" onClick={() => { handleDownload(contextMenu.file!); closeContextMenu(); }}>
+                                <i className="ph ph-download-simple" aria-hidden/>Download
                             </button>
-                        </div>
-                    </div>
+                            <button type="button" role="menuitem" onClick={() => { openMoveDialog(contextMenu.file!); closeContextMenu(); }}>
+                                <i className="ph ph-folder-simple-dashed" aria-hidden/>Move to...
+                            </button>
+                            <button type="button" role="menuitem" onClick={() => {
+                                setEditingLabelId(contextMenu.file!.id);
+                                setEditLabelValue(contextMenu.file!.label || '');
+                                closeContextMenu();
+                            }}>
+                                <i className="ph ph-pencil-simple" aria-hidden/>Edit label
+                            </button>
+                            <button type="button" role="menuitem" className={style.menuDanger} onClick={() => { handleDelete(contextMenu.file!); closeContextMenu(); }}>
+                                <i className="ph ph-trash" aria-hidden/>Delete
+                            </button>
+                        </>
+                    )}
+                    {contextMenu.folder && (
+                        <>
+                            <button type="button" role="menuitem" onClick={() => { navigateToFolder(contextMenu.folder!); closeContextMenu(); }}>
+                                <i className="ph ph-folder-open" aria-hidden/>Open
+                            </button>
+                            <button type="button" role="menuitem" onClick={() => { startRenameFolder(contextMenu.folder!); closeContextMenu(); }}>
+                                <i className="ph ph-pencil-simple" aria-hidden/>Rename
+                            </button>
+                            <button type="button" role="menuitem" className={style.menuDanger} onClick={() => { handleDeleteFolder(contextMenu.folder!); closeContextMenu(); }}>
+                                <i className="ph ph-trash" aria-hidden/>Delete
+                            </button>
+                        </>
+                    )}
                 </div>
-            )}
+            </>)}
 
-            {/* Move File Dialog */}
-            {movingFile && (
-                <div className={style.uploadOverlay} onClick={() => setMovingFile(null)} role="presentation">
-                    <div
-                        ref={movePanelRef}
-                        className={style.uploadDialog}
-                        onClick={(e) => e.stopPropagation()}
-                        role="dialog"
-                        aria-modal="true"
-                        aria-labelledby="vault-move-title"
-                    >
-                        <div className={style.uploadDialogHeader}>
-                            <h3 id="vault-move-title">Move "{nameOf(movingFile)}"</h3>
-                            <button type="button" onClick={() => setMovingFile(null)} aria-label="Close">&times;</button>
-                        </div>
-                        <div className={style.moveList} role="listbox" aria-label="Destination folder">
-                            <button
-                                type="button"
-                                role="option"
-                                aria-selected={moveTargetFolderId === null}
-                                className={`${style.moveItem} ${moveTargetFolderId === null ? style.moveItemActive : ''}`}
-                                onClick={() => setMoveTargetFolderId(null)}
-                            >
-                                All documents
-                            </button>
-                            {allFolders.map(f => (
-                                <button
-                                    type="button"
-                                    role="option"
-                                    aria-selected={moveTargetFolderId === f.id}
-                                    key={f.id}
-                                    className={`${style.moveItem} ${moveTargetFolderId === f.id ? style.moveItemActive : ''}`}
-                                    style={{paddingLeft: 12 + f.depth * 16}}
-                                    onClick={() => setMoveTargetFolderId(f.id)}
-                                    title={f.path}
-                                >
-                                    <i className="ph ph-folder-simple" aria-hidden/> {f.path.split(' / ').pop()}
+            {/* Create / Rename Folder — ak-71dv: one design dialog for both. */}
+            {(showCreateFolder || renamingFolderId) && (() => {
+                const renaming = renamingFolderId !== null;
+                const value = renaming ? renameFolderValue : newFolderName;
+                const close = () => {
+                    setShowCreateFolder(false);
+                    setNewFolderName('');
+                    setRenamingFolderId(null);
+                    setRenameFolderValue('');
+                };
+                const save = () => {
+                    if (!value.trim()) return;
+                    if (renaming && renamingFolderId) void handleRenameFolder(renamingFolderId);
+                    else void handleCreateFolder();
+                };
+                return (
+                    <div className={`dialog-backdrop ${style.vDlgBackdrop}`} onClick={close} role="presentation">
+                        <div ref={createFolderPanelRef} className={`dialog ${style.vDlg}`} role="dialog" aria-modal="true" aria-labelledby="vault-folder-title" onClick={(e) => e.stopPropagation()}>
+                            <div id="vault-folder-title" className="dialog-title">{renaming ? 'Rename Folder' : 'Create Folder'}</div>
+                            <div className="field">
+                                <label htmlFor="vault-folder-name">Folder Name</label>
+                                <input
+                                    id="vault-folder-name"
+                                    autoFocus
+                                    className="input"
+                                    value={value}
+                                    onChange={(e) => (renaming ? setRenameFolderValue(e.target.value) : setNewFolderName(e.target.value))}
+                                    placeholder="e.g. Tax Documents"
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'Enter') save();
+                                        if (e.key === 'Escape') close();
+                                    }}
+                                />
+                            </div>
+                            <div className="dialog-actions">
+                                <button type="button" className="btn btn-secondary" onClick={close}>Cancel</button>
+                                <button type="button" className="btn btn-primary" disabled={!value.trim()} onClick={save}>
+                                    {renaming ? 'Rename' : 'Create'}
                                 </button>
-                            ))}
+                            </div>
+                        </div>
+                    </div>
+                );
+            })()}
+
+            {/* Move — ak-71dv design: "Move {title}", All documents + folders
+                with icons, Move disabled until a target is picked. */}
+            {movingFile && (
+                <div className={`dialog-backdrop ${style.vDlgBackdrop}`} onClick={() => setMovingFile(null)} role="presentation">
+                    <div ref={movePanelRef} className={`dialog ${style.vDlg}`} role="dialog" aria-modal="true" aria-labelledby="vault-move-title" onClick={(e) => e.stopPropagation()}>
+                        <div id="vault-move-title" className="dialog-title">Move {nameOf(movingFile)}</div>
+                        <div className={style.moveTargets} role="radiogroup" aria-label="Move to">
+                            {/* ak-5tbv: every folder, nested ones indented by depth. */}
+                            {[{id: null as string | null, name: 'All documents', path: 'All documents', depth: 0, icon: 'ph-house-simple'},
+                                ...allFolders.map((f) => ({id: f.id as string | null, name: f.path.split(' / ').pop() ?? f.path, path: f.path, depth: f.depth, icon: 'ph-folder-simple'}))]
+                                .map((t) => (
+                                    <button
+                                        key={t.id ?? 'root'}
+                                        type="button"
+                                        role="radio"
+                                        aria-checked={moveTargetFolderId === t.id}
+                                        className={`${style.moveTarget} ${moveTargetFolderId === t.id ? style.moveTargetOn : ''}`}
+                                        style={{paddingLeft: 12 + t.depth * 16}}
+                                        title={t.path}
+                                        onClick={() => setMoveTargetFolderId(t.id)}
+                                    >
+                                        <i className={`ph ${t.icon}`} aria-hidden/>
+                                        {t.name}
+                                    </button>
+                                ))}
                             {allFoldersLoading && (
                                 <span className={style.moveListNote}>Loading folders…</span>
                             )}
                         </div>
-                        <div className={style.uploadActions}>
-                            <button type="button" className={style.cancelBtn} onClick={() => setMovingFile(null)}>Cancel</button>
+                        <div className="dialog-actions">
+                            <button type="button" className="btn btn-secondary" onClick={() => setMovingFile(null)}>Cancel</button>
                             <button
                                 type="button"
-                                className={style.submitBtn}
+                                className="btn btn-primary"
+                                disabled={moveTargetFolderId === undefined || moveTargetFolderId === (movingFile.folder_id ?? null)}
                                 onClick={handleMoveFile}
-                                disabled={moveTargetFolderId === (movingFile.folder_id ?? null)}
                             >
                                 Move
                             </button>
@@ -2070,210 +2059,146 @@ const Files = () => {
                 </div>
             )}
 
-            {/* Upload Dialog */}
-            {showUpload && (
-                <div className={style.uploadOverlay} onClick={closeUpload} role="presentation">
-                    <div
-                        ref={uploadPanelRef}
-                        className={style.uploadDialog}
-                        onClick={(e) => e.stopPropagation()}
-                        role="dialog"
-                        aria-modal="true"
-                        aria-labelledby="vault-upload-title"
-                    >
-                        <div className={style.uploadDialogHeader}>
-                            <h3 id="vault-upload-title">Upload {uploadMode === 'folder' ? 'Folder' : 'File'}</h3>
-                            <button type="button" onClick={closeUpload} aria-label="Close" disabled={uploading}>&times;</button>
-                        </div>
-
-                        {/* ak-5tbv: folder upload (webkitdirectory) isn't usable on
-                            touch devices, so the tabs are hidden there. */}
-                        <div className={`${style.uploadModeTabs} ${style.touchHidden}`}>
-                            <button
-                                type="button"
-                                className={uploadMode === 'file' ? style.activeTab : ''}
-                                onClick={() => { setUploadMode('file'); setSelectedFiles([]); setSkippedUploads([]); setUploadErrors([]); }}
-                            >
-                                File
-                            </button>
-                            <button
-                                type="button"
-                                className={uploadMode === 'folder' ? style.activeTab : ''}
-                                onClick={() => { setUploadMode('folder'); setSelectedFile(null); setUploadErrors([]); }}
-                            >
-                                Folder
-                            </button>
-                        </div>
-
-                        {uploadMode === 'file' ? (
-                            <>
-                                {!selectedFile ? (
-                                    <div
-                                        className={`${style.dropZone} ${dragging ? style.dragging : ''}`}
-                                        onDragOver={handleDragOver}
-                                        onDragLeave={handleDragLeave}
-                                        onDrop={handleDrop}
-                                        onClick={() => fileInputRef.current?.click()}
-                                        role="button"
-                                        tabIndex={0}
-                                        onKeyDown={(e) => {
-                                            if (e.key === 'Enter' || e.key === ' ') {
-                                                e.preventDefault();
-                                                fileInputRef.current?.click();
-                                            }
-                                        }}
-                                    >
-                                        <span className={style.fineOnly}>Drop a file here or click to browse</span>
-                                        <span className={style.coarseOnly}>Tap to choose a file</span>
-                                        <br />
-                                        <small>PDF, PNG, JPG, GIF, BMP, WebP, ZIP (max 10 MB)</small>
-                                        <input
-                                            ref={fileInputRef}
-                                            type="file"
-                                            accept={ALLOWED_EXTENSIONS.map((e) => `.${e}`).join(',')}
-                                            style={{display: 'none'}}
-                                            onChange={(e) => {
-                                                if (e.target.files?.[0]) setSelectedFile(e.target.files[0]);
-                                                setUploadErrors([]);
-                                            }}
-                                        />
-                                    </div>
-                                ) : (
-                                    <div className={style.selectedFile}>
-                                        <span>{selectedFile.name}</span>
+            {/* Upload — ak-71dv design: "Upload" + File / Folder segment, an
+                icon drop zone, optional label (file), "Uploading to …". */}
+            {showUpload && (() => {
+                const picked = uploadMode === 'file' ? !!selectedFile : selectedFiles.length > 0;
+                const upIcon = picked ? 'ph-check-circle' : uploadMode === 'file' ? 'ph-file-arrow-up' : 'ph-folder-simple-plus';
+                const upPrompt = picked
+                    ? (uploadMode === 'file'
+                        ? `${selectedFile!.name} selected`
+                        : `${selectedFiles.length} file${selectedFiles.length === 1 ? '' : 's'} selected`)
+                    : uploadMode === 'file'
+                        ? (isCoarsePointer() ? 'Tap to choose a file' : 'Drop a file or click to choose')
+                        : 'Choose a folder';
+                const upHint = uploadMode === 'file'
+                    ? 'PDF, PNG, JPG, GIF, BMP, WebP, ZIP (max 10 MB)'
+                    : 'Supported files in the folder (and its subfolders) are uploaded here, side by side. Anything else is listed as skipped.';
+                return (
+                    <div className={`dialog-backdrop ${style.vDlgBackdrop}`} onClick={closeUpload} role="presentation">
+                        <div ref={uploadPanelRef} className={`dialog ${style.vDlg}`} role="dialog" aria-modal="true" aria-labelledby="vault-upload-title" onClick={(e) => e.stopPropagation()}>
+                            <div className={style.uploadHead}>
+                                <div id="vault-upload-title" className={`dialog-title ${style.uploadHeadTitle}`}>Upload</div>
+                                {/* ak-5tbv: folder upload (webkitdirectory) isn't usable on
+                                    touch devices, so the segment is hidden there. */}
+                                <div className={`${style.uploadSeg} ${style.touchHidden}`} role="tablist" aria-label="Upload a">
+                                    {(['file', 'folder'] as const).map((m) => (
                                         <button
+                                            key={m}
                                             type="button"
-                                            onClick={() => { setSelectedFile(null); setUploadErrors([]); }}
-                                            aria-label="Remove selected file"
+                                            role="tab"
+                                            aria-selected={uploadMode === m}
+                                            className={`${style.uploadSegBtn} ${uploadMode === m ? style.uploadSegOn : ''}`}
+                                            onClick={() => {
+                                                setUploadMode(m);
+                                                setUploadErrors([]);
+                                                if (m === 'file') { setSelectedFiles([]); setSkippedUploads([]); }
+                                                else setSelectedFile(null);
+                                            }}
                                         >
-                                            &times;
+                                            {m === 'file' ? 'File' : 'Folder'}
                                         </button>
-                                    </div>
-                                )}
-                                <div className={style.labelInput}>
+                                    ))}
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                className={`${style.dropZone} ${dragging ? style.dragging : ''}`}
+                                onDragOver={handleDragOver}
+                                onDragLeave={handleDragLeave}
+                                onDrop={handleDrop}
+                                onClick={() => (uploadMode === 'file' ? fileInputRef : folderInputRef).current?.click()}
+                            >
+                                <i className={`ph ${upIcon} ${style.dropZoneIcon}`} aria-hidden/>
+                                <span className={style.dropZonePrompt}>{upPrompt}</span>
+                                <small className={style.dropZoneHint}>{upHint}</small>
+                            </button>
+                            <input
+                                ref={fileInputRef}
+                                type="file"
+                                accept={ALLOWED_EXTENSIONS.map((e) => `.${e}`).join(',')}
+                                style={{display: 'none'}}
+                                onChange={(e) => {
+                                    if (e.target.files?.[0]) {
+                                        setSelectedFile(e.target.files[0]);
+                                        setUploadErrors([]);
+                                    }
+                                }}
+                            />
+                            <input
+                                ref={folderInputRef}
+                                type="file"
+                                /* @ts-expect-error webkitdirectory is not in React types */
+                                webkitdirectory=""
+                                multiple
+                                style={{display: 'none'}}
+                                onChange={(e) => {
+                                    if (e.target.files) {
+                                        // ak-5tbv (audit ak-5pas): say what was
+                                        // left out instead of dropping it silently.
+                                        const {accepted, skipped} = partitionUploads(Array.from(e.target.files));
+                                        setSelectedFiles(accepted);
+                                        setSkippedUploads(skipped);
+                                        setUploadErrors([]);
+                                    }
+                                }}
+                            />
+                            {uploadMode === 'folder' && skippedUploads.length > 0 && (
+                                <details className={style.uploadNotice}>
+                                    <summary>{skippedSummary(skippedUploads)}</summary>
+                                    <ul>
+                                        {skippedUploads.map((f, i) => (
+                                            <li key={`${f.name}-${i}`}>
+                                                {f.name} · {f.reason === 'size' ? 'over 10 MB' : 'type not supported'}
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </details>
+                            )}
+                            {uploadMode === 'file' && (
+                                <div className="field">
                                     <label htmlFor="vault-upload-label">Label (optional)</label>
                                     <input
                                         id="vault-upload-label"
+                                        className="input"
                                         value={label}
                                         onChange={(e) => setLabel(e.target.value)}
                                         placeholder="e.g. Driving Licence, PAN Card"
                                     />
                                 </div>
-                            </>
-                        ) : (
-                            <>
-                                {selectedFiles.length === 0 ? (
-                                    <div
-                                        className={`${style.dropZone} ${dragging ? style.dragging : ''}`}
-                                        onDragOver={handleDragOver}
-                                        onDragLeave={handleDragLeave}
-                                        onDrop={handleDrop}
-                                        onClick={() => folderInputRef.current?.click()}
-                                        role="button"
-                                        tabIndex={0}
-                                        onKeyDown={(e) => {
-                                            if (e.key === 'Enter' || e.key === ' ') {
-                                                e.preventDefault();
-                                                folderInputRef.current?.click();
-                                            }
-                                        }}
-                                    >
-                                        Click to select a folder
-                                        <br />
-                                        <small>Supported files in the folder (and its subfolders) are uploaded here, side by side. Anything else is listed as skipped.</small>
-                                        <input
-                                            ref={folderInputRef}
-                                            type="file"
-                                            /* @ts-expect-error webkitdirectory is not in React types */
-                                            webkitdirectory=""
-                                            multiple
-                                            style={{display: 'none'}}
-                                            onChange={(e) => {
-                                                if (e.target.files) {
-                                                    // ak-5tbv (audit ak-5pas): say what was
-                                                    // left out instead of dropping it silently.
-                                                    const {accepted, skipped} = partitionUploads(Array.from(e.target.files));
-                                                    setSelectedFiles(accepted);
-                                                    setSkippedUploads(skipped);
-                                                    setUploadErrors([]);
-                                                }
-                                            }}
-                                        />
-                                    </div>
-                                ) : (
-                                    <div className={style.selectedFile}>
-                                        <span>{selectedFiles.length} file{selectedFiles.length > 1 ? 's' : ''} selected</span>
-                                        <button
-                                            type="button"
-                                            onClick={() => { setSelectedFiles([]); setSkippedUploads([]); setUploadErrors([]); }}
-                                            aria-label="Clear selected files"
-                                        >
-                                            &times;
-                                        </button>
-                                    </div>
-                                )}
-                                {skippedUploads.length > 0 && (
-                                    <details className={style.uploadNotice}>
-                                        <summary>{skippedSummary(skippedUploads)}</summary>
-                                        <ul>
-                                            {skippedUploads.map((f, i) => (
-                                                <li key={`${f.name}-${i}`}>
-                                                    {f.name} · {f.reason === 'size' ? 'over 10 MB' : 'type not supported'}
-                                                </li>
-                                            ))}
-                                        </ul>
-                                    </details>
-                                )}
-                            </>
-                        )}
-
-                        {uploadErrors.length > 0 && (
-                            <div className={style.uploadErrorBox} role="alert">
-                                <strong>
-                                    {uploadErrors.length === 1 ? "This file wasn't uploaded:" : `${uploadErrors.length} files weren't uploaded:`}
-                                </strong>
-                                <ul>
-                                    {uploadErrors.map((f, i) => (
-                                        <li key={`${f.name}-${i}`}>{f.name}: {f.message}</li>
-                                    ))}
-                                </ul>
-                                <span>They're still selected, so Upload retries just these.</span>
+                            )}
+                            <span className={style.uploadTarget}>
+                                Uploading to {currentFolderId ? breadcrumbs[breadcrumbs.length - 1]?.name : 'All documents'}
+                            </span>
+                            {uploadProgress && <small className={style.uploadTarget}>{uploadProgress}</small>}
+                            {uploadErrors.length > 0 && (
+                                <div className={style.uploadErrorBox} role="alert">
+                                    <strong>
+                                        {uploadErrors.length === 1 ? "This file wasn't uploaded:" : `${uploadErrors.length} files weren't uploaded:`}
+                                    </strong>
+                                    <ul>
+                                        {uploadErrors.map((f, i) => (
+                                            <li key={`${f.name}-${i}`}>{f.name}: {f.message}</li>
+                                        ))}
+                                    </ul>
+                                    <span>They're still selected, so Upload retries just these.</span>
+                                </div>
+                            )}
+                            <div className="dialog-actions">
+                                <button type="button" className="btn btn-secondary" onClick={closeUpload} disabled={uploading}>Cancel</button>
+                                <button type="button" className="btn btn-primary" disabled={!picked || uploading} onClick={handleUpload}>
+                                    <i className="ph ph-upload-simple" aria-hidden/>
+                                    {uploading
+                                        ? 'Uploading…'
+                                        : uploadMode === 'folder' && selectedFiles.length > 0
+                                            ? `Upload ${selectedFiles.length} file${selectedFiles.length === 1 ? '' : 's'}`
+                                            : 'Upload'}
+                                </button>
                             </div>
-                        )}
-
-                        {currentFolderId && (
-                            <div className={style.uploadFolder}>
-                                Uploading to: <strong>{breadcrumbs[breadcrumbs.length - 1]?.name}</strong>
-                            </div>
-                        )}
-
-                        {uploadProgress && (
-                            <div className={style.uploadFolder}>
-                                <small>{uploadProgress}</small>
-                            </div>
-                        )}
-
-                        <div className={style.uploadActions}>
-                            <button
-                                type="button"
-                                className={style.cancelBtn}
-                                onClick={closeUpload}
-                                disabled={uploading}
-                            >
-                                Cancel
-                            </button>
-                            <button
-                                type="button"
-                                className={style.submitBtn}
-                                disabled={(uploadMode === 'file' ? !selectedFile : selectedFiles.length === 0) || uploading}
-                                onClick={handleUpload}
-                            >
-                                {uploading ? 'Uploading...' : uploadMode === 'folder' ? `Upload ${selectedFiles.length} file${selectedFiles.length === 1 ? '' : 's'}` : 'Upload'}
-                            </button>
                         </div>
                     </div>
-                </div>
-            )}
+                );
+            })()}
 
             {/* ak-015p (4): Peek dialog. Lightweight "glance" at the
                 file's first-page thumbnail (already fetched with the list).
@@ -2297,10 +2222,21 @@ const Files = () => {
                         aria-label="File peek"
                     >
                         <div className={style.previewHeader}>
-                            <span>Peek · {nameOf(peekFile)}</span>
+                            <span>{nameOf(peekFile)}</span>
                             <div className={style.previewActions}>
                                 <button
                                     type="button"
+                                    className="btn btn-secondary"
+                                    onClick={() => {
+                                        const f = peekFile;
+                                        setPeekFile(null);
+                                        handleDownload(f);
+                                    }}
+                                >
+                                    <i className="ph ph-download-simple" aria-hidden/>
+                                    Download
+                                </button>
+                                <button
                                     onClick={() => {
                                         const f = peekFile;
                                         setPeekFile(null);
@@ -2395,6 +2331,10 @@ const Files = () => {
                                 );
                             })()}
                         </div>
+                        <p className={style.peekFoot}>
+                            {namesHidden ? CATEGORY_META[classifyFile(peekFile)].label : peekFile.original_filename}
+                            {' '}· the preview closes when you click away and is never cached as a thumbnail.
+                        </p>
                     </div>
                 </div>
             )}
@@ -2411,97 +2351,74 @@ const Files = () => {
                 deliberate-share friction + opt-out at the same affordance. */}
             {downloadWatermarkFile && (
                 <div
-                    // ak-5tbv (audit ak-5pas): Download from Preview opened this
-                    // BEHIND the preview (same layer, earlier in the DOM).
-                    className={`${style.previewOverlay} ${style.overlayAbovePreview}`}
+                    className={`dialog-backdrop ${style.vDlgBackdrop}`}
                     onClick={() => !watermarking && setDownloadWatermarkFile(null)}
                     role="presentation"
                 >
                     <div
                         ref={watermarkPanelRef}
-                        className={style.watermarkDialog}
+                        className={`dialog ${style.vDlg}`}
                         onClick={(e) => e.stopPropagation()}
                         role="dialog"
                         aria-modal="true"
                         aria-labelledby="ak-cw3d-title"
                     >
-                        <div className={style.previewHeader}>
-                            <span id="ak-cw3d-title">Download with watermark?</span>
+                        <div id="ak-cw3d-title" className={`dialog-title ${style.vDlgTitle}`}>
+                            <i className={`ph ph-shield-check ${style.vAccentIcon}`} aria-hidden/>
+                            Download {nameOf(downloadWatermarkFile)}
+                        </div>
+                        <div className="dialog-body">
+                            This is an identity document. A watermark keeps a copy
+                            from being reused for something else.
+                        </div>
+                        <div className="field">
+                            <label htmlFor="vault-wm-purpose">Watermark — what's it for?</label>
+                            <input
+                                id="vault-wm-purpose"
+                                className="input"
+                                value={watermarkPurpose}
+                                maxLength={WATERMARK_PURPOSE_MAX}
+                                disabled={watermarkSkip || watermarking}
+                                onChange={(e) => setWatermarkPurpose(e.target.value)}
+                                placeholder="e.g. For visa application — Nov 2026"
+                            />
+                        </div>
+                        <label className={`radio ${style.vCheck}`}>
+                            <input
+                                type="checkbox"
+                                checked={watermarkSkip}
+                                disabled={watermarking}
+                                onChange={(e) => setWatermarkSkip(e.target.checked)}
+                            />
+                            <span className="dot" aria-hidden/>
+                            Download the original without a watermark
+                        </label>
+                        <div className="dialog-actions">
                             <button
                                 type="button"
-                                className={style.closeBtn}
-                                onClick={() => !watermarking && setDownloadWatermarkFile(null)}
-                                aria-label="Cancel download"
+                                className="btn btn-secondary"
+                                onClick={() => setDownloadWatermarkFile(null)}
                                 disabled={watermarking}
                             >
-                                &times;
+                                Cancel
                             </button>
-                        </div>
-                        <div className={style.watermarkBody}>
-                            <p className={style.watermarkLead}>
-                                This is an identity document. Share-safely
-                                best practice: stamp every downloaded copy
-                                with a purpose tag so a leaked file is
-                                traceable back to this download.
-                            </p>
-                            <ul className={style.watermarkPoints}>
-                                <li>
-                                    <i className="ph ph-stamp" aria-hidden/>
-                                    <span>
-                                        Diagonal translucent banner reading
-                                        "COPY FOR OVERSEER · {watermarkDateIst()} · not for re-share"
-                                        (date in IST)
-                                    </span>
-                                </li>
-                                <li>
-                                    <i className="ph ph-image-square" aria-hidden/>
-                                    <span>PDFs stamped page-by-page via pdf-lib; images re-encoded with a canvas overlay.</span>
-                                </li>
-                                <li>
-                                    <i className="ph ph-shield-check" aria-hidden/>
-                                    <span>
-                                        Advisory, not security-enforcing — the
-                                        original is still available via the
-                                        secondary button below.
-                                    </span>
-                                </li>
-                            </ul>
-                        </div>
-                        <div className={style.watermarkActions}>
                             <button
                                 type="button"
-                                className={`btn btn-secondary ${style.watermarkBtn}`}
+                                className="btn btn-primary"
                                 onClick={async () => {
                                     const f = downloadWatermarkFile;
                                     if (!f) return;
-                                    setDownloadWatermarkFile(null);
-                                    await downloadOriginal(f);
-                                }}
-                                disabled={watermarking}
-                            >
-                                Download original without watermark
-                            </button>
-                            <button
-                                type="button"
-                                className={`btn btn-primary ${style.watermarkBtn}`}
-                                onClick={() => {
-                                    if (downloadWatermarkFile) {
-                                        void downloadWithWatermark(downloadWatermarkFile);
+                                    if (watermarkSkip) {
+                                        setDownloadWatermarkFile(null);
+                                        await downloadOriginal(f);
+                                    } else {
+                                        void downloadWithWatermark(f);
                                     }
                                 }}
                                 disabled={watermarking}
                             >
-                                {watermarking ? (
-                                    <>
-                                        <i className="ph ph-circle-notch" aria-hidden/>
-                                        <span>Stamping…</span>
-                                    </>
-                                ) : (
-                                    <>
-                                        <i className="ph ph-stamp" aria-hidden/>
-                                        <span>Download with watermark</span>
-                                    </>
-                                )}
+                                <i className="ph ph-download-simple" aria-hidden/>
+                                {watermarking ? 'Stamping…' : 'Download'}
                             </button>
                         </div>
                     </div>
@@ -2546,13 +2463,8 @@ const Files = () => {
                             </p>
                             <div className={style.scanFromPhoneQrPlaceholder} aria-hidden>
                                 <i className="ph ph-qr-code"/>
-                                <span>QR appears after BE wire</span>
                             </div>
                             <span className={style.sampleChip}>Coming soon</span>
-                            <span className={style.scanFromPhoneHint}>
-                                Backend endpoint pending — we'll flip this on
-                                once the email-to-vault handshake lands.
-                            </span>
                         </div>
                     </div>
                 </div>

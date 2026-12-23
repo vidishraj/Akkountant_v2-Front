@@ -26,13 +26,15 @@ check("shown: the real filename", vaultCardTitle(pdf, false), "scan_0042.pdf");
 
 // Files.tsx: every place a file is NAMED goes through nameOf (the toggle),
 // and the toggle defaults to hidden. original_filename may remain only in the
-// search haystack, the download filename and nameOf's own type.
+// search haystack, the download filename, nameOf's own type, and the
+// names-shown branch of a `namesHidden ? … : …` (list sub, peek footnote).
 const src = readFileSync("src/pages/Files/Files.tsx", "utf8");
 const lines = src.split("\n");
 const allowed = (l: string): boolean =>
     /triggerBlobDownload|^\s*file\.original_filename,\s*$/.test(l) // download name (own line inside the call)
     || /\(f\.original_filename \|\| ''\)/.test(l) // search haystack
-    || /original_filename\?: string \| null/.test(l); // nameOf's parameter type
+    || /original_filename\?: string \| null/.test(l) // nameOf's parameter type
+    || /namesHidden \?[^:]+:.*original_filename/.test(l); // only in names-shown mode (list sub, peek footnote)
 const stray = lines
     .map((l, i) => ({l, n: i + 1}))
     .filter(({l}) => l.includes("original_filename") && !allowed(l))

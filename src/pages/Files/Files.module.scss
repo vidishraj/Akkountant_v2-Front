@@ -2288,3 +2288,160 @@
   color: var(--color-neutral-400);
   font-variant-numeric: tabular-nums;
 }
+/* ─────────────── ak-71dv files-finish (design 11-24) ─────────────── */
+
+/* Design dialogs: Nocturne .dialog skin, stacked above the page chrome. */
+.vDlgBackdrop { z-index: 1200; }
+.vDlg {
+  width: min(460px, 100%);
+  /* ak-5tbv: scroll inside instead of being cut off in landscape. */
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-sizing: border-box;
+}
+.vDlgTitle { display: inline-flex; align-items: center; gap: 8px; }
+.vDangerIcon { color: oklch(0.74 0.15 25); }
+.vAccentIcon { color: var(--color-accent); }
+.vKicker {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase;
+  color: oklch(0.74 0.15 25);
+}
+.vDangerBtn { color: oklch(0.74 0.15 25) !important; }
+.vCheck { font-size: 13px; color: var(--color-neutral-300); }
+
+/* Undo toast (design): check icon in accent. */
+.undoToast > i.undoToastIcon { color: var(--color-accent); }
+
+/* Context menu (design): icon + label rows, Delete in red. */
+.contextMenu {
+  background: var(--color-surface);
+  border: 0;
+  box-shadow: var(--shadow-lg), inset 0 0 0 1px var(--color-neutral-800);
+  border-radius: var(--radius-md);
+
+  button {
+    display: flex; align-items: center; gap: 10px;
+    color: var(--color-text);
+    i { font-size: 15px; color: var(--color-neutral-400); }
+  }
+
+  /* Desktop sizes only; the ak-5tbv phone sheet keeps its own. */
+  @media (min-width: 601px) {
+    min-width: 180px;
+    button { font-size: 13px; }
+  }
+  .menuDanger, .menuDanger i { color: oklch(0.80 0.12 25); }
+}
+
+/* Move targets. */
+.moveTargets { display: flex; flex-direction: column; gap: 4px; max-height: 280px; overflow-y: auto; }
+.moveTarget {
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 12px; text-align: left; font-size: 13.5px;
+  border-radius: var(--radius-md);
+  &:hover { background: color-mix(in srgb, var(--color-accent) 8%, transparent); }
+  i { color: var(--color-neutral-400); }
+  @media (pointer: coarse) { min-height: 44px; }
+}
+.moveTargetOn {
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+  i { color: var(--color-accent); }
+}
+
+/* Upload dialog. */
+.uploadHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.uploadHeadTitle { margin: 0; }
+.uploadSeg {
+  display: inline-flex; border-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 1px var(--color-divider); overflow: hidden;
+}
+.uploadSegBtn { padding: 5px 12px; font-size: 12.5px; color: var(--color-neutral-400); border-radius: 0; }
+.uploadSegOn { color: var(--color-text); box-shadow: inset 0 0 0 1px var(--color-accent); }
+.dropZone {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%;
+  border: 1px dashed var(--color-neutral-700);
+  border-radius: var(--radius-md);
+  padding: 28px 16px;
+  color: var(--color-neutral-400);
+  &:hover, &.dragging {
+    border-color: var(--color-accent);
+    color: var(--color-text);
+  }
+}
+.dropZoneIcon { font-size: 28px; color: var(--color-accent); }
+.dropZonePrompt { font-size: 13.5px; color: var(--color-text); }
+.dropZoneHint { font-size: 11.5px; color: var(--color-neutral-500); }
+.uploadTarget { font-size: 12px; color: var(--color-neutral-500); }
+
+/* Peek footnote. */
+.peekFoot { margin: 0; padding: 0 16px 14px; font-size: 11.5px; color: var(--color-neutral-500); }
+
+/* Grid / List segment: active in accent (design). */
+.segmentBtnActive { color: var(--color-accent); }
+
+/* F12 covers: identity gets the accent wash, others the page bg. */
+.thumbnailContainer { background: var(--color-bg); }
+.fileCardIdentity .thumbnailContainer {
+  background: linear-gradient(160deg, var(--color-accent-900), var(--color-bg));
+}
+.fileCard:not(.fileCardIdentity) { box-shadow: inset 0 0 0 1px var(--color-neutral-900); }
+
+/* Inline Recently deleted panel. */
+.trashPanel {
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1px var(--color-neutral-800);
+}
+.trashPanelTitle { margin: 0; font-size: 14px; font-weight: 500; color: var(--color-text); }
+.trashPanelSub { color: var(--color-neutral-500); font-weight: 400; }
+.trashPanelEmpty { font-size: 12.5px; color: var(--color-neutral-500); }
+.trashRows { display: flex; flex-direction: column; }
+.trashRow {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 0;
+  border-top: 1px solid var(--color-divider);
+  &:first-child { border-top: 0; }
+}
+.trashRowIcon { color: var(--color-neutral-500); font-size: 16px; }
+.trashRowName {
+  flex: 1; min-width: 0; font-size: 13px; color: var(--color-text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.trashRowBtn { font-size: 12px !important; padding: 4px 10px !important; }
+.trashRowDanger { color: oklch(0.74 0.15 25) !important; }
+
+/* List view table. */
+.listTableWrap { overflow-x: auto; }
+.listTable {
+  td, th { vertical-align: middle; }
+  tbody tr { cursor: pointer; }
+}
+.listDoc { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.listDocText { display: flex; flex-direction: column; min-width: 0; }
+.listSub { font-size: 12px; color: var(--color-neutral-500); }
+.listGlyph {
+  display: inline-grid; place-items: center; flex: none;
+  width: 28px; height: 28px; border-radius: var(--radius-sm, 6px);
+  background: var(--color-bg); color: var(--color-neutral-400);
+}
+.listGlyphId { background: var(--color-accent-900); color: var(--color-accent-300); }
+.listGlyphFolder { color: var(--color-accent); }
+.listMuted { color: var(--color-neutral-400); white-space: nowrap; }
+.listFaint { color: var(--color-neutral-600); }
+.listActions { display: flex; justify-content: flex-end; gap: 4px; white-space: nowrap; }
+.listBtn { font-size: 12px !important; padding: 4px 10px !important; }
+.listBtnMuted { color: var(--color-neutral-500) !important; }
+
+/* Folder cards (design): same anatomy as file cards. */
+.folderCardV2 { cursor: default; }
+.folderCover { cursor: pointer; width: 100%; border: 0; }
+.folderGlyph { font-size: 36px; color: var(--color-accent); }
+
+/* ak-5tbv touch targets, carried onto the ak-71dv rows. */
+@media (pointer: coarse) {
+  .trashRowBtn, .listBtn { min-height: 44px; }
+}
