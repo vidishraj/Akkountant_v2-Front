@@ -250,7 +250,7 @@
     position: absolute;
     top: 0;
     padding-left: 4px;
-    font-size: 10px;
+    font-size: max(10px, var(--touch-text-floor, 0px));
     line-height: 1.2;
     /* ak-cyue (mobile S-C1, P1): wrap within half the plot instead of a
        nowrap run ~100px past the edge of a 328px chart. */
@@ -452,7 +452,7 @@
 }
 
 .sampleChip {
-    font-size: 9.5px;
+    font-size: max(9.5px, var(--touch-text-floor, 0px));
     letter-spacing: 0.06em;
     text-transform: uppercase;
     padding: 0 5px;

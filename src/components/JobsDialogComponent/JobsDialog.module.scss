@@ -192,7 +192,7 @@ button.stripDay {
 .stripLabels {
   display: flex;
   justify-content: space-between;
-  font-size: 10.5px;
+  font-size: max(10.5px, var(--touch-text-floor, 0px));
   color: var(--color-neutral-600);
 }
 

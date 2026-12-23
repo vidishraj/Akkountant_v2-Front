@@ -80,6 +80,28 @@
   --shadow-lg: 0 0 0 1px #9397ab, 0 16px 40px rgba(0,0,0,0.65);
 }
 
+/* ak-cgxj P3-2: on touch screens (the installed PWA on a phone) no text
+   renders below 11px. Sizes under 11px are written
+   max(<design size>, var(--touch-text-floor, 0px)), so mouse/desktop keeps the
+   design sizes. src/styles/touchTextFloor.check.ts fails on a new bare one. */
+:root { --touch-text-floor: 0px; }
+@media (pointer: coarse) { :root { --touch-text-floor: 11px; } }
+
+/* ak-cgxj P3-1: edge fade on sideways-scrolling tables (components/ScrollFade
+   sets data-scroll-fade to the edge(s) that hide more columns). */
+[data-scroll-fade="right"] {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+          mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+}
+[data-scroll-fade="left"] {
+  -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent);
+          mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent);
+}
+[data-scroll-fade="both"] {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+          mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+}
+
 body {
   background: var(--color-bg);
   color: var(--color-text);
@@ -204,7 +226,7 @@ textarea.input { min-height: 90px; resize: vertical; }
   display: flex; flex-direction: column; gap: var(--space-2);
   padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface);
 }
-.card-kicker { font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--color-accent); }
+.card-kicker { font-size: max(10px, var(--touch-text-floor, 0px)); letter-spacing: 0.1em; text-transform: uppercase; color: var(--color-accent); }
 .card-title {
   font-family: var(--font-heading); font-weight: var(--font-heading-weight);
   font-size: 17px; line-height: 1.2;

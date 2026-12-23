@@ -64,7 +64,7 @@
   border-radius: 5px;
   display: grid;
   place-items: center;
-  font-size: 8.5px;
+  font-size: max(8.5px, var(--touch-text-floor, 0px));
   background: var(--color-neutral-900);
   color: var(--color-neutral-300);
 }

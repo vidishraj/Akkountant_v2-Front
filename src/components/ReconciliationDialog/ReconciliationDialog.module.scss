@@ -232,7 +232,7 @@
     color: var(--color-neutral-500);
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    font-size: 10.5px;
+    font-size: max(10.5px, var(--touch-text-floor, 0px));
     align-self: center;
 }
 

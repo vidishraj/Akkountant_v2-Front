@@ -31,6 +31,7 @@ import type {KiteAlert, KiteGtt, KiteGttMonitorSuccess} from "../../utils/interf
 import {formatCurrency} from "../../components/WealthDigest/formatters.ts";
 import AlertHistoryModal from "./AlertHistoryModal.tsx";
 import style from "./KiteMonitoring.module.scss";
+import ScrollFade from "../ScrollFade/ScrollFade.tsx";
 
 // OKLCH triples from the shared signed-money palette used across
 // Investments pages (gain / loss / warning). Sanctioned by FE scope.
@@ -250,7 +251,7 @@ const GttsPanel: React.FC<{state: {data: KiteGtt[] | null; loading: boolean; che
     if (list.length === 0) return <div className={style.empty}>No active GTTs.</div>;
 
     return (
-        <div className={style.tableWrap}>
+        <ScrollFade className={style.tableWrap}>
             <table className={style.table}>
                 <thead>
                     <tr>
@@ -310,7 +311,7 @@ const GttsPanel: React.FC<{state: {data: KiteGtt[] | null; loading: boolean; che
                     })}
                 </tbody>
             </table>
-        </div>
+        </ScrollFade>
     );
 };
 
@@ -326,7 +327,7 @@ const AlertsPanel: React.FC<{
     if (list.length === 0) return <div className={style.empty}>No alerts configured.</div>;
 
     return (
-        <div className={style.tableWrap}>
+        <ScrollFade className={style.tableWrap}>
             <table className={style.table}>
                 <thead>
                     <tr>
@@ -397,7 +398,7 @@ const AlertsPanel: React.FC<{
                     })}
                 </tbody>
             </table>
-        </div>
+        </ScrollFade>
     );
 };
 

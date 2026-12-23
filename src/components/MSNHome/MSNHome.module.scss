@@ -400,7 +400,7 @@
     gap: 4px;
     height: 18px;
     padding: 0 6px;
-    font-size: 10px;
+    font-size: max(10px, var(--touch-text-floor, 0px));
     font-weight: 600;
     letter-spacing: 0.02em;
     color: var(--color-accent-200);
@@ -739,7 +739,7 @@
 .mfSipLabel {
     color: var(--color-neutral-500);
     text-transform: uppercase;
-    font-size: 10.5px;
+    font-size: max(10.5px, var(--touch-text-floor, 0px));
     letter-spacing: 0.04em;
 }
 

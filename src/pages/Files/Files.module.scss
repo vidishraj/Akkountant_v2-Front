@@ -1339,7 +1339,7 @@
 /* Shared Sample chip — mirrors the FE-3 (ak-ff9r) stub-chip convention */
 .sampleChip {
   display: inline-block;
-  font-size: 9.5px;
+  font-size: max(9.5px, var(--touch-text-floor, 0px));
   letter-spacing: 0.06em;
   text-transform: uppercase;
   padding: 1px 5px;
@@ -1439,7 +1439,7 @@
 
 .vaultViewCount {
   display: inline-block;
-  font-size: 10.5px;
+  font-size: max(10.5px, var(--touch-text-floor, 0px));
   padding: 0 5px;
   margin-left: 6px;
   border-radius: 999px;
@@ -1915,7 +1915,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 10px;
+  font-size: max(10px, var(--touch-text-floor, 0px));
   letter-spacing: 0.06em;
   text-transform: uppercase;
   padding: 2px 6px;

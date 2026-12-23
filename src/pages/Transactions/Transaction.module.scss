@@ -192,7 +192,7 @@ $dock-w: 380px;
     margin-left: 8px;
     padding: 0 5px;
     border-radius: 4px;
-    font-size: 9.5px;
+    font-size: max(9.5px, var(--touch-text-floor, 0px));
     letter-spacing: 0.06em;
     text-transform: uppercase;
     color: oklch(0.82 0.12 75);
@@ -419,7 +419,7 @@ $dock-w: 380px;
     border-radius: 7px;
     display: grid;
     place-items: center;
-    font-size: 9.5px;
+    font-size: max(9.5px, var(--touch-text-floor, 0px));
     letter-spacing: 0.02em;
     color: var(--color-neutral-300);
     background: var(--color-neutral-900);
@@ -735,7 +735,7 @@ $dock-w: 380px;
 }
 
 .sampleChip {
-    font-size: 9.5px;
+    font-size: max(9.5px, var(--touch-text-floor, 0px));
     letter-spacing: 0.06em;
     text-transform: uppercase;
     padding: 1px 5px;
@@ -836,7 +836,7 @@ $dock-w: 380px;
 }
 
 .recurMeta {
-    font-size: 10.5px;
+    font-size: max(10.5px, var(--touch-text-floor, 0px));
     color: var(--color-neutral-500);
 }
 

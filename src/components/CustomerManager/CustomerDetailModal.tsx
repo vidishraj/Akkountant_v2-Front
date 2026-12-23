@@ -11,6 +11,7 @@ import EmailLinkModal from './EmailLinkModal';
 import { initials, invoiceStatusPill } from '../../utils/freelanceDashboardView';
 import styles from './CustomerManager.module.scss';
 import { displayMoney } from '../../utils/currencySymbol';
+import ScrollFade from "../ScrollFade/ScrollFade.tsx";
 
 interface CustomerDetailModalProps {
     customer: Customer | null;
@@ -285,7 +286,7 @@ const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({ customer, ope
                     ) : invoices.length === 0 ? (
                         <div className={styles.dlgMuted}>No invoices found for this customer.</div>
                     ) : (
-                        <div className={styles.cdTableWrap}>
+                        <ScrollFade className={styles.cdTableWrap}>
                             <table className={`table ${styles.cdTable}`}>
                                 <thead>
                                     <tr>
@@ -311,7 +312,7 @@ const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({ customer, ope
                                     })}
                                 </tbody>
                             </table>
-                        </div>
+                        </ScrollFade>
                     )
                 )}
 

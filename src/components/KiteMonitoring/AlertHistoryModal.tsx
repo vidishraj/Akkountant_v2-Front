@@ -16,6 +16,7 @@ import useModalA11y from "../../hooks/useModalA11y";
 import {fetchKiteAlertHistory} from "../../services/investmentService.ts";
 import type {KiteAlertHistoryEntry} from "../../utils/interfaces.ts";
 import style from "./KiteMonitoring.module.scss";
+import ScrollFade from "../ScrollFade/ScrollFade.tsx";
 
 interface AlertHistoryModalProps {
     open: boolean;
@@ -175,7 +176,7 @@ const AlertHistoryModal: React.FC<AlertHistoryModalProps> = ({
                     ) : !history || history.length === 0 ? (
                         <div className={style.empty}>No triggers recorded for this alert yet.</div>
                     ) : (
-                        <div className={style.tableWrap}>
+                        <ScrollFade className={style.tableWrap}>
                             <table className={style.table}>
                                 <thead>
                                     <tr>
@@ -205,7 +206,7 @@ const AlertHistoryModal: React.FC<AlertHistoryModalProps> = ({
                                     })}
                                 </tbody>
                             </table>
-                        </div>
+                        </ScrollFade>
                     )}
                 </div>
             </div>

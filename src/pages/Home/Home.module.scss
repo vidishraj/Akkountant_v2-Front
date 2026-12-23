@@ -265,7 +265,7 @@
 }
 
 .sampleChip {
-    font-size: 9.5px;
+    font-size: max(9.5px, var(--touch-text-floor, 0px));
     letter-spacing: 0.06em;
     text-transform: uppercase;
     padding: 0 5px;
@@ -591,7 +591,7 @@
 }
 
 .activityBadge {
-    font-size: 10px;
+    font-size: max(10px, var(--touch-text-floor, 0px));
     letter-spacing: 0.06em;
     padding: 1px 6px;
     border-radius: 4px;

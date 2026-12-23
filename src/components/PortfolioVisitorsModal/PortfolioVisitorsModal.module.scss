@@ -163,7 +163,7 @@
   color: var(--color-neutral-500);
   text-transform: uppercase;
   letter-spacing: 0.5px;
-  font-size: 0.68rem;
+  font-size: max(0.68rem, var(--touch-text-floor, 0px));
 }
 
 /* ─── Tabs ───────────────────────────────────────────────────────── */

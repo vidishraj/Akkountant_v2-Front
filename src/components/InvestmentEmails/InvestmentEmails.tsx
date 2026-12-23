@@ -7,6 +7,7 @@ import {EMAIL_IFRAME_SANDBOX, hardenEmailLinks, withEmailBodyCsp} from "../../ut
 import useModalA11y from "../../hooks/useModalA11y.ts";
 import style from "./InvestmentEmails.module.scss";
 import {isMoneyMasked, MONEY_DIGITS_MASK} from "../WealthDigest/formatters.ts";
+import ScrollFade from "../ScrollFade/ScrollFade.tsx";
 
 /**
  * Investment emails tab (all asset pages). ak-fexn:
@@ -182,7 +183,7 @@ const InvestmentEmails = ({category, serviceTypeFilter, categories, customBadgeC
                 )}
             </div>
 
-            <div className={style.tableWrap}>
+            <ScrollFade className={style.tableWrap}>
                 <table className={`table ${style.table}`}>
                     <thead>
                         <tr>
@@ -218,7 +219,7 @@ const InvestmentEmails = ({category, serviceTypeFilter, categories, customBadgeC
                         ))}
                     </tbody>
                 </table>
-            </div>
+            </ScrollFade>
 
             {totalPages > 1 && (
                 <div className={style.pagination}>

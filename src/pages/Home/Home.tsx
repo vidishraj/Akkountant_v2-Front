@@ -929,7 +929,7 @@ const Home = () => {
                                     <span className={style.digestCardKicker}>
                                         Top action
                                         {topAction?.priority && (
-                                            <span className="tag tag-outline" style={{fontSize: "9.5px", padding: "0 6px"}}>
+                                            <span className="tag tag-outline" style={{fontSize: "max(9.5px, var(--touch-text-floor, 0px))", padding: "0 6px"}}>
                                                 {topAction.priority.replace(/^./, (c) => c.toUpperCase())}
                                             </span>
                                         )}

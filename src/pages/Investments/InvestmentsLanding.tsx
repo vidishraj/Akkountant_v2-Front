@@ -37,6 +37,7 @@ import type {EPGResponse, KiteOrder, KiteTrade} from "../../utils/interfaces.ts"
 import style from "./InvestmentsLanding.module.scss";
 import {kiteAvailableFunds} from "../../utils/kiteMargins.ts";
 import {draftCommand} from "../../utils/agentDraft";
+import ScrollFade from "../../components/ScrollFade/ScrollFade.tsx";
 
 /**
  * FE-3 (ak-ff9r) Investments landing. Replaces the pre-FE-3 stack of
@@ -1142,7 +1143,7 @@ const InvestmentsLanding = () => {
                                 ) : trades.length === 0 ? (
                                     <div className={style.tradesEmpty}>No trades today.</div>
                                 ) : (
-                                    <div className={style.tradesTableWrap}>
+                                    <ScrollFade className={style.tradesTableWrap}>
                                         <table className={style.tradesTable}>
                                             <thead>
                                                 <tr>
@@ -1202,7 +1203,7 @@ const InvestmentsLanding = () => {
                                                 })}
                                             </tbody>
                                         </table>
-                                    </div>
+                                    </ScrollFade>
                                 )}
                             </div>
                         )}
@@ -1252,7 +1253,7 @@ const InvestmentsLanding = () => {
                                 ) : orders.length === 0 ? (
                                     <div className={style.tradesEmpty}>No orders today.</div>
                                 ) : (
-                                    <div className={style.tradesTableWrap}>
+                                    <ScrollFade className={style.tradesTableWrap}>
                                         <table className={style.tradesTable}>
                                             <thead>
                                                 <tr>
@@ -1370,7 +1371,7 @@ const InvestmentsLanding = () => {
                                                 })}
                                             </tbody>
                                         </table>
-                                    </div>
+                                    </ScrollFade>
                                 )}
                             </div>
                         )}

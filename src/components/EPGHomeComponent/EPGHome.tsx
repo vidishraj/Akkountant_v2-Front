@@ -21,6 +21,7 @@ import {formatDateString} from "../../utils/util.tsx";
 import type {EPGResponse} from "../../utils/interfaces.ts";
 import style from "./EPGHome.module.scss";
 import {draftCommand} from "../../utils/agentDraft";
+import ScrollFade from "../ScrollFade/ScrollFade.tsx";
 
 /**
  * FE-5 (ak-20zo) Investment detail — EPG variants (EPF / PPF / Gold).
@@ -409,7 +410,7 @@ const EPGHome = () => {
                                     <span className={style.emptySub}>Add a deposit or upload a statement.</span>
                                 </div>
                             ) : (
-                                <div className={style.table}>
+                                <ScrollFade className={style.table}>
                                     <div className={`${style.tableHead} ${style.colsPpfDeposits}`}>
                                         <span>Date</span>
                                         <span>Description</span>
@@ -426,12 +427,12 @@ const EPGHome = () => {
                                         {totalLabel(ppfDeposits.length, "deposit", "deposits")}{" "}
                                         <span className={style.totalValue}>₹{formatCurrency(ppfDepositsTotal)}</span>
                                     </div>
-                                </div>
+                                </ScrollFade>
                             )}
                             {listState.length > 0 && (
                                 <>
                                     <h5 className={style.subTitle}>Monthly interest accrual</h5>
-                                    <div className={style.table}>
+                                    <ScrollFade className={style.table}>
                                         <div className={`${style.tableHead} ${cols}`}>
                                             <span>Month</span>
                                             <span className={style.num}>Amount</span>
@@ -456,7 +457,7 @@ const EPGHome = () => {
                                                 {signedMoney(accrualInterestTotal)}
                                             </span>
                                         </div>
-                                    </div>
+                                    </ScrollFade>
                                 </>
                             )}
                         </>
@@ -468,7 +469,7 @@ const EPGHome = () => {
                             </span>
                         </div>
                     ) : (
-                        <div className={style.table}>
+                        <ScrollFade className={style.table}>
                             <div className={`${style.tableHead} ${cols}`}>
                                 <span>Date</span>
                                 <span>Description</span>
@@ -501,7 +502,7 @@ const EPGHome = () => {
                                 {totalLabel(listState.length, rowNoun[0], rowNoun[1])}{" "}
                                 <span className={style.totalValue}>₹{formatCurrency(mainRowsTotal)}</span>
                             </div>
-                        </div>
+                        </ScrollFade>
                     )
                 ) : (
                     <InvestmentEmails category={emailCategory}/>

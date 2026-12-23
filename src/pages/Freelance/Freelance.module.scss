@@ -130,7 +130,7 @@
 }
 
 .tabBadge {
-  font-size: 10.5px;
+  font-size: max(10.5px, var(--touch-text-floor, 0px));
   padding: 0 6px;
   border-radius: 8px;
   background: color-mix(in srgb, oklch(0.74 0.15 25) 20%, transparent);

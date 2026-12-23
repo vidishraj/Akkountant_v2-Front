@@ -282,7 +282,7 @@
     border-radius: 8px;
     background: var(--color-accent);
     color: var(--color-bg);
-    font-size: 10px;
+    font-size: max(10px, var(--touch-text-floor, 0px));
     display: grid;
     place-items: center;
     line-height: 1;

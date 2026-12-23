@@ -1105,7 +1105,7 @@ $cm-bad-text: oklch(0.85 0.09 25);
 
 .overdue {
   flex: none;
-  font-size: 10px;
+  font-size: max(10px, var(--touch-text-floor, 0px));
   letter-spacing: 0.06em;
   padding: 2px 6px;
   border-radius: 4px;
@@ -1398,7 +1398,7 @@ $cm-warn: oklch(0.82 0.12 75);
 }
 
 .pill {
-  font-size: 10.5px;
+  font-size: max(10.5px, var(--touch-text-floor, 0px));
   letter-spacing: 0.04em;
   padding: 2px 7px;
   border-radius: 5px;
