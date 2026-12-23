@@ -29,6 +29,9 @@ $loss: oklch(0.74 0.15 25);
   .headActions {
     order: 10;
     flex: 1 1 100%;
+    /* Without this the row is as wide as the select's longest job name and
+       pushes Run Now past the screen edge. */
+    min-width: 0;
   }
 
   .jobSelect {
@@ -310,11 +313,13 @@ button.stripDay {
   color: var(--color-neutral-500);
 }
 
+/* ak-s4qg: touch targets 44px and selects 16px (under 16px iOS zooms the
+   page on focus); these module rules otherwise beat the 9d0l baseline. */
 @media (pointer: coarse) {
   .rowIconBtn,
   .pager :global(.btn-icon) {
-    width: 40px !important;
-    height: 40px !important;
+    width: 44px !important;
+    height: 44px !important;
   }
 
   .jobSelect,
@@ -322,7 +327,12 @@ button.stripDay {
   .runBtn,
   .detailsBtn,
   .cancelSelected {
-    min-height: 40px;
+    min-height: 44px;
+  }
+
+  .jobSelect,
+  .viewSelect {
+    font-size: 16px;
   }
 
   .stripDay {

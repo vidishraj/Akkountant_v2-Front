@@ -63,6 +63,19 @@ const sidebarMobileRule = /\.sidebarMobile\s*{([^}]*)}/.exec(txScss)?.[1] ?? "";
 check("tx sidebar overlay: fixed with top+bottom insets", /position:\s*fixed/.test(sidebarMobileRule) && /inset:\s*0 0 0 auto/.test(sidebarMobileRule));
 check("tx sidebar overlay: align-self stretch (not content-tall)", /align-self:\s*stretch/.test(sidebarMobileRule));
 check("tx sidebar overlay scrolls inside", /overflow-y:\s*auto/.test(sidebarMobileRule));
+// ak-s4qg (Jobs dialog): its touch block must not undercut the baseline.
+const jobsScss = read("src/components/JobsDialogComponent/JobsDialog.module.scss");
+const jobsCoarse = jobsScss.slice(jobsScss.indexOf("@media (pointer: coarse)"));
+const ruleFor = (css: string, sel: string): string[] =>
+    [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter((m) => m[1].split(",").map((x) => x.trim()).includes(sel)).map((m) => m[2]);
+const px = (decls: string[], prop: string): number[] =>
+    decls.flatMap((d) => [...d.matchAll(new RegExp(`(?:^|;|\\s)${prop}:\\s*(\\d+(?:\\.\\d+)?)px`, "g"))].map((m) => Number(m[1])));
+check("jobs (touch): Run Now >= 44px", px(ruleFor(jobsCoarse, ".runBtn"), "min-height").some((v) => v >= 44) && !px(ruleFor(jobsCoarse, ".runBtn"), "min-height").some((v) => v < 44));
+check("jobs (touch): Select job >= 44px tall and 16px text", px(ruleFor(jobsCoarse, ".jobSelect"), "min-height").some((v) => v >= 44) && px(ruleFor(jobsCoarse, ".jobSelect"), "font-size").some((v) => v >= 16));
+check("jobs (touch): view select 16px text", px(ruleFor(jobsCoarse, ".viewSelect"), "font-size").some((v) => v >= 16));
+const jobsPhone = jobsScss.slice(jobsScss.indexOf("{", jobsScss.indexOf("@media (max-width: 600px)")) + 1).replace(/\/\*[\s\S]*?\*\//g, "");
+check("jobs (phone): controls row can shrink below the select's longest option", ruleFor(jobsPhone, ".headActions").some((d) => /min-width:\s*0\b/.test(d)));
+check("jobs (touch): no 40px icon/button rules left", !/\b40px/.test(jobsCoarse.slice(0, jobsCoarse.indexOf(".stripDay"))));
 
 const main = read("src/main.tsx");
 const iIndex = main.indexOf('import "./index.css"');
