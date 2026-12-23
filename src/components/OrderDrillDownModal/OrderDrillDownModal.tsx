@@ -113,6 +113,7 @@ const OrderDrillDownModal: React.FC<OrderDrillDownModalProps> = ({
         open,
         panelRef: panelRef as React.RefObject<HTMLElement>,
         firstFocusableRef: closeBtnRef as React.RefObject<HTMLElement>,
+        onBack: onClose,
     });
 
     // Esc-to-close (caller-owned per useModalA11y contract).

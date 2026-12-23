@@ -109,6 +109,7 @@ const ReconciliationDialog = ({open, onClose, onResolved}: ReconciliationDialogP
     useModalA11y({
         open,
         panelRef: panelRef as React.RefObject<HTMLElement>,
+        onBack: onClose,
     });
 
     const load = useCallback(

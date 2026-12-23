@@ -2,6 +2,8 @@
 // P2-3) again on every in-app navigation to /freelance, e.g. a tapped push
 // notification while the page is already open (PushBridge navigates in place).
 
+import {readFreelanceTabs} from "./tabParams.ts";
+
 export type TopTabType = "dashboard" | "invoices" | "export" | "customers" | "settings";
 export type InvoiceSubType = "create" | "manage" | "signer" | "docsigner";
 
@@ -13,13 +15,8 @@ export const isTopTab = (v: unknown): v is TopTabType =>
 export const isInvoiceSub = (v: unknown): v is InvoiceSubType =>
     typeof v === "string" && (INVOICE_SUB_KEYS as string[]).includes(v);
 
-/** Explicit `?tab=` wins; otherwise a `?sub=` implies `?tab=invoices`. */
+/** Explicit `?tab=` wins; otherwise a `?sub=` implies `?tab=invoices`.
+ *  ak-n18d: the same parser the page uses (utils/tabParams readFreelanceTabs). */
 export function freelanceStateFromSearch(search: string): {top: TopTabType; sub: InvoiceSubType} {
-    const params = new URLSearchParams(search);
-    const rawSub = params.get("sub");
-    const sub = isInvoiceSub(rawSub) ? rawSub : "create";
-    const rawTop = params.get("tab");
-    if (isTopTab(rawTop)) return {top: rawTop, sub};
-    if (isInvoiceSub(rawSub)) return {top: "invoices", sub};
-    return {top: "dashboard", sub};
+    return readFreelanceTabs(new URLSearchParams(search));
 }

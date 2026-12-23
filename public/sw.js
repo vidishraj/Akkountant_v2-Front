@@ -71,6 +71,17 @@ var NAV_TIMEOUT_MS = 3000;
 var PRECACHED = {};
 for (var pi = 0; pi < PRECACHE.entries.length; pi++) PRECACHED[PRECACHE.entries[pi].url] = PRECACHE.entries[pi];
 
+// Never answered by the worker: the API, and the server-side OAuth callbacks
+// (ak-n18d) in case they arrive same-origin without /api; a shell there
+// would swallow the sign-in.
+var NETWORK_PATHS = ["/api", "/kite/callback", "/google/callback"];
+function isNetworkPath(p) {
+    for (var i = 0; i < NETWORK_PATHS.length; i++) {
+        if (p === NETWORK_PATHS[i] || p.indexOf(NETWORK_PATHS[i] + "/") === 0) return true;
+    }
+    return false;
+}
+
 /** "navigate" | "precache" | "network" (= not handled: the browser fetches as without a worker). */
 function routeFor(method, href, mode, origin) {
     if (method !== "GET" || PRECACHE.entries.length === 0) return "network";
@@ -81,7 +92,7 @@ function routeFor(method, href, mode, origin) {
         return "network";
     }
     if (u.origin !== origin) return "network";
-    if (u.pathname === "/api" || u.pathname.indexOf("/api/") === 0) return "network";
+    if (isNetworkPath(u.pathname)) return "network";
     if (mode === "navigate") return "navigate";
     // The app's own index.html fetch (the new-build check) must reach the server.
     if (u.pathname !== SHELL_URL && !u.search && PRECACHED[u.pathname]) return "precache";

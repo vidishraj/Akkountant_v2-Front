@@ -15,6 +15,8 @@ import Hero from './pages/Hero/Hero.tsx';
 import NotFound from "./pages/NotFound/NotFound.tsx";
 import AppLoading from "./components/AppLoading/AppLoading.tsx";
 import {useAmountsHidden} from "./contexts/PrivacyContext.tsx";
+import {alreadyUsedOutcome, parseOAuthReturn} from "./utils/oauthReturn.ts";
+import {getGoogleConnection} from "./services/googleAuthService.ts";
 
 // ak-glom: every signed-in page is its own chunk (the main bundle was 3.1 MB
 // because all pages, pdf-lib, the signer and the chat drawer shipped up
@@ -40,7 +42,7 @@ function App() {
     // callback can CLEAR_RECONNECT immediately on handshake success —
     // otherwise the header pill stays visible until the next organic
     // Kite op (fetchHoldings/sync via context) succeeds.
-    const {dispatch: kiteDispatch} = useKite();
+    const {dispatch: kiteDispatch, refreshStatus: refreshKiteStatus, checkConnected: checkKiteConnected} = useKite();
     const navigate = useNavigate();
     const auth = getAuth();
 
@@ -57,7 +59,40 @@ function App() {
         return () => unsubscribe();
     }, [auth, setLoading]);
 
-    // Handle Kite callback
+    // ak-n18d: the server-side OAuth callback (normal tab) returns with
+    // ?kite=connected|error or ?google=connected|error (&reason, &purpose).
+    // Toast the outcome, then drop the params without adding a history entry.
+    useEffect(() => {
+        const ret = parseOAuthReturn(window.location.search);
+        if (!ret) return;
+        if (ret.reason === 'already_used') {
+            // BE ak-n18d r2: a repeated callback; the first one may have
+            // connected. Ask the server before showing anything.
+            const check: Promise<boolean | null> = ret.provider === 'kite'
+                ? checkKiteConnected()
+                : ret.purpose
+                    ? getGoogleConnection(ret.purpose).then((st) => st.connected)
+                    : Promise.resolve(null);
+            void check
+                .catch(() => null)
+                .then((connected) => {
+                    const out = alreadyUsedOutcome(ret, connected);
+                    setPayload({type: out.ok ? 'success' : 'error', message: out.message});
+                });
+        } else {
+            setPayload({type: ret.ok ? 'success' : 'error', message: ret.message});
+            if (ret.provider === 'kite' && ret.ok) {
+                kiteDispatch({type: 'CLEAR_RECONNECT'});
+                void refreshKiteStatus(true);
+            }
+        }
+        navigate({pathname: window.location.pathname, search: ret.search, hash: window.location.hash}, {replace: true});
+        // Once, on the landing.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    // Legacy Kite return (?request_token), kept until the Kite console's
+    // redirect URL is switched to the server callback (ak-n18d).
     useEffect(() => {
         const handleKiteCallback = async () => {
             const urlParams = new URLSearchParams(window.location.search);

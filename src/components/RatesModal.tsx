@@ -42,7 +42,7 @@ const ResponsiveDataModal: React.FC<ModalProps> = ({open, onClose, title, data})
             : "Declared EPFO rates by financial year.";
 
     const panelRef = useRef<HTMLDivElement>(null);
-    useModalA11y({open, panelRef: panelRef as React.RefObject<HTMLElement>});
+    useModalA11y({open, panelRef: panelRef as React.RefObject<HTMLElement>, onBack: onClose});
 
     useEffect(() => {
         if (!open) return;

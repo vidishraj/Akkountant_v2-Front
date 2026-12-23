@@ -78,6 +78,7 @@ const InvestmentEmails = ({category, serviceTypeFilter, categories, customBadgeC
         open: !!selectedEmail,
         panelRef: panelRef as React.RefObject<HTMLElement>,
         firstFocusableRef: closeRef as React.RefObject<HTMLElement>,
+        onBack: () => handleClose(),
     });
 
     const loadEmails = async (p: number) => {

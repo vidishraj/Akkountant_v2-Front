@@ -141,6 +141,7 @@ const PortfolioVisitorsModal: React.FC<PortfolioVisitorsModalProps> = ({open, on
     useModalA11y({
         open,
         panelRef: panelRef as React.RefObject<HTMLElement>,
+        onBack: onClose,
     });
 
     useEffect(() => {

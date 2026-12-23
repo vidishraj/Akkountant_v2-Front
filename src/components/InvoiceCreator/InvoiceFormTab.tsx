@@ -115,6 +115,7 @@ const InvoiceFormTab = ({
     useModalA11y({
         open: deleteTemplateConfirm !== null,
         panelRef: deleteTemplateDialogRef as React.RefObject<HTMLElement>,
+        onBack: () => setDeleteTemplateConfirm(null),
     });
     // Inline Esc per useModalA11y's caller-defined-policy.
     useEffect(() => {

@@ -13,6 +13,7 @@ import {
 } from '../services/investmentService';
 import {useAppResume} from '../hooks/useAppResume';
 import {useMessage} from './MessageContext';
+import {isFresh, isStandalone, openSignIn, parseExpiry, watchForSignIn, type SignInUrl} from '../utils/oauthWindow';
 
 // ak-u60: ReconnectInfo is the FE's view of the BE's /kite/status payload.
 // Default shape = "haven't checked yet" (all null / false) — the affordance
@@ -415,7 +416,12 @@ interface KiteContextType {
     fetchPositions: (clearCache?: boolean) => Promise<void>;
     // ak-u60 additions
     refreshStatus: (fresh?: boolean) => Promise<void>;
+    // ak-n18d r2: GET /kite/status (uncached unless fresh=false); true when connected. Throws on a transport error.
+    checkConnected: (fresh?: boolean) => Promise<boolean>;
     beginReconnect: () => Promise<void>;
+    // ak-n18d: fetch a sign-in URL ahead of the tap (installed app only), so
+    // Connect can open the window synchronously.
+    prefetchLoginUrl: () => void;
     // ak-oc5s: capital-visibility
     refreshMargins: (clearCache?: boolean) => Promise<void>;
     // ak-2k93: refresh Today's trades (lazy — called on section expand).
@@ -468,60 +474,109 @@ function extractReconnectHintFromError(error: unknown): ReconnectInfo | null {
     };
 }
 
+// ak-n18d: a /kite/status login_url is assumed minted at fetch time (10-minute state).
+const STATUS_URL_LIFETIME_MS = 10 * 60 * 1000;
+
 // Provider component
 export const KiteProvider: React.FC<{children: ReactNode}> = ({children}) => {
     const [state, dispatch] = useReducer(kiteReducer, initialState);
     const {setPayload} = useMessage();
 
+    // ak-n18d: a popup-mode sign-in URL fetched ahead of the tap. The signed
+    // state inside it lives 10 minutes; isFresh() keeps a minute of margin.
+    const loginUrlRef = useRef<SignInUrl | null>(null);
+
     // ak-u60: GET /kite/status — the authoritative daily-reconnect check.
+    // Resolves true when connected. Throws on a transport error.
+    // ak-n18d: uncached by default so the post-sign-in check sees the new token;
+    // refreshStatus passes its own `fresh` (ak-84mp: cached on mount, fresh on resume).
+    const checkConnected = useCallback(async (fresh = true): Promise<boolean> => {
+        const status = await getKiteStatus(fresh);
+        dispatch({
+            type: 'SET_RECONNECT',
+            payload: {
+                checked: true,
+                reconnectRequired: !!status.reconnect_required,
+                reason: status.reason ?? null,
+                expiresAt: status.expires_at ?? null,
+                loginUrl: status.login_url ?? null,
+            },
+        });
+        // Sync `isAuthenticated` to `connected` so other surfaces
+        // that still consume `state.isAuthenticated` reflect the BE
+        // truth without each needing to re-query.
+        dispatch({type: 'SET_AUTHENTICATED', payload: !!status.connected});
+        // The status URL carries a popup-mode state (BE ak-n18d); no expiry is
+        // sent with it, so assume it was minted now.
+        if (status.login_url && !isFresh(loginUrlRef.current)) {
+            loginUrlRef.current = {url: status.login_url, expiresAt: Date.now() + STATUS_URL_LIFETIME_MS};
+        }
+        return !!status.connected && !status.reconnect_required;
+    }, []);
+
     // Called once on mount + on demand (e.g. after a sync failure or
     // before showing a surface that needs fresh Kite data). Errors here
     // are SILENT by design — a transient /kite/status failure should NOT
     // toast; it just means we don't know, which is the pre-ak-u60 state.
     const refreshStatus = useCallback(async (fresh = false) => {
         try {
-            const status = await getKiteStatus(fresh === true);
-            dispatch({
-                type: 'SET_RECONNECT',
-                payload: {
-                    checked: true,
-                    reconnectRequired: !!status.reconnect_required,
-                    reason: status.reason ?? null,
-                    expiresAt: status.expires_at ?? null,
-                    loginUrl: status.login_url ?? null,
-                },
-            });
-            // Sync `isAuthenticated` to `connected` so other surfaces
-            // that still consume `state.isAuthenticated` reflect the BE
-            // truth without each needing to re-query.
-            dispatch({type: 'SET_AUTHENTICATED', payload: !!status.connected});
+            await checkConnected(fresh === true);
         } catch {
             // Silent — reconnect state stays as last known. Bead rule:
             // "do NOT show a red error banner".
         }
+    }, [checkConnected]);
+
+    const prefetchLoginUrl = useCallback(() => {
+        if (!isStandalone() || isFresh(loginUrlRef.current)) return;
+        getKiteLoginUrl('popup')
+            .then((res) => {
+                if (res?.login_url) {
+                    loginUrlRef.current = {url: res.login_url, expiresAt: parseExpiry(res.state_expires_at)};
+                }
+            })
+            .catch(() => undefined);
     }, []);
 
-    // ak-u60: open the Zerodha OAuth URL. Uses the cached loginUrl when
-    // available (saves a round-trip); falls back to /kite/login-url if
-    // the status response omitted it (defensive). The redirect replaces
-    // the current page — on return App.tsx's existing OAuth callback
-    // handler takes over (generateKiteSession only; holdings sync is preview → apply, ak-52lq).
+    // ak-n18d: after a sign-in window opens (installed app), watch for the
+    // server's callback to land: poll /kite/status, and check at once when
+    // the app comes back to the front (iOS: the user taps Done).
+    const stopWatchRef = useRef<(() => void) | null>(null);
+    useEffect(() => () => stopWatchRef.current?.(), []);
+    const watchForReturn = useCallback(() => {
+        stopWatchRef.current?.();
+        stopWatchRef.current = watchForSignIn(checkConnected, (connected) => {
+            stopWatchRef.current = null;
+            if (connected) {
+                dispatch({type: 'CLEAR_RECONNECT'});
+                setPayload({type: 'success', message: 'Kite connected.'});
+            }
+        });
+    }, [checkConnected, setPayload]);
+
+    // ak-u60 → ak-n18d: open the Zerodha sign-in. Must be called straight
+    // from the tap: in the installed app the window is opened before any
+    // await (utils/oauthWindow). In a tab the page redirects; the server's
+    // callback brings it back to /investments?kite=connected (App.tsx). The
+    // legacy ?request_token return (App.tsx) keeps working until the Kite
+    // console's redirect URL is switched to the server callback.
     const beginReconnect = useCallback(async () => {
+        dispatch({type: 'SET_LOADING', payload: {key: 'auth', value: true}});
         try {
-            dispatch({type: 'SET_LOADING', payload: {key: 'auth', value: true}});
-            let loginUrl = state.reconnect.loginUrl;
-            if (!loginUrl) {
-                const res = await getKiteLoginUrl();
-                loginUrl = res.login_url;
+            const prefetched = loginUrlRef.current;
+            loginUrlRef.current = null; // a state is single-use
+            const result = await openSignIn(async (mode) => {
+                const res = await getKiteLoginUrl(mode);
+                return typeof res?.login_url === 'string' && res.login_url ? res.login_url : null;
+            }, prefetched);
+            if (result === 'popup') {
+                watchForReturn();
+            } else if (result === 'failed') {
+                setPayload({
+                    type: 'error',
+                    message: 'Could not get a Kite login URL — try again shortly.',
+                });
             }
-            if (loginUrl) {
-                window.location.href = loginUrl;
-                return;
-            }
-            setPayload({
-                type: 'error',
-                message: 'Could not get a Kite login URL — try again shortly.',
-            });
         } catch {
             setPayload({
                 type: 'error',
@@ -530,7 +585,7 @@ export const KiteProvider: React.FC<{children: ReactNode}> = ({children}) => {
         } finally {
             dispatch({type: 'SET_LOADING', payload: {key: 'auth', value: false}});
         }
-    }, [state.reconnect.loginUrl, setPayload]);
+    }, [setPayload, watchForReturn]);
 
     // Auto-fire the status check once per session on provider mount.
     // Deliberately NOT polled — the daily cycle is 24h; one-shot on mount
@@ -803,7 +858,9 @@ export const KiteProvider: React.FC<{children: ReactNode}> = ({children}) => {
         fetchHoldings,
         fetchPositions,
         refreshStatus,
+        checkConnected,
         beginReconnect,
+        prefetchLoginUrl,
         refreshMargins,
         refreshTrades,
         refreshOrders,

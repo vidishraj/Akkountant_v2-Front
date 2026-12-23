@@ -38,6 +38,7 @@ const DocumentSigner = () => {
     useModalA11y({
         open: deleteConfirmSignature !== null,
         panelRef: deleteDialogRef as React.RefObject<HTMLElement>,
+        onBack: () => setDeleteConfirmSignature(null),
     });
     useEffect(() => {
         if (!deleteConfirmSignature) return;

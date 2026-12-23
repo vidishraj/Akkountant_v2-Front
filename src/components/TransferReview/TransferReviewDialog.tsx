@@ -88,7 +88,7 @@ const Leg: React.FC<{leg: TransferLeg; side: "out" | "in"; reveal: boolean; amou
 const TransferReviewDialog: React.FC<Props> = ({open, onClose, onChanged, revealIds = false, amountsHidden = false}) => {
     const {setPayload} = useMessage();
     const panelRef = useRef<HTMLDivElement | null>(null);
-    useModalA11y({open, panelRef: panelRef as React.RefObject<HTMLElement>});
+    useModalA11y({open, panelRef: panelRef as React.RefObject<HTMLElement>, onBack: () => onClose()});
 
     const [items, setItems] = useState<TransferPair[]>([]);
     const [total, setTotal] = useState(0);

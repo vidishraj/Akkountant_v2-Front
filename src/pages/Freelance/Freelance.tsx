@@ -1,5 +1,5 @@
-import {useCallback, useEffect, useRef, useState} from "react";
-import {useLocation} from "react-router-dom";
+import {useCallback, useEffect, useState} from "react";
+import {useSearchParams} from "react-router-dom";
 import FreelanceDashboard from "../../components/FreelanceDashboard/FreelanceDashboard";
 import InvoiceCreator from "../../components/InvoiceCreator/InvoiceCreator";
 import InvoiceManager from "../../components/InvoiceManager/InvoiceManager";
@@ -13,9 +13,9 @@ import {FreelanceDashboard as DashboardData, InvoiceData} from "../../utils/inte
 import {fetchFreelanceDashboard} from "../../services/freelanceService";
 import styles from "./Freelance.module.scss";
 import {readStatusCounts} from "../../utils/invoiceCounts";
-import {freelanceStateFromSearch, type InvoiceSubType, type TopTabType} from "../../utils/freelanceUrl.ts";
 import {useMainAssistantMutations} from "../../hooks/useMainAssistantMutations.ts";
 import {useAppResume} from "../../hooks/useAppResume.ts";
+import {freelanceTabParams, readFreelanceTabs, type FreelanceInvoiceSub, type FreelanceTopTab} from "../../utils/tabParams";
 
 /**
  * FE-9 (ak-55ks) shell + ak-zyli Invoices-hub consolidation.
@@ -36,8 +36,8 @@ import {useAppResume} from "../../hooks/useAppResume.ts";
  * Deep-link contract (bead ask):
  *   ?tab=invoices&sub=create|manage|signer|docsigner
  * `?sub=` alone implies `?tab=invoices`. Explicit `?tab=` wins when
- * both are present. URL is kept in sync on every tab/sub change via
- * history.replaceState (no router dep, no history-stack pollution).
+ * both are present. ak-n18d: the URL is the source of truth (useSearchParams);
+ * a tab/sub change pushes, so the phone back button steps back a tab.
  *
  * §23 cross-cutting (self-check): identical posture to ak-55ks — the
  * shell owns no money math, no PII, no charts; it routes state and
@@ -55,6 +55,8 @@ import {useAppResume} from "../../hooks/useAppResume.ts";
  * immediately user-visible and safe.
  */
 
+type TopTabType = FreelanceTopTab;
+type InvoiceSubType = FreelanceInvoiceSub;
 
 interface TopTabDef {
     key: TopTabType;
@@ -84,35 +86,22 @@ const INVOICE_SUBS: InvoiceSubDef[] = [
     {key: "docsigner", label: "Sign doc", icon: "ph-file-text"},
 ];
 
-/**
- * Read initial state from URL. Called once at mount time via `useState`
- * initializer.
- */
-function readInitialStateFromUrl(): {top: TopTabType; sub: InvoiceSubType} {
-    if (typeof window === "undefined") return {top: "dashboard", sub: "create"};
-    return freelanceStateFromSearch(window.location.search);
-}
-
 const Freelance = () => {
-    const initial = readInitialStateFromUrl();
-    const [activeTopTab, setActiveTopTab] = useState<TopTabType>(initial.top);
-    const [invoiceSub, setInvoiceSub] = useState<InvoiceSubType>(initial.sub);
+    const [searchParams, setSearchParams] = useSearchParams();
+    const {top: activeTopTab, sub: invoiceSub} = readFreelanceTabs(searchParams);
+    // ak-n18d: one navigation per change (top + sub together); no entry when unchanged.
+    const goTo = useCallback((top: TopTabType, sub?: InvoiceSubType) => {
+        const next = freelanceTabParams(searchParams, top, sub);
+        if (next.toString() !== searchParams.toString()) setSearchParams(next);
+    }, [searchParams, setSearchParams]);
+    const setActiveTopTab = useCallback((top: TopTabType) => goTo(top), [goTo]);
+    const setInvoiceSub = useCallback((sub: InvoiceSubType) => goTo("invoices", sub), [goTo]);
 
-    // ak-nzm7 P2-3: an in-app navigation to /freelance while it's open (a
-    // tapped notification via PushBridge, a link) doesn't remount the page,
-    // so follow the new ?tab/?sub. Keyed on location.key, not search: the
-    // URL sync below uses history.replaceState, which the router never sees,
-    // so its search can be stale and a link back to the original tab would
-    // otherwise look unchanged. The mount render already read the URL.
-    const location = useLocation();
-    const seenNavKey = useRef(location.key);
-    useEffect(() => {
-        if (location.key === seenNavKey.current) return;
-        seenNavKey.current = location.key;
-        const next = freelanceStateFromSearch(location.search);
-        setActiveTopTab(next.top);
-        setInvoiceSub(next.sub);
-    }, [location.key, location.search]);
+    // ak-nzm7 P2-3 (kept under ak-n18d): an in-app navigation to /freelance
+    // while it's open (a tapped notification via PushBridge, a link) doesn't
+    // remount the page. The tab is read from the router's search params on
+    // every render above, so the new ?tab/?sub is followed with no extra
+    // effect, and there's no replaceState left to make the router's URL stale.
 
     const [editingInvoiceId, setEditingInvoiceId] = useState<string | undefined>(undefined);
     const [duplicatingInvoiceData, setDuplicatingInvoiceData] = useState<InvoiceData | undefined>(undefined);
@@ -140,37 +129,11 @@ const Freelance = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [refreshTrigger]);
 
-    // ak-zyli deep-link URL sync. Fires on every tab/sub change via the
-    // dependency array so the URL always reflects the user's current
-    // position. `replaceState` (not `pushState`) so each tab click
-    // doesn't pollute the history stack with a new entry — the user
-    // navigates via the tab bar, not back-arrow.
-    useEffect(() => {
-        if (typeof window === "undefined") return;
-        const params = new URLSearchParams(window.location.search);
-        params.set("tab", activeTopTab);
-        if (activeTopTab === "invoices") {
-            params.set("sub", invoiceSub);
-        } else {
-            params.delete("sub");
-        }
-        const next = params.toString();
-        const url = window.location.pathname
-            + (next ? `?${next}` : "")
-            + window.location.hash;
-        // Keep the router's history state (its key): the in-place navigation
-        // effect above tells navigations apart by location.key.
-        window.history.replaceState(window.history.state, "", url);
-    }, [activeTopTab, invoiceSub]);
-
     // ak-zyli: cross-tab navigation helper used by every setActiveTab
     // call site that pre-ak-zyli targeted "create" / "manage" directly.
     // Now those destinations live under the Invoices hub, so the helper
     // sets both top + sub atomically.
-    const goToInvoiceSub = useCallback((sub: InvoiceSubType) => {
-        setActiveTopTab("invoices");
-        setInvoiceSub(sub);
-    }, []);
+    const goToInvoiceSub = useCallback((sub: InvoiceSubType) => goTo("invoices", sub), [goTo]);
 
     // All handlers preserve their pre-ak-55ks behavior byte-for-byte;
     // only the destination plumbing swaps `setActiveTab("<legacy>")`

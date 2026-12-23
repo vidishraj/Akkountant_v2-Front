@@ -49,6 +49,7 @@ const DestructiveConfirmDialog: React.FC<DestructiveConfirmDialogProps> = ({
         open,
         panelRef: panelRef as React.RefObject<HTMLElement>,
         firstFocusableRef: inputRef as React.RefObject<HTMLElement>,
+        onBack: onCancel,
     });
 
     // Fresh, empty field every time the dialog opens.

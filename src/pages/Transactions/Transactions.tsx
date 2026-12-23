@@ -2,7 +2,6 @@ import {bankMonogram, bankName, isStatementRecord} from "../../utils/bankLabels.
 import {useCallback, useEffect, useLayoutEffect, useMemo, useState} from "react";
 import TransactionFilters from "../../components/TransactionFilterComponent/TransactionFilters.tsx";
 import {
-    checkGoogleStatus,
     fetchStatementPasswordStatus,
     deleteFile,
     downloadFile,
@@ -25,7 +24,9 @@ import {
     statementReasonCode,
     statementReasonLine,
 } from "../../utils/statementAttention.ts";
-import {makeDriveInitialRequest, makeInitialRequest} from "../../services/GoogleApiUtils.tsx";
+import {getGoogleAuthUrl, getGoogleConnection} from "../../services/googleAuthService.ts";
+import {openSignIn, watchForSignIn} from "../../utils/oauthWindow.ts";
+import {oauthErrorMessage, serviceLabel} from "../../utils/oauthReturn.ts";
 import {useFilterContext} from "../../contexts/FilterContext.tsx";
 import CalendarComponent from "../../components/CalendarComponent/Calendar.tsx";
 import {useUser} from "../../contexts/GlobalContext.tsx";
@@ -59,6 +60,7 @@ import useMenuKeyboard from "../../hooks/useMenuKeyboard.ts";
 import {menuAlign, type MenuAlign} from "../../utils/menuAlign.ts";
 import {fileDeletedMessage} from "../../utils/fileDeleteMessage.ts";
 import {ledgerScope, ledgerView, shownScope, UNKNOWN_FIGURE, type LedgerFetch, type LedgerScope} from "../../utils/ledgerLoad.ts";
+import {readEnumParam, withParams} from "../../utils/tabParams.ts";
 
 /**
  * FE-8 (ak-ko52) Transactions page — Nocturne-native shell.
@@ -295,14 +297,18 @@ const RecurringCard: React.FC = () => (
 
 /**
  * ak-4qgd → ak-wfur: Ingestion-sources card per the 2026-11-24 design.
- * Live state via `/getGoogleStatus?serviceType={gmail|gdrive}` (same
- * endpoint as before); "Connect" invokes the existing OAuth entrypoints
- * (`makeInitialRequest` / `makeDriveInitialRequest`). The "Statement PDF
- * passwords" row opens the passwords dialog (saving stubbed, ak-3rwh).
+ * ak-n18d: status from GET /google/status?purpose=gmail|gdrive and sign-in
+ * through the server (GET /google/auth-url; the server holds the client
+ * secret and does the code exchange). In a tab the page redirects and comes
+ * back to /home?google=… (App.tsx); in the installed app the sign-in opens in
+ * its own window and this card watches for it to land. The Google app is in
+ * Testing mode, so Google asks for a reconnect every 7 days. The "Statement
+ * PDF passwords" row opens the passwords dialog (saving stubbed, ak-3rwh).
  */
-type IngestionStatus = "success" | "error" | "loading";
+type IngestionStatus = "success" | "error" | "reconnect" | "loading";
 
 const IngestionStatusCard: React.FC<{onOpenPasswords: () => void; pwRev: number}> = ({onOpenPasswords, pwRev}) => {
+    const {setPayload} = useMessage();
     const [gmailStatus, setGmailStatus] = useState<IngestionStatus>("loading");
     // ak-3rwh status (never a secret). null = endpoint unavailable → no label.
     const [pwSummary, setPwSummary] = useState<string | null>(null);
@@ -327,13 +333,16 @@ const IngestionStatusCard: React.FC<{onOpenPasswords: () => void; pwRev: number}
     }, [pwRev]);
     const [gdriveStatus, setGdriveStatus] = useState<IngestionStatus>("loading");
 
-    const check = useCallback(async (which: "gmail" | "gdrive") => {
+    /** Refresh one row; resolves true when connected. */
+    const check = useCallback(async (which: "gmail" | "gdrive"): Promise<boolean> => {
         const setter = which === "gmail" ? setGmailStatus : setGdriveStatus;
         try {
-            const response = await checkGoogleStatus(which);
-            setter(response.Message === "Successful" ? "success" : "error");
+            const status = await getGoogleConnection(which);
+            setter(status.connected ? "success" : status.reason === "reconnect_required" ? "reconnect" : "error");
+            return status.connected;
         } catch {
             setter("error");
+            return false;
         }
     }, []);
 
@@ -341,6 +350,41 @@ const IngestionStatusCard: React.FC<{onOpenPasswords: () => void; pwRev: number}
         void check("gmail");
         void check("gdrive");
     }, [check]);
+
+    const stopWatch = useRef<Partial<Record<"gmail" | "gdrive", () => void>>>({});
+    useEffect(() => {
+        const watches = stopWatch.current;
+        return () => Object.values(watches).forEach((stop) => stop?.());
+    }, []);
+
+    // Called straight from the tap (the installed app opens the window before any await).
+    const connect = (which: "gmail" | "gdrive") => {
+        const label = serviceLabel("google", which);
+        let notConfigured = false;
+        void openSignIn(async (mode) => {
+            try {
+                const res = await getGoogleAuthUrl(which, mode);
+                return typeof res?.url === "string" && res.url ? res.url : null;
+            } catch (error) {
+                const data = (error as {response?: {data?: {reason?: unknown}}})?.response?.data;
+                notConfigured = data?.reason === "not_configured";
+                return null;
+            }
+        }).then((result) => {
+            if (result === "popup") {
+                stopWatch.current[which]?.();
+                stopWatch.current[which] = watchForSignIn(() => check(which), (connected) => {
+                    stopWatch.current[which] = undefined;
+                    if (connected) setPayload({type: "success", message: `${label} connected.`});
+                });
+            } else if (result === "failed") {
+                setPayload({
+                    type: "error",
+                    message: notConfigured ? oauthErrorMessage(label, "not_configured") : `Couldn't start the ${label} sign-in. Try again.`,
+                });
+            }
+        });
+    };
 
     const row = (
         which: "gmail" | "gdrive",
@@ -350,6 +394,7 @@ const IngestionStatusCard: React.FC<{onOpenPasswords: () => void; pwRev: number}
     ) => {
         const connected = status === "success";
         const loading = status === "loading";
+        const reconnect = status === "reconnect";
         const toneClass = loading ? style.ingestPending : connected ? style.ingestOk : style.ingestOff;
         return (
             <div className={style.ingestRow} key={which}>
@@ -357,15 +402,15 @@ const IngestionStatusCard: React.FC<{onOpenPasswords: () => void; pwRev: number}
                 <span className={style.ingestName}>{label}</span>
                 <span className={`${style.ingestStatus} ${toneClass}`}>
                     <span className={style.ingestDot} aria-hidden="true"/>
-                    {loading ? "Checking…" : connected ? "Connected" : "Not connected"}
+                    {loading ? "Checking…" : connected ? "Connected" : reconnect ? "Reconnect needed" : "Not connected"}
                 </span>
                 {!loading && !connected && (
                     <button
                         type="button"
-                        onClick={() => (which === "gmail" ? makeInitialRequest() : makeDriveInitialRequest())}
+                        onClick={() => connect(which)}
                         className={`btn btn-secondary ${style.ingestConnectBtn}`}
                     >
-                        Connect
+                        {reconnect ? "Reconnect" : "Connect"}
                     </button>
                 )}
             </div>
@@ -377,6 +422,11 @@ const IngestionStatusCard: React.FC<{onOpenPasswords: () => void; pwRev: number}
             <span className={style.ingestTitle}>Ingestion sources</span>
             {row("gmail", "Gmail", "ph-envelope-simple", gmailStatus)}
             {row("gdrive", "Google Drive", "ph-google-drive-logo", gdriveStatus)}
+            {(gmailStatus === "reconnect" || gdriveStatus === "reconnect") && (
+                <span className={style.sideCardHint}>
+                    Google needs you to reconnect every 7 days while the Akkountant Google app is in Testing.
+                </span>
+            )}
             <button type="button" className={style.ingestPwBtn} onClick={onOpenPasswords}>
                 <i className="ph ph-key" aria-hidden="true"/>
                 <span className={style.ingestPwLabel}>Statement PDF passwords</span>
@@ -655,7 +705,7 @@ const ModeToggle: React.FC<ModeToggleProps> = ({transactionMode, onSet, sub}) =>
 const Transactions = () => {
     const {state, dispatch} = useFilterContext();
     const {state: fileState, dispatch: fileDispatch} = useFileFilterContext();
-    const {transactionModeSelection, setTransactionMode, optedBanks, setOptedBanks, user} = useUser();
+    const {setTransactionMode, optedBanks, setOptedBanks, user} = useUser();
     const [sidebarOpen, setSidebarOpen] = useState<boolean>(false);
     const [detailTx, setDetailTx] = useState<Transaction | null>(null);
     // ak-wfur: Statement PDF passwords dialog. `openPasswords(bank)` is the
@@ -883,26 +933,31 @@ const Transactions = () => {
     // mode; ?statements=passwords also opens the passwords dialog. The param
     // is consumed so a refresh or Back doesn't reopen the dialog.
     const [searchParams, setSearchParams] = useSearchParams();
+    // ak-n18d: Ledger vs Statements lives in the URL (?view=statements), so
+    // the phone back button returns to the ledger and a reload keeps the view.
+    // A switch pushes; the one-shot deep links below replace.
+    const transactionModeSelection = readEnumParam(searchParams, "view", ["ledger", "statements"] as const, "ledger") === "ledger";
+    useEffect(() => {
+        setTransactionMode(transactionModeSelection);
+    }, [transactionModeSelection, setTransactionMode]);
+    const selectTransactionMode = (ledger: boolean) => {
+        if (ledger === transactionModeSelection) return;
+        setSearchParams(withParams(searchParams, {view: ledger ? null : "statements"}));
+    };
     const statementsLink = searchParams.get("statements");
     // ak-glom (m5): ?review=transfers opens the own-account transfer review
     // (Home review hub deep link); consumed like ?statements.
     const reviewLink = searchParams.get("review");
     useEffect(() => {
         if (reviewLink !== "transfers") return;
-        setTransactionMode(true);
         setTransferReviewOpen(true);
-        const next = new URLSearchParams(searchParams);
-        next.delete("review");
-        setSearchParams(next, {replace: true});
+        setSearchParams(withParams(searchParams, {review: null, view: null}), {replace: true});
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [reviewLink]);
     useEffect(() => {
         if (statementsLink !== "attention" && statementsLink !== "passwords") return;
-        setTransactionMode(false);
         if (statementsLink === "passwords") openPasswords();
-        const next = new URLSearchParams(searchParams);
-        next.delete("statements");
-        setSearchParams(next, {replace: true});
+        setSearchParams(withParams(searchParams, {statements: null, view: "statements"}), {replace: true});
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [statementsLink]);
 
@@ -992,6 +1047,7 @@ const Transactions = () => {
     useModalA11y({
         open: sidebarOpen,
         panelRef: sidebarRef as React.RefObject<HTMLElement>,
+        onBack: () => setSidebarOpen(false),
     });
     useEffect(() => {
         if (!sidebarOpen) return;
@@ -1481,7 +1537,7 @@ const Transactions = () => {
                 <AgentOmniBar onSend={dispatchAgent}/>
                 <ModeToggle
                     transactionMode={transactionModeSelection}
-                    onSet={setTransactionMode}
+                    onSet={selectTransactionMode}
                     sub={transactionModeSelection
                         ? `${known ? state.transactionCount.toLocaleString("en-IN") : UNKNOWN_FIGURE} rows across ${optedBanks.length} ${optedBanks.length === 1 ? "account" : "accounts"}`
                         : "Statement files ingested from Gmail and uploads"}

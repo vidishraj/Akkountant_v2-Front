@@ -102,7 +102,7 @@ const TransactionDetailDrawer: React.FC<Props> = ({txn, onClose, onAgent, onChan
     const {setPayload} = useMessage();
     const panelRef = useRef<HTMLElement | null>(null);
     // Modal focus handling only for the overlay; a docked panel is a region.
-    useModalA11y({open: txn !== null && !docked, panelRef: panelRef as React.RefObject<HTMLElement>});
+    useModalA11y({open: txn !== null && !docked, panelRef: panelRef as React.RefObject<HTMLElement>, onBack: () => closeRef.current()});
 
     const [dockTop, setDockTop] = useState(0);
     const isOpen = txn !== null;

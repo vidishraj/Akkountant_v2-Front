@@ -44,7 +44,7 @@ const DigestArchiveModal: React.FC<DigestArchiveModalProps> = ({
     const [dateOptions, setDateOptions] = useState<string[]>([]);
 
     const panelRef = useRef<HTMLDivElement>(null);
-    useModalA11y({open, panelRef: panelRef as React.RefObject<HTMLElement>});
+    useModalA11y({open, panelRef: panelRef as React.RefObject<HTMLElement>, onBack: onClose});
 
     useEffect(() => {
         if (open) {

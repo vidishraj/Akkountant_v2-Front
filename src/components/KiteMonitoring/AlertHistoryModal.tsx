@@ -85,6 +85,7 @@ const AlertHistoryModal: React.FC<AlertHistoryModalProps> = ({
         open,
         panelRef: panelRef as React.RefObject<HTMLElement>,
         firstFocusableRef: closeBtnRef as React.RefObject<HTMLElement>,
+        onBack: onClose,
     });
 
     // Esc-to-close — the useModalA11y contract leaves this to the

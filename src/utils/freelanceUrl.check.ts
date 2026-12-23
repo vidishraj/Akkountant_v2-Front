@@ -1,4 +1,4 @@
-// Checks for ak-nzm7 P2-3 (utils/freelanceUrl.ts + Freelance's in-place navigation). No test runner:
+// Checks for ak-nzm7 P2-3 (utils/freelanceUrl.ts + Freelance's in-place navigation; ak-n18d: via the router URL). No test runner:
 //   npx esbuild src/utils/freelanceUrl.check.ts --bundle --platform=node --format=esm \
 //     --outfile=/tmp/freelanceUrl.check.mjs && node /tmp/freelanceUrl.check.mjs
 // Run from the repo root.
@@ -23,18 +23,19 @@ check("unknown sub → create", freelanceStateFromSearch("?tab=invoices&sub=nope
 check("other params ignored", freelanceStateFromSearch("?x=1&tab=settings"), {top: "settings", sub: "create"});
 
 const src = readFileSync("src/pages/Freelance/Freelance.tsx", "utf8");
-check("mount still reads the URL via the shared parser",
-    /function readInitialStateFromUrl[\s\S]*?return freelanceStateFromSearch\(window\.location\.search\);/.test(src), true);
-const i = src.indexOf("const seenNavKey = useRef(location.key);");
-const effect = i < 0 ? "" : src.slice(i, src.indexOf("}, [location.key, location.search]);", i) + 40);
-check("in-place navigation effect exists", i >= 0, true);
-check("keyed on location.key (search can be stale after replaceState)",
-    /if \(location\.key === seenNavKey\.current\) return;\s*seenNavKey\.current = location\.key;/.test(effect), true);
-check("applies tab and sub from the new URL",
-    /const next = freelanceStateFromSearch\(location\.search\);\s*setActiveTopTab\(next\.top\);\s*setInvoiceSub\(next\.sub\);/.test(effect), true);
-check("URL sync keeps the router's history state",
-    src.includes('window.history.replaceState(window.history.state, "", url);') && !src.includes('replaceState({}, ""'), true);
-
+// ak-n18d: tabs live in the router's URL. The page derives tab + sub from
+// useSearchParams on EVERY render, so an in-place navigation to
+// /freelance?tab=… (PushBridge, a link) is followed with no remount.
+check("tabs read from the router's search params each render",
+    /const \[searchParams, setSearchParams\] = useSearchParams\(\);\s*const \{top: activeTopTab, sub: invoiceSub\} = readFreelanceTabs\(searchParams\);/.test(src), true);
+check("tab state is not copied into local state (it would go stale on in-place navigation)",
+    !/useState<TopTabType>|useState<InvoiceSubType>/.test(src), true);
+check("no replaceState behind the router's back (made location.search stale)",
+    !src.includes("window.history.replaceState"), true);
+check("tab clicks navigate through the router", /setSearchParams\(next\)/.test(src), true);
+const tp = readFileSync("src/utils/freelanceUrl.ts", "utf8");
+check("one parser: freelanceStateFromSearch delegates to readFreelanceTabs",
+    /return readFreelanceTabs\(new URLSearchParams\(search\)\);/.test(tp), true);
 if (failures > 0) {
     console.log(`\n${failures} freelanceUrl check(s) FAILED`);
     process.exit(1);

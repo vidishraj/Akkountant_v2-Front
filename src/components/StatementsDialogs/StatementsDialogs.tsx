@@ -24,7 +24,7 @@ interface ShellProps {
 
 const DialogShell: React.FC<ShellProps> = ({open, onClose, label, children}) => {
     const panelRef = useRef<HTMLDivElement | null>(null);
-    useModalA11y({open, panelRef: panelRef as React.RefObject<HTMLElement>});
+    useModalA11y({open, panelRef: panelRef as React.RefObject<HTMLElement>, onBack: onClose});
     useEffect(() => {
         if (!open) return;
         const onKey = (e: KeyboardEvent) => {

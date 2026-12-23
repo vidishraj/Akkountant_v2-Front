@@ -162,6 +162,7 @@ const InvoiceManager = ({
     useModalA11y({
         open: detailInvoice !== null,
         panelRef: detailDrawerRef as React.RefObject<HTMLElement>,
+        onBack: () => setDetailInvoice(null),
     });
 
     // ak-9aqn: destructive confirm-gate state. One slot handles both
@@ -174,6 +175,7 @@ const InvoiceManager = ({
     useModalA11y({
         open: deleteConfirm !== null,
         panelRef: deleteDialogRef as React.RefObject<HTMLElement>,
+        onBack: () => setDeleteConfirm(null),
     });
 
     const {setPayload} = useMessage();

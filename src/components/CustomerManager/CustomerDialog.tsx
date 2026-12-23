@@ -52,6 +52,7 @@ const CustomerDialog = ({
         open,
         panelRef: panelRef as React.RefObject<HTMLElement>,
         firstFocusableRef: nameRef as React.RefObject<HTMLElement>,
+        onBack: onCancel,
     });
 
     useEffect(() => {

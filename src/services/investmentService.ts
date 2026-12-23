@@ -382,8 +382,14 @@ export async function fetchFOTrades(
 /**
  * Get Kite login URL for authentication
  */
-export async function getKiteLoginUrl(): Promise<KiteLoginUrlResponse> {
-    const response = await queueRequest(() => axios.get('/kite/login-url'));
+export async function getKiteLoginUrl(mode?: 'popup' | 'tab'): Promise<KiteLoginUrlResponse> {
+    // ak-n18d: never cached. The URL carries a signed state that lives 10
+    // minutes (state_expires_at); mode picks how the server's callback ends
+    // (popup: a "close this" page; tab: a redirect back into the app).
+    const response = await queueRequest(() => axios.get('/kite/login-url', {
+        cache: false,
+        ...(mode ? {params: {mode}} : {}),
+    }));
     return response.data;
 }
 
@@ -401,6 +407,8 @@ export async function getKiteLoginUrl(): Promise<KiteLoginUrlResponse> {
  */
 // ak-84mp: `fresh` skips the response cache (the resume re-check must see a
 // 06:00 IST token lapse even when the last answer is under the cache TTL).
+// ak-n18d: KiteContext.checkConnected passes fresh by default, so the
+// post-sign-in poll sees the new token.
 export async function getKiteStatus(fresh = false): Promise<KiteStatusResponse> {
     const response = await queueRequest(() => axios.get('/kite/status', fresh ? {cache: false} : undefined));
     return response.data;

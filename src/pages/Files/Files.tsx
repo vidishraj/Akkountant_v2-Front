@@ -328,6 +328,7 @@ const Files = () => {
     useModalA11y({
         open: deleteConfirmFile !== null,
         panelRef: deleteDialogRef as React.RefObject<HTMLElement>,
+        onBack: () => setDeleteConfirmFile(null),
     });
 
     // ─── ak-zl3o MINOR 2: folder delete now routes through the same
@@ -345,6 +346,7 @@ const Files = () => {
     useModalA11y({
         open: deleteConfirmFolder !== null,
         panelRef: deleteFolderDialogRef as React.RefObject<HTMLElement>,
+        onBack: () => setDeleteConfirmFolder(null),
     });
 
     // ak-ncfr MINOR 1 (ak-iqa6 follow-up): wire useModalA11y + panel
@@ -359,6 +361,7 @@ const Files = () => {
     useModalA11y({
         open: hardDeleteFile !== null,
         panelRef: hardDeleteDialogRef as React.RefObject<HTMLElement>,
+        onBack: () => { if (!hardDeleting) { setHardDeleteFile(null); setHardDeleteConfirmInput(""); } },
     });
 
     const loadFiles = useCallback(async (folderId: string | null = currentFolderId, clearCache = false) => {

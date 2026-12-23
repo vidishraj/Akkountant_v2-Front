@@ -101,6 +101,7 @@ const CustomerManager = () => {
     useModalA11y({
         open: deleteConfirmCustomer !== null,
         panelRef: deleteDialogRef as React.RefObject<HTMLElement>,
+        onBack: () => setDeleteConfirmCustomer(null),
     });
     // ak-oswh: while the delete confirm is up it owns Esc (= Keep). Capture
     // phase + stopImmediatePropagation, so the drawer's own Esc listener

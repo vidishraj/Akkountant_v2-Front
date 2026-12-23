@@ -39,6 +39,7 @@ const InvoiceSigner = () => {
     useModalA11y({
         open: deleteConfirmSignature !== null,
         panelRef: deleteDialogRef as React.RefObject<HTMLElement>,
+        onBack: () => setDeleteConfirmSignature(null),
     });
     // Inline Esc per useModalA11y's caller-defined-policy.
     useEffect(() => {

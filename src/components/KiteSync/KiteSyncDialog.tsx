@@ -93,7 +93,7 @@ const KiteSyncDialog: React.FC<Props> = ({open, onClose, onApplied}) => {
     // Synchronous guard: at most one apply in flight, whatever React batches.
     const applyingRef = useRef(false);
 
-    useModalA11y({open, panelRef: panelRef as React.RefObject<HTMLElement>});
+    useModalA11y({open, panelRef: panelRef as React.RefObject<HTMLElement>, onBack: () => { if (!applyingRef.current) onCloseRef.current(); }});
 
     const load = useCallback(async () => {
         if (applyingRef.current) return;

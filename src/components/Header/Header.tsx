@@ -24,6 +24,7 @@ import styles from "./Header.module.scss";
 import {useAmountsHidden} from "../../contexts/PrivacyContext";
 import useMenuKeyboard from "../../hooks/useMenuKeyboard";
 import useMediaQuery from "../../hooks/useMediaQuery";
+import {useBackToClose} from "../../hooks/useBackToClose";
 import {markExplicitSignOut} from "../../services/authHold";
 import {fetchUserSettings, notifyUserSettingsChanged, saveUserSettings} from "../../services/userSettingsService";
 
@@ -99,7 +100,7 @@ const Header = () => {
     const {currentUser, loading} = useAuth();
     const {setPayload} = useMessage();
     const {hasUnread: hasUnreadDigest} = useWealthDigest();
-    const {state: kiteState, beginReconnect} = useKite();
+    const {state: kiteState, beginReconnect, prefetchLoginUrl} = useKite();
     const {setCommand} = useAgentChatBridge();
 
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -110,6 +111,10 @@ const Header = () => {
     const avatarPanelRef = useRef<HTMLDivElement | null>(null);
     const closeAvatarMenu = useCallback(() => setAvatarOpen(false), []);
     useMenuKeyboard(avatarOpen, avatarPanelRef, avatarTriggerRef, closeAvatarMenu);
+    // ak-n18d: the phone back button closes the open header menu.
+    const closeMobileMenu = useCallback(() => setMobileMenuOpen(false), []);
+    useBackToClose(mobileMenuOpen, closeMobileMenu);
+    useBackToClose(avatarOpen, closeAvatarMenu);
     // ak-3w6f: 'Change password' dialog folded into the avatar menu so the
     // in-app password-change capability preserved from the retired Settings
     // drawer. The dialog manages its own MUI backdrop + submit flow; this
@@ -649,6 +654,23 @@ const Header = () => {
                         <i className="ph ph-bell-ringing"/>
                         <span>Notifications</span>
                     </button>
+                    {/* ak-n18d: the installed app has no browser reload button.
+                        A full reload refetches every context and page; it is
+                        safe because index.html is no-cache and assets are
+                        content-hashed (chunkReload handles a stale chunk). */}
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setAvatarOpen(false);
+                            window.location.reload();
+                        }}
+                        className={styles.popoverAvatarSignOut}
+                        role="menuitem"
+                        tabIndex={-1}
+                    >
+                        <i className="ph ph-arrow-clockwise" aria-hidden="true"/>
+                        <span>Refresh</span>
+                    </button>
                     {/* ak-3w6f: 'Change password' preserved from the retired
                         Settings drawer so the auth-rule capability survives.
                         Close-popover-then-open-dialog matches the sign-out
@@ -722,6 +744,7 @@ const Header = () => {
                 open={kiteDialogOpen}
                 onClose={() => setKiteDialogOpen(false)}
                 onConnect={beginReconnect}
+                onOpen={prefetchLoginUrl}
             />
             <NotificationsDialog
                 open={notificationsOpen}

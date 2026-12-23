@@ -516,6 +516,8 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
     open: isOpen && !isWide,
     panelRef: drawerRef,
     firstFocusableRef: inputRef as React.RefObject<HTMLElement>,
+    onBack: () => setIsOpen(false),
+    backGroup: "assistant-drawer",
   });
 
   const attachmentsEnabled = agentSupportsAttachments(agentType);

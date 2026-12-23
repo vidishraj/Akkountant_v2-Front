@@ -83,6 +83,7 @@ const RecordPaymentDialog: React.FC<Props> = ({target, onClose, onRecorded}) => 
         open,
         panelRef: panelRef as React.RefObject<HTMLElement>,
         firstFocusableRef: firstRef as React.RefObject<HTMLElement>,
+        onBack: () => { if (!busy) onClose(); },
     });
 
     // Fresh draft + nonce per open.

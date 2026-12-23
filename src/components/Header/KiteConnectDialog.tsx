@@ -7,17 +7,25 @@ import style from "./KiteConnectDialog.module.scss";
  * per Akkountant Redesign.dc.html dlg "kite". The chip used to jump straight
  * to Zerodha; now it explains first. Connect runs the existing
  * KiteContext.beginReconnect (OAuth redirect; App.tsx handles the return).
+ * ak-n18d: in the installed app Connect opens a sign-in window instead; the
+ * URL is prefetched when the dialog opens (onOpen) so the tap opens it at once.
  */
 interface Props {
     open: boolean;
     onClose: () => void;
     onConnect: () => Promise<void>;
+    onOpen?: () => void;
 }
 
-const KiteConnectDialog: React.FC<Props> = ({open, onClose, onConnect}) => {
+const KiteConnectDialog: React.FC<Props> = ({open, onClose, onConnect, onOpen}) => {
     const [busy, setBusy] = useState(false);
     const panelRef = useRef<HTMLDivElement | null>(null);
-    useModalA11y({open, panelRef: panelRef as React.RefObject<HTMLElement>});
+    useModalA11y({open, panelRef: panelRef as React.RefObject<HTMLElement>, onBack: () => { if (!busy) onClose(); }});
+
+    useEffect(() => {
+        if (open) onOpen?.();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [open]);
 
     useEffect(() => {
         if (!open) {
@@ -50,8 +58,8 @@ const KiteConnectDialog: React.FC<Props> = ({open, onClose, onConnect}) => {
                 <div className={style.body}>
                     <span>Connect your Zerodha account to automatically sync your stock holdings and positions.</span>
                     <span className={style.muted}>
-                        You'll be redirected to Zerodha Kite for secure authentication. Kite sessions expire daily,
-                        so this is a once-a-morning step.
+                        Zerodha Kite opens for secure sign-in; when you're done, come back to Akkountant.
+                        Kite sessions expire daily, so this is a once-a-morning step.
                     </span>
                 </div>
                 <div className={style.actions}>
@@ -69,6 +77,8 @@ const KiteConnectDialog: React.FC<Props> = ({open, onClose, onConnect}) => {
                             } finally {
                                 setBusy(false);
                             }
+                            // The sign-in has moved to its own window (or the page is leaving).
+                            onClose();
                         }}
                     >
                         <i className="ph ph-link" aria-hidden="true"/>

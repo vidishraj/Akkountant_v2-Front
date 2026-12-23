@@ -61,7 +61,7 @@ const ObjectDetailsDialog: React.FC<ObjectDetailsDialogProps> = ({open, onClose,
     const [modalState, setModalState] = useState<boolean>(false);
     const [searchItems, setSearchItems] = useState<any[]>([]);
     const panelRef = useRef<HTMLDivElement | null>(null);
-    useModalA11y({open: open && !modalState, panelRef: panelRef as React.RefObject<HTMLElement>});
+    useModalA11y({open: open && !modalState, panelRef: panelRef as React.RefObject<HTMLElement>, onBack: onClose});
 
     // Fetch search items when the Buy modal opens for MF (unchanged).
     useEffect(() => {

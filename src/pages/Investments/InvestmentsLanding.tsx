@@ -21,7 +21,7 @@ import {
 import {buildAssetPaths, buildTrendPaths} from "../../utils/trendPaths.ts";
 import {epgReturnMetric, portfolioDayChange} from "../../utils/serverInvestments.ts";
 import KiteSyncDialog from "../../components/KiteSync/KiteSyncDialog.tsx";
-import {fetchRates, getKiteLoginUrl} from "../../services/investmentService.ts";
+import {fetchRates} from "../../services/investmentService.ts";
 import {useMessage} from "../../contexts/MessageContext.tsx";
 import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext.tsx";
 import FileUploadDialog, {type UploadAsset} from "../../components/FileUploadComponent/FileUpload.tsx";
@@ -596,16 +596,8 @@ const InvestmentsLanding = () => {
         [],
     );
 
-    const openKite = async () => {
-        try {
-            const res = await getKiteLoginUrl();
-            if (res?.login_url) window.location.href = res.login_url;
-        } catch {
-            // No-op — the Kite tile stays in its 'expired' state; next click
-            // retries. We don't surface a payload here because the NotificationBanner
-            // provider isn't scoped to this subtree in a way this component can assume.
-        }
-    };
+    // ak-n18d: same path as every other Connect (installed-app window + return watch).
+    const openKite = () => void beginReconnect();
 
     // Split the hero amount into whole and decimal halves — the design
     // puts the paise fraction at a smaller font. We do the split on the

@@ -34,7 +34,7 @@ const AccountDialogShell: React.FC<Props> = ({
     headerActions, footer, fullScreenOnPhone, ariaLabel, children,
 }) => {
     const panelRef = useRef<HTMLDivElement | null>(null);
-    useModalA11y({open, panelRef: panelRef as React.RefObject<HTMLElement>});
+    useModalA11y({open, panelRef: panelRef as React.RefObject<HTMLElement>, onBack: () => { if (!locked) onClose(); }});
 
     useEffect(() => {
         if (!open) return;

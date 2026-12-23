@@ -6,7 +6,6 @@ import {
     FileDetailsRequestBody,
     TransactionResponse,
     FileDetailsResponse,
-    GoogleStatusResponse,
     AccountBalancesResponse,
 } from '../utils/interfaces.ts';
 
@@ -60,27 +59,9 @@ export async function fetchOptedBanks(clearCache = false): Promise<string[]> {
     return queueRequest(() => axios.get('/fetchOptedBanks', options).then((res) => res.data));
 }
 
-/**
- * Check the status of Google API services (Gmail or Drive).
- */
-export async function checkGoogleStatus(
-    serviceType: string,
-    clearCache = false
-): Promise<GoogleStatusResponse> {
-    const options = clearCache ? withCacheCleared({params: {serviceType}}) : {params: {serviceType}};
-    return queueRequest(() =>
-        axios.get('/getGoogleStatus', options).then((res) => res.data)
-    );
-}
-
-/**
- * Update Google OAuth tokens for a specific service.
- */
-export async function updateGoogleTokens(body: any): Promise<any> {
-    return queueRequest(() =>
-        axios.post('/updateGoogleTokens', body).then((res) => res.data)
-    );
-}
+// ak-n18d: Google status and sign-in moved to services/googleAuthService.ts
+// (/google/status, /google/auth-url); /getGoogleStatus and /updateGoogleTokens
+// are retired with the in-browser token exchange.
 
 /**
  * Fetch transactions for calendar view.

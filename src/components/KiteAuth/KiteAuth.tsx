@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import { Button, Dialog, DialogTitle, DialogContent, DialogActions, Typography, Alert, CircularProgress } from '@mui/material';
 import { Link as LinkIcon } from '@mui/icons-material';
-import { getKiteLoginUrl } from '../../services/investmentService';
+import { useKite } from '../../contexts/KiteContext';
 import styles from './KiteAuth.module.scss';
 
 const KiteAuth: React.FC = () => {
+    const { beginReconnect } = useKite();
     const [open, setOpen] = useState(false);
     const [loading, setLoading] = useState(false);
     const [step, setStep] = useState<'initial' | 'login'>('initial');
@@ -15,11 +16,9 @@ const KiteAuth: React.FC = () => {
             setLoading(true);
             setError('');
             
-            const response = await getKiteLoginUrl();
-            
-            // Redirect to Kite login URL directly
-            window.location.href = response.login_url;
-            
+            // ak-n18d: the shared path (installed-app window + return watch).
+            await beginReconnect();
+
         } catch (error) {
             console.error('Error getting Kite login URL:', error);
             setError('Failed to get Kite login URL');

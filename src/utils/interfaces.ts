@@ -16,11 +16,6 @@ export interface Filter {
     [key: string]: any;
 }
 
-export interface GoogleStatusResponse {
-    Message?: string;
-    auth?: string;
-}
-
 export interface TransactionRequestBody {
     Page: number;
     Filter: Filter;
@@ -772,6 +767,8 @@ export interface DeleteSignatureResponse {
 // Kite Connect API Interfaces
 export interface KiteLoginUrlResponse {
     login_url: string;
+    /** ak-n18d: when the signed state inside login_url expires (ISO). */
+    state_expires_at?: string | null;
 }
 
 export interface KiteSessionRequest {

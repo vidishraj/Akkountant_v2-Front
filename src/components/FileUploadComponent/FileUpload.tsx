@@ -78,7 +78,7 @@ const FileUploadDialog: React.FC<FileUploadProps> = ({open, onClose, asset}) => 
     const [dragging, setDragging] = useState(false);
     const inputRef = useRef<HTMLInputElement | null>(null);
     const panelRef = useRef<HTMLDivElement | null>(null);
-    useModalA11y({open, panelRef: panelRef as React.RefObject<HTMLElement>});
+    useModalA11y({open, panelRef: panelRef as React.RefObject<HTMLElement>, onBack: () => { if (phase !== "busy") onClose(); }});
 
     useEffect(() => {
         if (!open) {

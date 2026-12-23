@@ -1,9 +1,5 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
-import {useNavigate, useSearchParams} from "react-router-dom";
-import {
-    makeDriveTokenRequest,
-    makeTokenRequest,
-} from "../../services/GoogleApiUtils.tsx";
+import {useNavigate} from "react-router-dom";
 import {useInvestmentSummaries} from "../../hooks/useInvestmentSummaries.ts";
 import {staleNote, unpricedNote} from "../../utils/portfolioTotals.ts";
 import {buildAttentionItems, digestStaleSinceLabel as formatDigestStaleSince} from "../../utils/attentionItems.ts";
@@ -69,9 +65,8 @@ import {readStatusCounts} from "../../utils/invoiceCounts";
  *   helpers (en-IN locale, tabular-nums via SCSS).
  * - IST dates via Intl.DateTimeFormat('en-IN', {timeZone:'Asia/Kolkata'}).
  *
- * Google Drive / Google-services OAuth callback handling is preserved
- * verbatim from the pre-FE-2 Home — this page is the OAuth redirect
- * landing surface.
+ * ak-n18d: Home is still where a Google sign-in lands in a tab
+ * (?google=…), but App.tsx reads that; the code exchange moved to the server.
  */
 
 // ─────────────────────────────────────────────────────────────── helpers ──
@@ -125,29 +120,9 @@ const money = (v: number, hide: boolean, compact = false): string => {
 // ─────────────────────────────────────────────────────────────── page ──
 const Home = () => {
     const navigate = useNavigate();
-    const [searchParams] = useSearchParams();
     const {state: kiteState} = useKite();
     const {digest} = useWealthDigest();
     const {setCommand} = useAgentChatBridge();
-
-    // Google Drive / Google services OAuth callback handling — preserved
-    // verbatim from the pre-FE-2 Home (Home is the OAuth redirect landing).
-    useEffect(() => {
-        const scope = searchParams.get("scope");
-        const code = searchParams.get("code");
-        if (code && scope && code.length > 0) {
-            if (scope.endsWith("drive.file")) {
-                makeDriveTokenRequest(code).catch((error) => {
-                    console.error("Drive token request error:", error);
-                });
-            } else {
-                makeTokenRequest(code).catch((error) => {
-                    console.error("Token request error:", error);
-                });
-            }
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
 
     // ak-glom: app-wide, persistent (contexts/PrivacyContext); was page-local.
     const {amountsHidden: hide, toggleAmountsHidden} = useAmountsHidden();

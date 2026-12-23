@@ -38,11 +38,14 @@ import RouteFocus, {MAIN_CONTENT_ID} from "./components/RouteFocus/RouteFocus.ts
 import {guardedReload, installChunkReload} from "./utils/chunkReload.ts";
 import {installConnectivityListeners} from "./utils/connectivity.ts";
 import ConnectivityBanner from "./components/ConnectivityBanner/ConnectivityBanner.tsx";
+import {clearLegacyOAuthKeysFromBrowser} from "./utils/legacyStorage.ts";
 
 // ak-glom (M5): reload once when a lazy chunk from an older deploy is gone.
 // ak-eivx: ...but never while offline / unreachable (reloads on reconnect).
 installChunkReload();
 installConnectivityListeners(guardedReload);
+// ak-n18d: drop the old browser-side Google OAuth config (incl. the client secret).
+clearLegacyOAuthKeysFromBrowser();
 import NotificationMessage from "./components/NotificationBanner/NotificationBanner.tsx";
 import ErrorBoundary from "./components/ErrorBoundary.tsx";
 import SessionExpiredDialog from "./components/SessionExpiredDialog/SessionExpiredDialog.tsx";

@@ -146,7 +146,12 @@ const BUILD = {"/index.html": shellHtml("/assets/index-AAAAAAAA.js"), "/assets/i
         route("GET", `${ORIGIN}/`, "cors"),
         route("GET", `${ORIGIN}/assets/index-AAAAAAAA.js?v=1`, "cors"),
         route("GET", `${ORIGIN}/assets/pdf.worker-DDDDDDDD.mjs`, "cors"),
-    ], ["navigate", "precache", "network", "network", "network", "network", "network", "network", "network", "network"]);
+        // ak-n18d n2: same-origin OAuth callbacks always reach the server.
+        route("GET", `${ORIGIN}/kite/callback?request_token=x&state=y`, "navigate"),
+        route("GET", `${ORIGIN}/google/callback?code=x&state=y`, "navigate"),
+        route("GET", `${ORIGIN}/kite/callback/`, "navigate"),
+        route("GET", `${ORIGIN}/kite/callbacks`, "navigate"),
+    ], ["navigate", "precache", "network", "network", "network", "network", "network", "network", "network", "network", "network", "network", "network", "navigate"]);
 
     await w.fire("install");
     check("install precaches every shell file, does NOT skip waiting", {

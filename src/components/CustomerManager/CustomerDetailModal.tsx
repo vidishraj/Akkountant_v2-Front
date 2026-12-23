@@ -65,6 +65,7 @@ const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({ customer, ope
     useModalA11y({
         open: open && customer !== null,
         panelRef: contentRef as React.RefObject<HTMLElement>,
+        onBack: onClose,
     });
 
     // Esc-to-close on the detail drawer. Kept inline per useModalA11y's

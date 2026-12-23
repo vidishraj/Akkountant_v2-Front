@@ -1,4 +1,5 @@
 import {RefObject, useEffect, useLayoutEffect, useRef} from "react";
+import {useBackToClose} from "./useBackToClose.ts";
 
 /**
  * FE-7 (ak-6lyp) Shared modal-a11y hook. The reviewer flagged the same
@@ -79,6 +80,14 @@ interface UseModalA11yOptions {
      * When omitted, the first tab-focusable element inside `panelRef` is used.
      */
     firstFocusableRef?: RefObject<HTMLElement>;
+    /**
+     * ak-n18d: when given, the phone back button (or browser Back) closes the
+     * modal by calling this, instead of leaving the page. Usually the same
+     * handler as the modal's Cancel / close button.
+     */
+    onBack?: () => void;
+    /** ak-n18d: overlays that replace each other share a group (see useBackToClose). */
+    backGroup?: string;
 }
 
 // ak-9i7a: remember the last element the user pressed. Safari and macOS
@@ -110,7 +119,10 @@ export function useModalA11y({
     open,
     panelRef,
     firstFocusableRef,
+    onBack,
+    backGroup,
 }: UseModalA11yOptions): void {
+    useBackToClose(open, onBack, true, backGroup);
     const previouslyFocusedRef = useRef<HTMLElement | null>(null);
 
     // ak-9i7a: capture the trigger in a LAYOUT effect — before paint and

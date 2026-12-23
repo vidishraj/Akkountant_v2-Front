@@ -24,6 +24,7 @@ const EmailLinkModal: React.FC<EmailLinkModalProps> = ({ customerId, open, onClo
         open,
         panelRef: panelRef as React.RefObject<HTMLElement>,
         firstFocusableRef: searchRef as React.RefObject<HTMLElement>,
+        onBack: onClose,
     });
     useEffect(() => {
         if (!open) return;
