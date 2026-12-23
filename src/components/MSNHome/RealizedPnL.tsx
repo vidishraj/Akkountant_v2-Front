@@ -3,6 +3,7 @@ import {RealizedTrade} from "../../utils/interfaces";
 import {useMSNContext} from "../../contexts/MSNContext.tsx";
 import {formatCurrency, moneyColor, signedMoney} from "../WealthDigest/formatters.ts";
 import style from "./MSNHome.module.scss";
+import {formatUnits, toUnits} from "../../utils/holdings.ts";
 
 type SortKey = "name" | "pnl" | "trades";
 
@@ -41,7 +42,7 @@ const RealizedPnL: React.FC = () => {
             };
             existing.trades.push(trade);
             existing.totalPnl += trade.profit;
-            existing.totalQty += trade.quantity;
+            existing.totalQty += toUnits(trade.quantity);
             groups.set(trade.symbol, existing);
         });
         return Array.from(groups.values());
@@ -133,7 +134,7 @@ const RealizedPnL: React.FC = () => {
                                 <span className={style.rowSymbol}>{group.symbol}</span>
                                 {/* ak-dopp: design one-liner "N trades · Qty N". */}
                                 <span className={style.historicalMetaInline}>
-                                    {group.trades.length} trade{group.trades.length !== 1 ? "s" : ""} · Qty {group.totalQty}
+                                    {group.trades.length} trade{group.trades.length !== 1 ? "s" : ""} · Qty {formatUnits(group.totalQty)}
                                 </span>
                                 <span className={style.historicalPnl}>
                                     <span style={{color: moneyColor(group.totalPnl, CLR_GAIN, CLR_LOSS)}}>
@@ -150,7 +151,7 @@ const RealizedPnL: React.FC = () => {
                                             <span>
                                                 ₹{formatCurrency(trade.buyPrice)} → ₹{formatCurrency(trade.sellPrice)}
                                             </span>
-                                            <span>Qty: {trade.quantity}</span>
+                                            <span>Qty: {formatUnits(toUnits(trade.quantity))}</span>
                                             <span style={{color: moneyColor(trade.profit, CLR_GAIN, CLR_LOSS)}}>
                                                 {signedMoney(trade.profit)}
                                             </span>

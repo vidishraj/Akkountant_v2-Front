@@ -429,6 +429,27 @@ export const formatQuantity = (quantity: number): string =>
         ? quantity.toString()
         : quantity.toLocaleString("en-IN", {minimumFractionDigits: 2, maximumFractionDigits: 2});
 
+/**
+ * ak-d45q: trade units (fractional MF / NPS sells). Summing float units
+ * leaves noise (0.1 + 0.2 = 0.30000000000000004); show at most 4 decimals,
+ * trailing zeros dropped. Display only: the figures themselves are untouched.
+ */
+export const formatUnits = (quantity: number): string =>
+    Number.isFinite(quantity)
+        ? quantity.toLocaleString("en-IN", {maximumFractionDigits: 4})
+        : "—";
+
+/**
+ * ak-d45q: a units value off the wire as a number. A Decimal column
+ * (sellQuant widened to Numeric(15,5)) serialises as a string ("1.50000"),
+ * and `total += "1.50000"` would concatenate instead of add.
+ * Non-numeric → NaN (renders "—"), never a silent 0.
+ */
+export const toUnits = (value: unknown): number =>
+    typeof value === "number" ? value
+        : typeof value === "string" && value.trim() !== "" ? Number(value)
+            : NaN;
+
 // ak-glom: honours the app-wide Hide amounts switch.
 export const formatCurrency = (value: number): string =>
     isMoneyMasked() ? MONEY_DIGITS_MASK : value.toLocaleString("en-IN", {minimumFractionDigits: 2, maximumFractionDigits: 2});

@@ -6,6 +6,8 @@
 // invariant. Keep it dependency-free so it stays runnable.
 import {
     formatQuantity,
+    formatUnits,
+    toUnits,
     getCostBasisDivergence,
     getDayChange,
     getPendingValue,
@@ -306,6 +308,18 @@ check("zero cost basis -> no hint", getCostBasisDivergence(row({buyPrice: 0, ave
 // --- formatting ---------------------------------------------------------------
 check("whole quantities render without decimals", formatQuantity(150), "150");
 check("fractional quantities render with 2 decimals", formatQuantity(12.345), "12.35");
+
+// --- trade units (ak-d45q: fractional MF / NPS sells) -------------------------
+check("units: float-noise sum shown clean", formatUnits(0.1 + 0.2), "0.3");
+check("units: MF 3-decimal units kept", formatUnits(12.345), "12.345");
+check("units: capped at 4 decimals", formatUnits(1.234567), "1.2346");
+check("units: whole units, no decimals", formatUnits(150), "150");
+check("units: en-IN grouping", formatUnits(123456.5), "1,23,456.5");
+check("units: summed fractional sells", formatUnits([10.123, 5.456, 2.2].reduce((a, b) => a + b, 0)), "17.779");
+check("units: non-finite renders a dash", formatUnits(NaN), "—");
+check("toUnits: number passes through", toUnits(2.5), 2.5);
+check("toUnits: Decimal string adds, not concatenates", [toUnits("1.50000"), "2.25000"].reduce<number>((a, b) => a + toUnits(b), 0), 3.75);
+check("toUnits: empty / junk is NaN, not 0", [toUnits(""), toUnits(null), toUnits("abc")].map(Number.isNaN), [true, true, true]);
 
 // --- portfolio-trend normalizer (ak-uqjz) ------------------------------------
 // BE emits `total_value`; pre-ak-uqjz reader looked at `portfolio_value` which
