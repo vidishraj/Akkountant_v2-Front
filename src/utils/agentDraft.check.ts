@@ -30,7 +30,12 @@ check("draftCommand carries a target only when given", !("target" in c) && draft
 const chat = read("src/components/AgentChat/AgentChat.tsx");
 const draftBranch = chat.slice(chat.indexOf('command.type === "draft_message"'), chat.indexOf('command.type === "open_drawer"'));
 check("AgentChat handles draft_message", draftBranch.length > 0);
-check("AgentChat draft fills the input", draftBranch.includes("setInputText(command.payload)"));
+// ak-msgr: the draft fills the input by APPENDING to any half-typed text
+// (rules pinned in draftInput.check); it must not replace it outright.
+check("AgentChat draft fills the input (appended, not replaced)",
+    draftBranch.includes("const draft = command.payload")
+    && draftBranch.includes("setInputText((cur) => appendDraft(cur, draft))")
+    && !draftBranch.includes("setInputText(command.payload)"));
 check("AgentChat draft never sends", !draftBranch.includes("sendMessage("));
 check("bridge type lists draft_message", read("src/contexts/AgentChatBridgeContext.tsx").includes('"draft_message"'));
 

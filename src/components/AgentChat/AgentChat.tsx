@@ -30,6 +30,7 @@ import { commandIsFor } from "../../utils/agentCommandTarget";
 import { useMessage } from "../../contexts/MessageContext";
 import FileAttachmentCard from "./FileAttachmentCard";
 import useModalA11y from "../../hooks/useModalA11y";
+import {appendDraft} from "../../utils/draftInput.ts";
 import {
   ATTACHMENT_ACCEPT,
   ATTACHMENT_KINDS_LABEL,
@@ -1321,8 +1322,10 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
       }
     } else if (command.type === "draft_message") {
       // ak-71dv slice 5: a suggested prompt fills the input and waits for Send.
+      // Follow-up: a half-typed message is kept; the draft is appended to it.
       setIsOpen(true);
-      setInputText(command.payload);
+      const draft = command.payload;
+      setInputText((cur) => appendDraft(cur, draft));
       setTimeout(() => {
         const el = inputRef.current;
         if (!el) return;
