@@ -237,7 +237,7 @@ const CustomerDropdown: React.FC<CustomerDropdownProps> = ({
                                 )}
                             </span>
                         ) : (
-                            <span className={styles.placeholder}>-- Select a customer to continue --</span>
+                            <span className={styles.placeholder}>Choose a customer…</span>
                         )}
                     </span>
                     <span className={`${styles.dropdownArrow} ${isOpen ? styles.rotated : ''}`} aria-hidden>
@@ -306,9 +306,7 @@ const CustomerDropdown: React.FC<CustomerDropdownProps> = ({
                                         <div className={styles.customerEmail}>{customer.email}</div>
                                     </div>
                                     {customer.defaultTemplate && (
-                                        <div className={styles.templateIndicator} title="Has default template" aria-label="Has a default template">
-                                            📋
-                                        </div>
+                                        <i className={`ph-fill ph-bookmark-simple ${styles.templateIndicator}`} title="Has default template" aria-label="Has a default template"/>
                                     )}
                                 </div>
                             ))

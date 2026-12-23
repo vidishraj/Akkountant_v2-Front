@@ -142,7 +142,7 @@
   left: 0;
   right: 0;
   bottom: 0;
-  background-color: rgba(0, 0, 0, 0.7);
+  background-color: color-mix(in srgb, var(--color-neutral-900) 70%, transparent);
   display: flex;
   justify-content: center;
   align-items: center;
@@ -208,7 +208,7 @@
 
   &:hover {
     color: var(--color-text);
-    background-color: rgba(255, 255, 255, 0.1);
+    background-color: color-mix(in srgb, var(--color-text) 10%, transparent);
   }
 }
 
@@ -393,7 +393,7 @@
 
   &:hover {
     color: var(--color-text);
-    background-color: rgba(255, 255, 255, 0.05);
+    background-color: color-mix(in srgb, var(--color-text) 5%, transparent);
   }
 }
 
@@ -569,7 +569,7 @@
   left: 0;
   right: 0;
   bottom: 0;
-  background-color: rgba(0, 0, 0, 0.75);
+  background-color: color-mix(in srgb, var(--color-neutral-900) 75%, transparent);
   display: flex;
   justify-content: center;
   align-items: center;
@@ -620,7 +620,7 @@
 
     &:hover {
       color: var(--color-text);
-      background-color: rgba(255, 255, 255, 0.1);
+      background-color: color-mix(in srgb, var(--color-text) 10%, transparent);
     }
   }
 }
