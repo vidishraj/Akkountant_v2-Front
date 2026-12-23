@@ -32,7 +32,7 @@ import {useUser} from "../../contexts/GlobalContext.tsx";
 import {useFileFilterContext} from "../../contexts/FileFilterContext.tsx";
 import FileDetailsCard from "../../components/FileDetailsCardComponent/FileDetailsCard.tsx";
 import FileFilterCompact from "../../components/FileFilterComponent/FileFilterCompact.tsx";
-import SortedBy from "../../components/SortComponent.tsx";
+import {ariaSortFor, LEDGER_SORT_COLUMNS, nextLedgerSort, sortIconFor, type LedgerSort} from "../../utils/txLedger.ts";
 import {StatementPasswordsDialog} from "../../components/StatementsDialogs/StatementsDialogs.tsx";
 import FileSummary from "../../components/FileSummaryComponent/FileSummary.tsx";
 import AgentChat from "../../components/AgentChat/LazyAgentChat.tsx";
@@ -93,8 +93,9 @@ import {fileDeletedMessage} from "../../utils/fileDeleteMessage.ts";
  *   control at the top of the main content (ak-4qgd requirement: mode
  *   switcher is NOT in the sidebar per design, but file mode must stay
  *   accessible).
- * - CalendarComponent / FileDetailsCard / FileFilterCompact / SortedBy /
+ * - CalendarComponent / FileDetailsCard / FileFilterCompact /
  *   FileSummary / TransactionFilters / AgentChat all untouched.
+ *   (ak-71dv slice 8: the MUI SortedBy footer is gone; ledger headers sort.)
  *
  * §23 rules honored:
  * - §2 CONSUME-not-recompute: Credit/Debit/Net hero reads `credits`/
@@ -125,6 +126,8 @@ const MEMO_MASK = {memo: true, keepFirst4: true} as const;
 
 // ak-3qom: shown in place of any amount while "Hide amounts" is on.
 const AMOUNT_MASK = "₹ ••••";
+/** Design isWide: from here the transaction detail docks beside the page. */
+const DOCK_MIN_WIDTH = 900;
 const CLR_GAIN = "oklch(0.80 0.13 155)";
 const CLR_LOSS = "oklch(0.74 0.15 25)";
 
@@ -682,11 +685,21 @@ const Transactions = () => {
     const [isMobile, setIsMobile] = useState<boolean>(
         typeof window !== "undefined" ? window.innerWidth <= 1000 : false,
     );
+    // ak-71dv slice 8: design isWide (900px+) docks the detail panel.
+    const [isWide, setIsWide] = useState<boolean>(
+        typeof window !== "undefined" ? window.innerWidth >= DOCK_MIN_WIDTH : false,
+    );
     useEffect(() => {
-        const onResize = () => setIsMobile(window.innerWidth <= 1000);
+        const onResize = () => {
+            setIsMobile(window.innerWidth <= 1000);
+            setIsWide(window.innerWidth >= DOCK_MIN_WIDTH);
+        };
         window.addEventListener("resize", onResize);
         return () => window.removeEventListener("resize", onResize);
     }, []);
+
+    // The page reserves the docked panel's width while it is open.
+    const detailDocked = isWide && detailTx !== null;
 
     const refreshTransactions = useCallback(() => {
         const requestBody = {
@@ -966,20 +979,21 @@ const Transactions = () => {
         <span className={style.heroCaution} title={doubleCountTitle}>may double-count</span>
     ) : null;
 
+    // ak-71dv slice 8: header sorting (Description / Category / Date /
+    // Amount) replaces the MUI Sort By / Order selects under the list.
+    const ledgerSort = state.sortBy as LedgerSort;
     const setSort = (column: string) => {
-        const same = state.sortBy.sortBy === column;
-        dispatch({
-            type: "SET_SORT_BY",
-            payload: {
-                sortBy: column,
-                sortDirection: same && state.sortBy.sortDirection === "desc" ? "asc" : "desc",
-            },
-        });
+        dispatch({type: "SET_SORT_BY", payload: nextLedgerSort(ledgerSort, column)});
     };
-    const sortIcon = (column: string) =>
-        state.sortBy.sortBy === column
-            ? (state.sortBy.sortDirection === "asc" ? "ph-arrow-up" : "ph-arrow-down")
-            : "";
+    const sortHeader = (label: string, column: string, extraClass = "") => {
+        const icon = sortIconFor(ledgerSort, column);
+        return (
+            <button type="button" className={`${style.sortBtn} ${extraClass}`} onClick={() => setSort(column)}>
+                {label}
+                {icon && <i className={`ph ${icon}`} aria-hidden="true"/>}
+            </button>
+        );
+    };
 
     // ak-f5vf: design order — (omni) → (toggle) → filter row → tiles.
     const renderTransactionTop = () => (
@@ -1124,19 +1138,20 @@ const Transactions = () => {
                     >
                         <div className={style.txnHeader} role="row" aria-rowindex={1}>
                             <span role="columnheader" aria-label="Bank"/>
-                            <span role="columnheader">Description</span>
-                            <span role="columnheader" className={style.txnColCategory}>Category</span>
-                            <span role="columnheader" className={style.txnHeadDate}>
-                                <button type="button" className={style.sortBtn} onClick={() => setSort("date")}>
-                                    Date
-                                    {sortIcon("date") && <i className={`ph ${sortIcon("date")}`} aria-hidden="true"/>}
-                                </button>
+                            <span role="columnheader" className={style.txnHeadDesc} aria-sort={ariaSortFor(ledgerSort, LEDGER_SORT_COLUMNS.description)}>
+                                {sortHeader("Description", LEDGER_SORT_COLUMNS.description)}
+                                {/* Under 480px the Date column hides (the short date rides
+                                    on the bank line), so its sort moves here. */}
+                                {sortHeader("Date", LEDGER_SORT_COLUMNS.date, style.sortBtnNarrowOnly)}
                             </span>
-                            <span role="columnheader" className={style.txnColAmount}>
-                                <button type="button" className={style.sortBtn} onClick={() => setSort("amount")}>
-                                    Amount
-                                    {sortIcon("amount") && <i className={`ph ${sortIcon("amount")}`} aria-hidden="true"/>}
-                                </button>
+                            <span role="columnheader" className={style.txnColCategory} aria-sort={ariaSortFor(ledgerSort, LEDGER_SORT_COLUMNS.category)}>
+                                {sortHeader("Category", LEDGER_SORT_COLUMNS.category)}
+                            </span>
+                            <span role="columnheader" className={style.txnHeadDate} aria-sort={ariaSortFor(ledgerSort, LEDGER_SORT_COLUMNS.date)}>
+                                {sortHeader("Date", LEDGER_SORT_COLUMNS.date)}
+                            </span>
+                            <span role="columnheader" className={style.txnColAmount} aria-sort={ariaSortFor(ledgerSort, LEDGER_SORT_COLUMNS.amount)}>
+                                {sortHeader("Amount", LEDGER_SORT_COLUMNS.amount)}
                             </span>
                         </div>
                         {state.transactions.transaction.map((txn: Transaction, rowIdx: number) => {
@@ -1215,17 +1230,6 @@ const Transactions = () => {
             )}
 
             <div className={style.paginationContainer}>
-                <SortedBy
-                    columns={["date", "amount", "bank", "tag"]}
-                    column={state.sortBy.sortBy}
-                    order={state.sortBy.sortDirection}
-                    orderSetter={(order) =>
-                        dispatch({type: "SET_SORT_BY", payload: {...state.sortBy, sortDirection: order}})
-                    }
-                    columnSetter={(column) =>
-                        dispatch({type: "SET_SORT_BY", payload: {...state.sortBy, sortBy: column}})
-                    }
-                />
                 <NocturnePager
                     page={state.page}
                     count={state.transactionCount}
@@ -1381,7 +1385,7 @@ const Transactions = () => {
     );
 
     return (
-        <div className={style.page}>
+        <div className={`${style.page} ${detailDocked ? style.pageDocked : ""}`}>
             {/* ak-f5vf: full-width top stack per design — omni → toggle →
                 (ledger mode) filters → tiles; the rail starts beside the
                 Ledger, not at the top of the page. */}
@@ -1452,6 +1456,7 @@ const Transactions = () => {
                 revealIds={revealIds}
                 amountsHidden={amountsHidden}
                 onChanged={onTransfersChanged}
+                docked={isWide}
             />
 
             <TransferReviewDialog

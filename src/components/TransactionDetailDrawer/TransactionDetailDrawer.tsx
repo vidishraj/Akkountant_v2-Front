@@ -1,4 +1,4 @@
-import React, {useEffect, useRef, useState} from "react";
+import React, {useEffect, useLayoutEffect, useRef, useState} from "react";
 import useModalA11y from "../../hooks/useModalA11y.ts";
 import {useMessage} from "../../contexts/MessageContext.tsx";
 import {bankName} from "../../utils/bankLabels.ts";
@@ -69,6 +69,18 @@ interface Props {
     revealIds?: boolean;
     /** ak-bgbh: page-level "Hide amounts" — amounts render as ₹••••. */
     amountsHidden?: boolean;
+    /**
+     * ak-71dv slice 8: wide screens (design isWide, 900px+) dock the panel
+     * beside the page instead of overlaying it: no backdrop, not modal, the
+     * ledger stays usable (arrow keys keep moving the selection).
+     */
+    docked?: boolean;
+}
+
+/** Bottom edge of the app header, so a docked panel starts below it. */
+function headerBottom(): number {
+    const el = document.querySelector(".header");
+    return el ? Math.max(0, Math.round(el.getBoundingClientRect().bottom)) : 0;
 }
 
 const MEMO_MASK = {memo: true, keepFirst4: true} as const;
@@ -86,10 +98,21 @@ function safePatternPrefill(memo: string): string {
     return out.join(" ").slice(0, 100);
 }
 
-const TransactionDetailDrawer: React.FC<Props> = ({txn, onClose, onAgent, onChanged, revealIds = false, amountsHidden = false}) => {
+const TransactionDetailDrawer: React.FC<Props> = ({txn, onClose, onAgent, onChanged, revealIds = false, amountsHidden = false, docked = false}) => {
     const {setPayload} = useMessage();
     const panelRef = useRef<HTMLElement | null>(null);
-    useModalA11y({open: txn !== null, panelRef: panelRef as React.RefObject<HTMLElement>});
+    // Modal focus handling only for the overlay; a docked panel is a region.
+    useModalA11y({open: txn !== null && !docked, panelRef: panelRef as React.RefObject<HTMLElement>});
+
+    const [dockTop, setDockTop] = useState(0);
+    const isOpen = txn !== null;
+    useLayoutEffect(() => {
+        if (!docked || !isOpen) return;
+        const update = () => setDockTop(headerBottom());
+        update();
+        window.addEventListener("resize", update);
+        return () => window.removeEventListener("resize", update);
+    }, [docked, isOpen]);
 
     const [category, setCategory] = useState<string>("");
     const [note, setNote] = useState<string>("");
@@ -116,16 +139,20 @@ const TransactionDetailDrawer: React.FC<Props> = ({txn, onClose, onAgent, onChan
         setBusy(false);
     }, [txn]);
 
-    // Esc → the latest close() (which flushes a dirty note).
+    // Esc → the latest close() (which flushes a dirty note). Docked, the
+    // page stays live (other dialogs may be open over it), so Esc only
+    // closes the panel when focus is inside it.
     const closeRef = useRef<() => void>(onClose);
     useEffect(() => {
         if (!txn) return;
         const onKey = (e: KeyboardEvent) => {
-            if (e.key === "Escape") closeRef.current();
+            if (e.key !== "Escape") return;
+            if (docked && !panelRef.current?.contains(document.activeElement)) return;
+            closeRef.current();
         };
         document.addEventListener("keydown", onKey);
         return () => document.removeEventListener("keydown", onKey);
-    }, [txn]);
+    }, [txn, docked]);
 
     if (!txn) return null;
 
@@ -164,6 +191,11 @@ const TransactionDetailDrawer: React.FC<Props> = ({txn, onClose, onAgent, onChan
     // Closing (Esc / X / backdrop) must not drop an unsaved note.
     const close = () => {
         if (note !== savedNote) void saveNote();
+        // Docked there is no modal focus-restore: hand focus back to the
+        // selected ledger row rather than dropping it on <body>.
+        if (docked && panelRef.current?.contains(document.activeElement)) {
+            document.querySelector<HTMLElement>('[data-ledger-row][aria-selected="true"]')?.focus();
+        }
         onClose();
     };
     closeRef.current = close;
@@ -224,12 +256,13 @@ const TransactionDetailDrawer: React.FC<Props> = ({txn, onClose, onAgent, onChan
 
     return (
         <>
-            <div className={styles.backdrop} onClick={close} role="presentation"/>
+            {!docked && <div className={styles.backdrop} onClick={close} role="presentation"/>}
             <aside
                 ref={panelRef}
-                className={styles.drawer}
-                role="dialog"
-                aria-modal="true"
+                className={`${styles.drawer} ${docked ? styles.drawerDocked : ""}`}
+                style={docked ? {top: dockTop} : undefined}
+                role={docked ? undefined : "dialog"}
+                aria-modal={docked ? undefined : true}
                 aria-label="Transaction detail"
                 tabIndex={-1}
             >

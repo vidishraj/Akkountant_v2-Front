@@ -26,6 +26,16 @@ $loss-text: oklch(0.80 0.12 25);
   outline: none;
 }
 
+/* ak-71dv slice 8: docked beside the page on wide screens (design sidePos
+ * relative, 380px, hairline instead of a shadow). `top` is set inline to the
+ * header's bottom edge; the page reserves the width (Transactions .pageDocked).
+ * Kept below dialogs (z 100+) so they still cover it. */
+.drawerDocked {
+  z-index: 20;
+  width: 380px;
+  box-shadow: inset 1px 0 0 var(--color-neutral-900);
+}
+
 .head {
   display: flex;
   align-items: center;

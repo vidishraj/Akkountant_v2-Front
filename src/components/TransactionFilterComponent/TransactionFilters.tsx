@@ -3,6 +3,7 @@ import {bankName} from "../../utils/bankLabels.ts";
 import {debounce} from "lodash";
 import {TransactionSource, useFilterContext} from "../../contexts/FilterContext.tsx";
 import {getFirstAndLastDateOfMonth, getLast5Months} from "../../utils/util.tsx";
+import {monthOptionLabel} from "../../utils/txLedger.ts";
 import styles from "./TransactionFilter.module.scss";
 import {useUser} from "../../contexts/GlobalContext.tsx";
 
@@ -152,8 +153,10 @@ const SearchFilterCompact = ({apply, isMobile, setDrawerState, trailing}: {
             >
                 <option value="">All months</option>
                 {months.map((option) => (
+                    // ak-71dv slice 8: design label "Dec 2026"; the value stays
+                    // "December, 2026" (it sets the date range and the period name).
                     <option key={option} value={option}>
-                        {option}
+                        {monthOptionLabel(option)}
                     </option>
                 ))}
             </select>
