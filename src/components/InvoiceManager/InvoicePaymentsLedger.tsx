@@ -1,5 +1,7 @@
 import {useCallback, useEffect, useRef, useState} from "react";
-import {fetchInvoicePayments, undoInvoicePayment} from "../../services/freelanceService";
+import {fetchInvoicePayments, setPaymentBankReference, undoInvoicePayment} from "../../services/freelanceService";
+import {readBankRefInput} from "../../utils/bankReference";
+import PaymentsByReferenceDialog from "../RecordPayment/PaymentsByReferenceDialog";
 import {useMessage} from "../../contexts/MessageContext";
 import {dayLabel} from "../../utils/freelanceDashboardView";
 import {
@@ -47,6 +49,12 @@ const InvoicePaymentsLedger = ({invoiceNumber, refreshKey, onRecord, onChanged}:
     // Review m5: synchronous re-entrancy guard (state updates are async, so a
     // fast double click could start two undos before undoingId is set).
     const undoingRef = useRef(false);
+    // ak-ehv8 (BE ak-elax): per-payment bank reference editor + the group view.
+    const [refEditId, setRefEditId] = useState<string | null>(null);
+    const [refDraft, setRefDraft] = useState("");
+    const [refSaving, setRefSaving] = useState(false);
+    const [refError, setRefError] = useState<string | null>(null);
+    const [viewRef, setViewRef] = useState<string | null>(null);
 
     const load = useCallback(async () => {
         const my = ++seq.current;
@@ -75,8 +83,54 @@ const InvoicePaymentsLedger = ({invoiceNumber, refreshKey, onRecord, onChanged}:
 
     useEffect(() => {
         setArmedId(null);
+        setRefEditId(null);
         void load();
     }, [load, refreshKey]);
+
+    const openRefEditor = (paymentId: string, current: string | null) => {
+        setRefEditId(paymentId);
+        setRefDraft(current ?? "");
+        setRefError(null);
+    };
+
+    /** PUT the reference (null clears); the answer is the invoice summary. */
+    const saveRef = async (paymentId: string, clear: boolean) => {
+        if (!summary || refSaving) return;
+        let value: string | null = null;
+        if (!clear) {
+            const r = readBankRefInput(refDraft);
+            if (!r.ok) return setRefError(r.error);
+            // Blank is not a clear on the BE (400): use Clear for that.
+            if (r.value === null) return setRefError("Enter a reference, or use Clear to remove it");
+            value = r.value;
+        }
+        setRefSaving(true);
+        setRefError(null);
+        try {
+            const res = await setPaymentBankReference(summary.invoiceId, paymentId, value);
+            const next = res.status === 200 ? readLedgerSummary(res.data) : null;
+            if (res.status === 200) {
+                if (next) setSummary(next);
+                else void load();
+                setRefEditId(null);
+                setPayload({type: "success", message: value ? `Bank reference set to ${value}.` : "Bank reference removed."});
+            } else {
+                const code = errorCode(res.data);
+                const msg = (res.data as {error?: unknown} | null)?.error;
+                if (code === "PAYMENT_NOT_FOUND" || code === "INVOICE_NOT_FOUND") {
+                    setRefEditId(null);
+                    void load();
+                    setPayload({type: "error", message: "That payment no longer exists. The list has been refreshed."});
+                } else {
+                    setRefError(code === "VALIDATION" && typeof msg === "string" ? msg : "Couldn't save the reference. Please try again.");
+                }
+            }
+        } catch {
+            setRefError("Couldn't reach the server. Try again.");
+        } finally {
+            setRefSaving(false);
+        }
+    };
 
     const undo = async (paymentId: string) => {
         if (!summary || undoingRef.current) return;
@@ -173,6 +227,59 @@ const InvoicePaymentsLedger = ({invoiceNumber, refreshKey, onRecord, onChanged}:
                                             {p.method ? ` · ${p.method}` : ""}
                                             {p.notes ? ` · ${p.notes}` : ""}
                                         </span>
+                                        {p.bankReference && (
+                                            <button
+                                                type="button"
+                                                className={ownStyles.refLink}
+                                                onClick={() => setViewRef(p.bankReference)}
+                                                title="Show every payment with this bank reference"
+                                            >
+                                                Ref {p.bankReference}
+                                            </button>
+                                        )}
+                                        {refEditId === p.id ? (
+                                            <form
+                                                className={ownStyles.refEditor}
+                                                onSubmit={(e) => {
+                                                    e.preventDefault();
+                                                    void saveRef(p.id, false);
+                                                }}
+                                            >
+                                                <label className="sr-only" htmlFor={`ref-${p.id}`}>Bank reference</label>
+                                                <input
+                                                    id={`ref-${p.id}`}
+                                                    className="input"
+                                                    maxLength={100}
+                                                    value={refDraft}
+                                                    onChange={(e) => setRefDraft(e.target.value)}
+                                                    placeholder="UTR / transaction reference"
+                                                    autoCapitalize="characters"
+                                                    spellCheck={false}
+                                                    autoFocus
+                                                />
+                                                <button type="submit" className={`btn btn-secondary ${ownStyles.btn125}`} disabled={refSaving}>
+                                                    {refSaving ? "Saving…" : "Save"}
+                                                </button>
+                                                {p.bankReference && (
+                                                    <button type="button" className={`btn btn-ghost ${ownStyles.btn125}`} onClick={() => void saveRef(p.id, true)} disabled={refSaving}>
+                                                        Clear
+                                                    </button>
+                                                )}
+                                                <button type="button" className={`btn btn-ghost ${ownStyles.btn125}`} onClick={() => setRefEditId(null)} disabled={refSaving}>
+                                                    Cancel
+                                                </button>
+                                                {refError && <span className={ownStyles.refError} role="alert">{refError}</span>}
+                                            </form>
+                                        ) : (
+                                            <button
+                                                type="button"
+                                                className={ownStyles.refLink}
+                                                onClick={() => openRefEditor(p.id, p.bankReference)}
+                                                aria-label={`${p.bankReference ? "Change" : "Add"} bank reference for the payment received ${dayLabel(p.receivedDate) ?? ""}`}
+                                            >
+                                                {p.bankReference ? "Change reference" : "Add bank reference"}
+                                            </button>
+                                        )}
                                     </div>
                                     {armedId === p.id ? (
                                         <span className={ownStyles.ledgerConfirm}>
@@ -206,6 +313,7 @@ const InvoicePaymentsLedger = ({invoiceNumber, refreshKey, onRecord, onChanged}:
                     )}
                 </>
             )}
+            {viewRef && <PaymentsByReferenceDialog reference={viewRef} onClose={() => setViewRef(null)}/>}
         </section>
     );
 };

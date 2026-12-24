@@ -27,6 +27,8 @@ export interface LedgerPayment {
     approximate: boolean;
     method: string | null;
     notes: string | null;
+    /** ak-ehv8 (BE ak-elax): shared bank reference; null = none. */
+    bankReference: string | null;
 }
 
 export interface LedgerSummary {
@@ -66,6 +68,7 @@ function readPayment(raw: unknown): LedgerPayment | null {
         approximate: o.approximate === true,
         method: str(o.method),
         notes: str(o.notes),
+        bankReference: str(o.bankReference),
     };
 }
 

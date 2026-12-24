@@ -4,6 +4,7 @@ import useModalA11y from "../../hooks/useModalA11y";
 import {useMessage} from "../../contexts/MessageContext";
 import {recordInvoicePayment} from "../../services/freelanceService";
 import {buildPaymentRequest, paymentOutcome, PaymentDraft} from "../../utils/recordPayment";
+import SplitPaymentDialog from "./SplitPaymentDialog";
 import styles from "./RecordPaymentDialog.module.scss";
 
 /**
@@ -19,6 +20,9 @@ export interface PaymentTarget {
     currency?: string;
     /** Pre-fill: the invoice total in its own currency. */
     amount?: number;
+    /** ak-ehv8: the invoice's customer; enables "Split one bank credit across invoices". */
+    customerId?: string;
+    customer?: string;
 }
 
 interface Props {
@@ -40,8 +44,10 @@ const RecordPaymentDialog: React.FC<Props> = ({target, onClose, onRecorded}) => 
     const [nonce, setNonce] = useState(newNonce);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    // ak-ehv8: the split flow replaces this dialog while open.
+    const [splitting, setSplitting] = useState(false);
     const [draft, setDraft] = useState<PaymentDraft>({
-        amount: "", currency: "INR", receivedDate: todayLocal(), inrAmount: "", method: "bank_transfer", note: "",
+        amount: "", currency: "INR", receivedDate: todayLocal(), inrAmount: "", method: "bank_transfer", note: "", bankReference: "",
     });
 
     const open = target !== null;
@@ -56,6 +62,7 @@ const RecordPaymentDialog: React.FC<Props> = ({target, onClose, onRecorded}) => 
         if (!target) return;
         setNonce(newNonce());
         setError(null);
+        setSplitting(false);
         setDraft({
             amount: target.amount && target.amount > 0 ? String(target.amount) : "",
             currency: (target.currency || "INR").toUpperCase(),
@@ -63,6 +70,7 @@ const RecordPaymentDialog: React.FC<Props> = ({target, onClose, onRecorded}) => 
             inrAmount: "",
             method: "bank_transfer",
             note: "",
+            bankReference: "",
         });
     }, [target]);
 
@@ -76,6 +84,15 @@ const RecordPaymentDialog: React.FC<Props> = ({target, onClose, onRecorded}) => 
     }, [open, busy, onClose]);
 
     if (!target) return null;
+    if (splitting && target.customerId) {
+        return (
+            <SplitPaymentDialog
+                target={{customerId: target.customerId, customer: target.customer, currency: target.currency}}
+                onClose={onClose}
+                onRecorded={onRecorded}
+            />
+        );
+    }
 
     const set = (k: keyof PaymentDraft) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
         setDraft((d) => ({...d, [k]: e.target.value}));
@@ -168,9 +185,19 @@ const RecordPaymentDialog: React.FC<Props> = ({target, onClose, onRecorded}) => 
                         <input id="rp-date" className="input" type="date" max={todayLocal()} value={draft.receivedDate} onChange={set("receivedDate")}/>
                     </div>
                     <div className="field">
+                        <label htmlFor="rp-ref">Bank reference</label>
+                        <input id="rp-ref" className="input" maxLength={100} value={draft.bankReference ?? ""} onChange={set("bankReference")} placeholder="Optional · UTR / transaction reference" autoCapitalize="characters" spellCheck={false}/>
+                        <span className={styles.hint}>Use the same reference on every invoice one bank credit paid, so they can be found together.</span>
+                    </div>
+                    <div className="field">
                         <label htmlFor="rp-note">Note</label>
                         <input id="rp-note" className="input" maxLength={2000} value={draft.note} onChange={set("note")} placeholder="Optional"/>
                     </div>
+                    {target.customerId && (
+                        <button type="button" className={styles.linkBtn} onClick={() => setSplitting(true)} disabled={busy}>
+                            One credit paid several invoices? Split it across them…
+                        </button>
+                    )}
                     {error && <span className={styles.error} role="alert">{error}</span>}
                     <div className={styles.actions}>
                         <button type="button" className="btn btn-secondary" onClick={onClose} disabled={busy}>Cancel</button>

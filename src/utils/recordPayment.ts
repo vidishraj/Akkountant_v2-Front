@@ -2,6 +2,7 @@
 // Pure request building + response mapping for the Record payment dialog.
 // The server converts to INR and recomputes the invoice status; the FE
 // never computes either.
+import {readBankRefInput} from "./bankReference";
 
 export interface PaymentDraft {
     amount: string;       // as typed
@@ -10,6 +11,8 @@ export interface PaymentDraft {
     inrAmount: string;    // optional, as typed ("" = not given)
     method: string;
     note: string;
+    /** ak-ehv8: optional shared bank reference ("" = none). */
+    bankReference?: string;
 }
 
 export interface PaymentRequest {
@@ -20,6 +23,7 @@ export interface PaymentRequest {
     inrAmount?: number;
     method?: string;
     note?: string;
+    bankReference?: string;
 }
 
 /** Validates the draft; returns the request or the first problem. */
@@ -39,6 +43,10 @@ export function buildPaymentRequest(d: PaymentDraft, nonce: string, today: strin
     }
     if (d.method.trim()) body.method = d.method.trim().slice(0, 100);
     if (d.note.trim()) body.note = d.note.trim().slice(0, 2000);
+    // ak-ehv8: omitted when blank (no reference); the BE rejects anything else that breaks its rule.
+    const ref = readBankRefInput(d.bankReference ?? "");
+    if (!ref.ok) return {ok: false, error: ref.error};
+    if (ref.value !== null) body.bankReference = ref.value;
     return {ok: true, body};
 }
 

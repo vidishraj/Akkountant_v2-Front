@@ -1040,6 +1040,53 @@ export async function undoInvoicePayment(
     );
 }
 
+// ── ak-ehv8 (BE ak-elax): shared bank reference + split suggestion ─────────
+// Raw {status, data} like the calls above; utils/bankReference reads them.
+
+const rawAnswer = (p: Promise<{status: number; data: unknown}>) =>
+    p.catch((err) => {
+        if (err?.response) return {status: err.response.status as number, data: err.response.data as unknown};
+        throw err;
+    });
+
+/** PUT a payment's bank reference (null clears) → the invoice payments summary. */
+export async function setPaymentBankReference(
+    invoiceId: string,
+    paymentId: string,
+    bankReference: string | null,
+): Promise<{status: number; data: unknown}> {
+    return queueRequest(() => rawAnswer(
+        axios
+            .put(`freelance/invoices/${encodeURIComponent(invoiceId)}/payments/${encodeURIComponent(paymentId)}/bank-reference`,
+                {bankReference}, withCacheCleared())
+            .then((res) => ({status: res.status, data: res.data as unknown})),
+    ));
+}
+
+/** GET every payment carrying this reference (case- and space-folded match). */
+export async function fetchPaymentsByReference(ref: string): Promise<{status: number; data: unknown}> {
+    return queueRequest(() => rawAnswer(
+        axios
+            // # / : are legal in a reference: always encode the query value.
+            .get(`freelance/payments/by-reference?ref=${encodeURIComponent(ref)}`, withCacheCleared())
+            .then((res) => ({status: res.status, data: res.data as unknown})),
+    ));
+}
+
+/** GET the read-only oldest-due-first split of one credit across a customer's open invoices. */
+export async function fetchSplitSuggestion(
+    customerId: string,
+    amount: number,
+    currency: string,
+): Promise<{status: number; data: unknown}> {
+    const q = `customerId=${encodeURIComponent(customerId)}&amount=${encodeURIComponent(String(amount))}&currency=${encodeURIComponent(currency)}`;
+    return queueRequest(() => rawAnswer(
+        axios
+            .get(`freelance/payments/split-suggestion?${q}`, withCacheCleared())
+            .then((res) => ({status: res.status, data: res.data as unknown})),
+    ));
+}
+
 /** GET receivables ageing (as of today IST unless given). */
 export async function fetchReceivablesAgeing(asOf?: string, currency?: string): Promise<unknown> {
     const params: Record<string, string> = {};

@@ -1,6 +1,9 @@
 /* ak-0und F35: Record payment dialog (Freelance.dc.html › dlg pay, 440px). */
 .backdrop {
-  z-index: 70;
+  /* ak-ehv8: opened from the Manage invoice drawer (backdrop 1000, drawer
+     1010), so it must sit above it (it was 70: under the drawer, unusable).
+     Below the confirm dialogs (1200) and toasts (1300). */
+  z-index: 1150;
   padding: 20px;
   background: color-mix(in srgb, var(--color-bg) 70%, transparent);
   backdrop-filter: blur(2px);
@@ -41,6 +44,80 @@
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(90px, 1fr);
   gap: 10px;
+}
+
+/* ak-ehv8: split suggestion lines (Record payment › Split a bank credit). */
+.splitList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.splitRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.splitCheck {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  cursor: pointer;
+
+  /* The whole row (box + invoice text) is the tap target. */
+  @media (pointer: coarse) {
+    min-height: 44px;
+  }
+
+  input {
+    flex-shrink: 0;
+    width: 18px;
+    height: 18px;
+  }
+}
+
+.splitMain {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+
+.splitAmount {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex-shrink: 0;
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.linkBtn {
+  all: unset;
+  cursor: pointer;
+  align-self: flex-start;
+  font-size: 12.5px;
+  color: var(--color-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+
+  @media (pointer: coarse) {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
 }
 
 .error {

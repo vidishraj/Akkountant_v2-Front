@@ -326,6 +326,8 @@ const InvoiceManager = ({
             setPaymentTarget({
                 invoiceNumber: invoice.invoiceNumber,
                 currency: invoice.currency,
+                customerId: invoice.customerId,
+                customer: invoice.to?.company || invoice.to?.name,
                 amount: prefillAmount({
                     currency: invoice.currency,
                     total: invoice.total,
@@ -981,6 +983,8 @@ const InvoiceManager = ({
                             onRecord={detailInvoice.status === 'paid' ? undefined : () => setPaymentTarget({
                                 invoiceNumber: detailInvoice.invoiceNumber,
                                 currency: detailInvoice.currency,
+                                customerId: detailInvoice.customerId,
+                                customer: detailInvoice.to?.company || detailInvoice.to?.name,
                                 amount: prefillAmount({
                                     currency: detailInvoice.currency,
                                     total: detailInvoice.total,
