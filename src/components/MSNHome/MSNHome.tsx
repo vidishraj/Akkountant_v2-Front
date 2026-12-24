@@ -35,6 +35,7 @@ import type {MSNListResponse, MSNSummaryResponse} from "../../utils/interfaces.t
 import {HOLDINGS_SORT_OPTIONS, holdingRowKey, type HoldingsSortKey} from "./holdingsSort.ts";
 import style from "./MSNHome.module.scss";
 import {draftCommand} from "../../utils/agentDraft";
+import {useAppResume} from "../../hooks/useAppResume.ts";
 
 /**
  * FE-4 (ak-gkqp) Investment detail — MSN variants (Stocks / MF / NPS).
@@ -240,6 +241,12 @@ const MSNHome = () => {
             .catch(() => setSearchItems([]));
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
+
+    // ak-84mp: back from a long hide → this asset's holdings, uncached (the
+    // Investments shell refetches the summaries, F&O and realized P&L).
+    useAppResume(() => {
+        void fetchAndSetUserSecurities(true);
+    });
 
     useEffect(() => {
         // Stocks-only history fetches.

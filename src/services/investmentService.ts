@@ -399,8 +399,10 @@ export async function getKiteLoginUrl(): Promise<KiteLoginUrlResponse> {
  * demand (e.g. after a sync that fails). Do NOT poll in a tight loop:
  * the daily cycle is 24h, so once-per-session + on-demand suffices.
  */
-export async function getKiteStatus(): Promise<KiteStatusResponse> {
-    const response = await queueRequest(() => axios.get('/kite/status'));
+// ak-84mp: `fresh` skips the response cache (the resume re-check must see a
+// 06:00 IST token lapse even when the last answer is under the cache TTL).
+export async function getKiteStatus(fresh = false): Promise<KiteStatusResponse> {
+    const response = await queueRequest(() => axios.get('/kite/status', fresh ? {cache: false} : undefined));
     return response.data;
 }
 

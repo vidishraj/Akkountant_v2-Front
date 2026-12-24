@@ -22,6 +22,7 @@ import { notUpdatingText, portfolioDayChange } from "../../utils/serverInvestmen
 import { allMsnListsLoaded, useLoadedMsnLists } from "../../hooks/useLoadedMsnLists.ts";
 import { aggregateDayChange } from "../../utils/dayChange.ts";
 import { refreshDataFreshness, useDataFreshness } from "../../services/freshnessStore.ts";
+import { useAppResume } from "../../hooks/useAppResume.ts";
 import StatTileRow from "../../components/WealthDigest/StatTileRow.tsx";
 import StatTile from "../../components/WealthDigest/StatTile.tsx";
 import DigestHeader from "../../components/WealthDigest/DigestHeader.tsx";
@@ -291,6 +292,7 @@ const WealthDigest = () => {
     readiness: portfolioReadiness,
     totals: portfolioTotals,
     stale: portfolioStale,
+    reload: reloadPortfolio,
   } = useInvestmentSummaries();
   const { digest: latestDigest, loading, error, refresh, markReadLocal } =
     useWealthDigest();
@@ -344,6 +346,13 @@ const WealthDigest = () => {
   useEffect(() => {
     void refreshDataFreshness();
   }, []);
+  // ak-84mp: back from a long hide → portfolio, freshness and the issue
+  // count refetch (the digest itself reloads in WealthDigestContext).
+  useAppResume(() => {
+    reloadPortfolio();
+    void refreshDataFreshness();
+    void refreshReconIssuesCount();
+  });
   const digestFeedStale = freshness?.find((f) => f.key === "WealthDigest" && f.stale) ?? null;
   // ak-52lq: "Today" from the server (ak-54l6) — Stocks + MF + NPS. The
   // per-row list sum (movers) is only the fallback for an older BE.

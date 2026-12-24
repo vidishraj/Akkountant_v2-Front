@@ -30,6 +30,7 @@ import {MessageProvider} from "./contexts/MessageContext.tsx";
 import {AgentChatBridgeProvider} from "./contexts/AgentChatBridgeContext.tsx";
 import MainAssistant from "./components/AgentChat/MainAssistant.tsx";
 import PushBridge from "./components/Push/PushBridge.tsx";
+import AppResume from "./components/AppResume/AppResume.tsx";
 import {WealthDigestProvider} from "./contexts/WealthDigestContext.tsx";
 import {KiteProvider} from "./contexts/KiteContext.tsx";
 import {PrivacyProvider} from "./contexts/PrivacyContext.tsx";
@@ -73,6 +74,8 @@ createRoot(document.getElementById("root")!).render(
                                                         <MainAssistant/>
                                                         {/* ak-w1o4: notification taps + push re-registration. */}
                                                         <PushBridge/>
+                                                        {/* ak-84mp: refetch on resume + "Update ready" prompt. */}
+                                                        <AppResume/>
                                                         {/* ak-p612: app-wide re-auth prompt. */}
                                                         <SessionExpiredDialog/>
                                                     </div>

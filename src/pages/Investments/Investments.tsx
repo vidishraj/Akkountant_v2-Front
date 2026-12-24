@@ -5,6 +5,7 @@ import {useMSNContext} from "../../contexts/MSNContext.tsx";
 import {useInvestmentSummaries} from "../../hooks/useInvestmentSummaries.ts";
 import AgentChat from "../../components/AgentChat/LazyAgentChat.tsx";
 import {useMainAssistantMutations} from "../../hooks/useMainAssistantMutations.ts";
+import {useAppResume} from "../../hooks/useAppResume.ts";
 
 /**
  * Shell for the /investments route tree (hq-6hos Option B, re-ported onto
@@ -29,7 +30,7 @@ const Investments = () => {
     // ak-s74k: the six asset summaries load through the shared hook so Home,
     // Wealth Digest and Investments track the same per-asset load status.
     // refreshOnMount keeps this page's existing fetch-all-on-visit behaviour.
-    useInvestmentSummaries({refreshOnMount: true});
+    const {reload: reloadSummaries} = useInvestmentSummaries({refreshOnMount: true});
 
     useEffect(() => {
         fetchAndSetFOSummary(false);
@@ -47,6 +48,12 @@ const Investments = () => {
     }, [fetchAndSetSummary, AllInfoForEpf]);
     // ak-sd3k: a write from the app-wide main Assistant refreshes this page too.
     useMainAssistantMutations(handleAgentMutation);
+    // ak-84mp: back from a long hide → all summaries + F&O / realized, uncached.
+    useAppResume(() => {
+        reloadSummaries();
+        fetchAndSetFOSummary(true);
+        fetchAndSetRealizedPnL(true);
+    });
 
     return (
         <div className={style.investmentsParentContainer}>

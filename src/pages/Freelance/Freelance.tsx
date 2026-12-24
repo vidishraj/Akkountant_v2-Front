@@ -15,6 +15,7 @@ import styles from "./Freelance.module.scss";
 import {readStatusCounts} from "../../utils/invoiceCounts";
 import {freelanceStateFromSearch, type InvoiceSubType, type TopTabType} from "../../utils/freelanceUrl.ts";
 import {useMainAssistantMutations} from "../../hooks/useMainAssistantMutations.ts";
+import {useAppResume} from "../../hooks/useAppResume.ts";
 
 /**
  * FE-9 (ak-55ks) shell + ak-zyli Invoices-hub consolidation.
@@ -224,6 +225,8 @@ const Freelance = () => {
     }, []);
     // ak-sd3k: a write from the app-wide main Assistant refreshes this page too.
     useMainAssistantMutations(handleAgentMutation);
+    // ak-84mp: back from a long hide → dashboard / invoices refetch.
+    useAppResume(handleAgentMutation);
 
     // ak-zyli: sub-content renderer for the Invoices hub. Returns one
     // of the 4 consolidated child components by current sub-tab.

@@ -15,6 +15,7 @@ import {fetchFreelanceDashboard} from "../../services/freelanceService.ts";
 import {fetchTransactions} from "../../services/transactionService.ts";
 import {useAllAssetTrend} from "../../hooks/useAllAssetTrend.ts";
 import {useMainAssistantMutations} from "../../hooks/useMainAssistantMutations.ts";
+import {useAppResume} from "../../hooks/useAppResume.ts";
 import {refreshReconIssuesCount, setReconIssuesCount, useReconIssuesCount} from "../../services/reconCountStore.ts";
 import {refreshStatementAttention, useStatementAttention} from "../../services/statementAttentionStore.ts";
 import {fetchOptedBanks} from "../../services/transactionService.ts";
@@ -293,6 +294,8 @@ const Home = () => {
         setReloadTick((t) => t + 1);
     }, [reloadPortfolio]);
     useMainAssistantMutations(handleMainMutation);
+    // ak-84mp: back from a long hide → the same fresh refetch.
+    useAppResume(handleMainMutation);
     const {dayChange, dayChangeKnown} = useMemo(() => aggregateDayChange(dayLists), [dayLists]);
     const spark = useMemo(() => sparklinePath((trend || []).map((p) => p.value)), [trend]);
     const trendIsSample = spark === null; // dashed 'Sample trend' chip mirrors design

@@ -43,6 +43,7 @@ import {maskAccountIds} from "../../utils/maskAccountIds.ts";
 import useModalA11y from "../../hooks/useModalA11y.ts";
 import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext.tsx";
 import {useMainAssistantMutations} from "../../hooks/useMainAssistantMutations.ts";
+import {useAppResume} from "../../hooks/useAppResume.ts";
 import {useMessage} from "../../contexts/MessageContext.tsx";
 import {formatCompact, formatCurrency, signedMoney} from "../../components/WealthDigest/formatters.ts";
 import {formatLedgerDay, formatLedgerDayShort} from "../../utils/wireDate.ts";
@@ -851,6 +852,8 @@ const Transactions = () => {
     }, [refreshTransactions, refreshFileDetails]);
     // ak-sd3k: a write from the app-wide main Assistant refreshes this page too.
     useMainAssistantMutations(handleAgentMutation);
+    // ak-84mp: back from a long hide → refetch the ledger + statements.
+    useAppResume(handleAgentMutation);
 
     // ak-az5r: manual retry of a needs_attention / aged-out statement email.
     const retryStatement = useCallback((gmailId: string) => {

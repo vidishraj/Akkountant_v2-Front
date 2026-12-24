@@ -11,6 +11,7 @@ import {
     getKiteStatus,
     getKiteLoginUrl,
 } from '../services/investmentService';
+import {useAppResume} from '../hooks/useAppResume';
 import {useMessage} from './MessageContext';
 
 // ak-u60: ReconnectInfo is the FE's view of the BE's /kite/status payload.
@@ -413,7 +414,7 @@ interface KiteContextType {
     fetchHoldings: (clearCache?: boolean) => Promise<void>;
     fetchPositions: (clearCache?: boolean) => Promise<void>;
     // ak-u60 additions
-    refreshStatus: () => Promise<void>;
+    refreshStatus: (fresh?: boolean) => Promise<void>;
     beginReconnect: () => Promise<void>;
     // ak-oc5s: capital-visibility
     refreshMargins: (clearCache?: boolean) => Promise<void>;
@@ -477,9 +478,9 @@ export const KiteProvider: React.FC<{children: ReactNode}> = ({children}) => {
     // before showing a surface that needs fresh Kite data). Errors here
     // are SILENT by design — a transient /kite/status failure should NOT
     // toast; it just means we don't know, which is the pre-ak-u60 state.
-    const refreshStatus = useCallback(async () => {
+    const refreshStatus = useCallback(async (fresh = false) => {
         try {
-            const status = await getKiteStatus();
+            const status = await getKiteStatus(fresh === true);
             dispatch({
                 type: 'SET_RECONNECT',
                 payload: {
@@ -537,6 +538,12 @@ export const KiteProvider: React.FC<{children: ReactNode}> = ({children}) => {
     useEffect(() => {
         void refreshStatus();
     }, [refreshStatus]);
+    // ak-84mp (ak-cgxj b3 P2-3): a warm app never remounts, so the one-shot
+    // check above went stale overnight (tokens lapse at 06:00 IST). Re-check
+    // when the app comes back from a long hide or past that reset.
+    useAppResume(() => {
+        void refreshStatus(true);
+    });
 
     // ak-oc5s: fetch /kite/margins. Silent on transport failures; the
     // Available-funds tile falls back to its "Margins unavailable — retry

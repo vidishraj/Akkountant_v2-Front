@@ -13,6 +13,7 @@ import {
   WealthDigestError,
   fetchLatestDigest,
 } from "../services/wealthDigestService";
+import { useAppResume } from "../hooks/useAppResume";
 
 /**
  * Bootstraps and holds the *latest* wealth digest for nav-badge purposes and
@@ -60,13 +61,18 @@ export const WealthDigestProvider: React.FC<WealthDigestProviderProps> = ({
   const [error, setError] = useState<WealthDigestError | null>(null);
   const [locallyRead, setLocallyRead] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  // `soft` (ak-84mp resume refetch): keep the digest on screen while it
+  // loads and if the refetch fails; a flaky resume mustn't blank the page.
+  const load = useCallback(async (soft = false) => {
+    if (!soft) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const d = await fetchLatestDigest();
       setDigest(d);
     } catch (err) {
+      if (soft) return;
       if (err instanceof WealthDigestError) {
         setError(err);
       } else {
@@ -76,7 +82,7 @@ export const WealthDigestProvider: React.FC<WealthDigestProviderProps> = ({
       }
       setDigest(null);
     } finally {
-      setLoading(false);
+      if (!soft) setLoading(false);
     }
   }, []);
 
@@ -93,6 +99,11 @@ export const WealthDigestProvider: React.FC<WealthDigestProviderProps> = ({
   }, [load]);
 
   const markReadLocal = useCallback(() => setLocallyRead(true), []);
+
+  // ak-84mp: a warm app refetches when it comes back (badge + page).
+  useAppResume(() => {
+    if (auth.currentUser) void load(true);
+  });
 
   // Fetch once on auth-ready; clear on sign-out.
   useEffect(() => {
