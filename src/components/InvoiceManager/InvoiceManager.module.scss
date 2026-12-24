@@ -866,6 +866,15 @@ $m-bad: oklch(0.74 0.15 25);
   width: 28px;
 }
 
+/* ak-7fre: the row/select-all checkbox sits in a label, so the whole label
+   toggles it; on touch the label is the 44px target (the box stays 22px). */
+.selHit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
 .right {
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -1074,7 +1083,8 @@ $m-bad: oklch(0.74 0.15 25);
 
     tr {
       display: grid;
-      grid-template-columns: 32px minmax(0, 1fr) auto;
+      // ak-7fre: 44px, room for the checkbox's touch label (.selHit).
+      grid-template-columns: 44px minmax(0, 1fr) auto;
       grid-template-areas:
         "sel num amount"
         ". client status"
@@ -1181,6 +1191,18 @@ $m-bad: oklch(0.74 0.15 25);
   .table input[type="checkbox"] {
     width: 22px;
     height: 22px;
+  }
+
+  // ak-7fre: 44px hit area round the 22px box; the filter text inputs
+  // (.input, 36-39px) reach 44px like the shared selects.
+  .selHit {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .filters :global(.input),
+  .moreFilters :global(.input) {
+    min-height: 44px;
   }
 
   // ak-cgxj P2-1: drawer Close and Status select (were 31x27 and 30 tall).

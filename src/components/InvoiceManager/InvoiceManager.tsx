@@ -705,7 +705,7 @@ const InvoiceManager = ({
                         <thead>
                             <tr>
                                 <th className={ownStyles.selCol}>
-                                    <input type="checkbox" checked={allSelectedOnPage} onChange={toggleSelectAll} aria-label="Select all on page" title="Select all"/>
+                                    <label className={ownStyles.selHit}><input type="checkbox" checked={allSelectedOnPage} onChange={toggleSelectAll} aria-label="Select all on page" title="Select all"/></label>
                                 </th>
                                 <th>Invoice #</th>
                                 <th>Project</th>
@@ -724,7 +724,7 @@ const InvoiceManager = ({
                                 return (
                                     <tr key={invoice.invoiceNumber} className={selected ? ownStyles.rowSelected : undefined}>
                                         <td className={ownStyles.cSel}>
-                                            <input type="checkbox" checked={selected} onChange={() => toggleSelectInvoice(invoice.invoiceNumber)} aria-label={`Select invoice ${invoice.invoiceNumber}`}/>
+                                            <label className={ownStyles.selHit}><input type="checkbox" checked={selected} onChange={() => toggleSelectInvoice(invoice.invoiceNumber)} aria-label={`Select invoice ${invoice.invoiceNumber}`}/></label>
                                         </td>
                                         <td className={`${ownStyles.nowrap} ${ownStyles.cNum}`}>
                                             <button type="button" className={ownStyles.linkBtn} onClick={() => setDetailInvoice(invoice)} title="Open details">

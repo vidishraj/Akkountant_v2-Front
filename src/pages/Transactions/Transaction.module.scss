@@ -1042,6 +1042,17 @@ $dock-w: 380px;
     gap: 2px;
 }
 
+/* ak-7fre: above 600px the button can still wrap to the start of its row
+   (740x360 landscape, 768 tablet), where a right-anchored panel ran ~115px
+   off-screen left. AddMenu measures on open and sets data-align="start"
+   when there's no room to the left; the phone sheet below ignores it. */
+@media (min-width: 601px) {
+    .addMenuPanel[data-align="start"] {
+        left: 0;
+        right: auto;
+    }
+}
+
 /* ak-mpps (mobile S-C2, P1): the panel was anchored right:0 to a button
    that wraps to the left edge on phones, so ~130px of it went off-screen
    left. Under 600px it's a bottom sheet pinned to the viewport instead,

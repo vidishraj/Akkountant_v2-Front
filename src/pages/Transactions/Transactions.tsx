@@ -1,5 +1,5 @@
 import {bankMonogram, bankName, isStatementRecord} from "../../utils/bankLabels.ts";
-import {useCallback, useEffect, useMemo, useState} from "react";
+import {useCallback, useEffect, useLayoutEffect, useMemo, useState} from "react";
 import TransactionFilters from "../../components/TransactionFilterComponent/TransactionFilters.tsx";
 import {
     checkGoogleStatus,
@@ -55,6 +55,7 @@ import {readTransferTotals, transfersExcludedText} from "../../utils/transferTot
 import AccountsCard from "../../components/AccountsCard/AccountsCard.tsx";
 import {useAmountsHidden} from "../../contexts/PrivacyContext.tsx";
 import useMenuKeyboard from "../../hooks/useMenuKeyboard.ts";
+import {menuAlign, type MenuAlign} from "../../utils/menuAlign.ts";
 import {fileDeletedMessage} from "../../utils/fileDeleteMessage.ts";
 
 /**
@@ -524,6 +525,14 @@ const AddMenu: React.FC<{onPick: (payload: string) => void}> = ({onPick}) => {
     const panelRef = useRef<HTMLDivElement | null>(null);
     const closeMenu = useCallback(() => setOpen(false), []);
     useMenuKeyboard(open, panelRef, triggerRef, closeMenu);
+    // ak-7fre: anchor by available space (the bottom sheet under 600px
+    // ignores it). Measured before paint so it never flashes off-screen.
+    const [align, setAlign] = useState<MenuAlign>("end");
+    useLayoutEffect(() => {
+        if (!open || !triggerRef.current || !panelRef.current) return;
+        const t = triggerRef.current.getBoundingClientRect();
+        setAlign(menuAlign(t.left, t.right, panelRef.current.offsetWidth, window.innerWidth));
+    }, [open]);
 
     // Click-outside + Esc close. Only wired while open to keep idle
     // document listeners at zero — matches the detail-drawer pattern.
@@ -567,7 +576,7 @@ const AddMenu: React.FC<{onPick: (payload: string) => void}> = ({onPick}) => {
                 <span>Add</span>
             </button>
             {open && (
-                <div className={style.addMenuPanel} role="menu" aria-label="Add" ref={panelRef}>
+                <div className={style.addMenuPanel} data-align={align} role="menu" aria-label="Add" ref={panelRef}>
                     {ADD_MENU_OPTIONS.map((opt) => (
                         <button
                             key={opt.label}

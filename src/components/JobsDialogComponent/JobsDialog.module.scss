@@ -338,4 +338,16 @@ button.stripDay {
   .stripDay {
     height: 20px;
   }
+
+  /* ak-7fre: a 44px-tall invisible hit area; the 20px bar keeps its look
+     and its width (14 days share the row, so they can't widen). */
+  button.stripDay {
+    position: relative;
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: -12px 0;
+    }
+  }
 }
