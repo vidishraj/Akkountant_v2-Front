@@ -37,6 +37,15 @@ const fmtQty = (n: number) => n.toLocaleString("en-IN", {maximumFractionDigits: 
 const fmtAvg = (n: number | null) =>
     n === null ? "" : ` @ ₹${isMoneyMasked() ? MONEY_DIGITS_MASK : n.toLocaleString("en-IN", {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
 
+// ak-z3w8: quantities only (no money); the group heading says what it means.
+const reviewDetail = (c: KiteChange): string => {
+    if (c.kind === "missing") return c.before ? `Your lots ${fmtQty(c.before.qty)} · not in Kite` : "Not in Kite";
+    if (c.kind === "unpriced") return c.after ? `Kite ${fmtQty(c.after.qty)} · no price from Kite` : "No price from Kite";
+    return c.before && c.after ? `Your lots ${fmtQty(c.before.qty)} · Kite ${fmtQty(c.after.qty)}` : "Quantities differ";
+};
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
 const ChangeRow: React.FC<{c: KiteChange}> = ({c}) => (
     <li className={style.row}>
         <span className={style.symbol}>{c.symbol}</span>
@@ -48,9 +57,7 @@ const ChangeRow: React.FC<{c: KiteChange}> = ({c}) => (
         ) : (
             <span className={style.detail}>
                 <span className={style.badgeReview}>Review</span>
-                {c.before && c.after
-                    ? `Your lots ${fmtQty(c.before.qty)} · Kite ${fmtQty(c.after.qty)}`
-                    : "Quantities differ"}
+                {reviewDetail(c)}
             </span>
         )}
     </li>
@@ -153,6 +160,9 @@ const KiteSyncDialog: React.FC<Props> = ({open, onClose, onApplied}) => {
 
     const adds = plan?.changes.filter((c) => c.action === "add") ?? [];
     const reviews = plan?.changes.filter((c) => c.action === "review") ?? [];
+    const differs = reviews.filter((c) => c.kind === "differs");
+    const missing = reviews.filter((c) => c.kind === "missing");
+    const unpriced = reviews.filter((c) => c.kind === "unpriced");
     const busy = phase === "applying";
 
     return createPortal(
@@ -188,13 +198,33 @@ const KiteSyncDialog: React.FC<Props> = ({open, onClose, onApplied}) => {
                                             <ul className={style.list}>{adds.map((c) => <ChangeRow key={`a-${c.symbol}`} c={c}/>)}</ul>
                                         </>
                                     )}
-                                    {reviews.length > 0 && (
+                                    {/* ak-z3w8: one group per BE list, so "not in Kite" and
+                                        "can't be added" no longer read as quantity differences. */}
+                                    {differs.length > 0 && (
                                         <>
                                             <p className={style.lead}>
-                                                {reviews.length} holding{reviews.length === 1 ? " differs" : "s differ"} from Kite. These
-                                                are not changed; check your statements or lots:
+                                                {plural(differs.length, "holding differs", "holdings differ")} from Kite. Not
+                                                changed; check your statements or lots:
                                             </p>
-                                            <ul className={style.list}>{reviews.map((c) => <ChangeRow key={`r-${c.symbol}`} c={c}/>)}</ul>
+                                            <ul className={style.list}>{differs.map((c) => <ChangeRow key={`d-${c.symbol}`} c={c}/>)}</ul>
+                                        </>
+                                    )}
+                                    {missing.length > 0 && (
+                                        <>
+                                            <p className={style.lead}>
+                                                {plural(missing.length, "holding you track isn't", "holdings you track aren't")} in
+                                                Kite. Not changed; check whether they were sold or are held elsewhere:
+                                            </p>
+                                            <ul className={style.list}>{missing.map((c) => <ChangeRow key={`m-${c.symbol}`} c={c}/>)}</ul>
+                                        </>
+                                    )}
+                                    {unpriced.length > 0 && (
+                                        <>
+                                            <p className={style.lead}>
+                                                {plural(unpriced.length, "Kite holding", "Kite holdings")} can't be added: Kite gives
+                                                no average price. Add {unpriced.length === 1 ? "it" : "them"} by hand if needed:
+                                            </p>
+                                            <ul className={style.list}>{unpriced.map((c) => <ChangeRow key={`u-${c.symbol}`} c={c}/>)}</ul>
                                         </>
                                     )}
                                 </>

@@ -178,9 +178,18 @@ export interface KiteLot {
     avg: number | null;
 }
 
+/**
+ * ak-z3w8: what a row is. 'review' rows come from three BE lists, shown as
+ * separate groups: discrepancies (quantities differ), missingInKite (a lot
+ * Kite doesn't report) and notInsertable (in Kite, no average price, so it
+ * can't be added).
+ */
+export type KiteChangeKind = "add" | "differs" | "missing" | "unpriced";
+
 export interface KiteChange {
     symbol: string;
     action: "add" | "review";
+    kind: KiteChangeKind;
     before: KiteLot | null;
     after: KiteLot | null;
     lotNote: string | null;
@@ -192,7 +201,13 @@ export interface KitePlan {
     totalHoldings: number | null;
     addCount: number;
     reviewCount: number;
+    differsCount: number;
+    missingCount: number;
+    unpricedCount: number;
 }
+
+const symbolsOf = (v: unknown): Set<string> =>
+    new Set(Array.isArray(v) ? v.map((x) => str(obj(x).symbol)).filter((x): x is string => x !== null) : []);
 
 const lot = (v: unknown): KiteLot | null => {
     const o = obj(v);
@@ -202,6 +217,9 @@ const lot = (v: unknown): KiteLot | null => {
 
 export function readKitePlan(body: unknown): KitePlan {
     const o = obj(body);
+    const missing = symbolsOf(o.missingInKite);
+    const unpriced = symbolsOf(o.notInsertable);
+    const differs = symbolsOf(o.discrepancies);
     const changes: KiteChange[] = [];
     if (Array.isArray(o.changes)) {
         for (const c of o.changes) {
@@ -209,17 +227,35 @@ export function readKitePlan(body: unknown): KitePlan {
             const symbol = str(x.symbol);
             const action = x.action === "add" || x.action === "review" ? x.action : null;
             if (!symbol || !action) continue;
-            changes.push({symbol, action, before: lot(x.before), after: lot(x.after), lotNote: str(x.lotNote)});
+            const before = lot(x.before);
+            const after = lot(x.after);
+            // The BE lists say which group a review row is in; without them
+            // (older BE) its shape does: no 'before' = in Kite only (no
+            // price), Kite quantity 0 = not in Kite.
+            let kind: KiteChangeKind = "add";
+            if (action === "review") {
+                if (differs.has(symbol)) kind = "differs";
+                else if (missing.has(symbol)) kind = "missing";
+                else if (unpriced.has(symbol)) kind = "unpriced";
+                else if (before === null) kind = "unpriced";
+                else if (after !== null && after.qty === 0) kind = "missing";
+                else kind = "differs";
+            }
+            changes.push({symbol, action, kind, before, after, lotNote: str(x.lotNote)});
         }
     }
     const token = str(o.token) ?? str(o.planSha256);
     const total = numOrNull(o.totalHoldings);
+    const count = (k: KiteChangeKind) => changes.filter((c) => c.kind === k).length;
     return {
         changes,
         token,
         totalHoldings: total,
-        addCount: changes.filter((c) => c.action === "add").length,
+        addCount: count("add"),
         reviewCount: changes.filter((c) => c.action === "review").length,
+        differsCount: count("differs"),
+        missingCount: count("missing"),
+        unpricedCount: count("unpriced"),
     };
 }
 
@@ -238,12 +274,23 @@ export function kiteApplyError(e: unknown): KiteApplyOutcome {
     return {kind: "error", message: "Couldn't apply the Kite sync. Nothing was changed. Try again."};
 }
 
-/** "Added 2 holdings from Kite." from the apply 200 body. */
+/**
+ * "Added 2 holdings from Kite." from the apply 200 body, plus (ak-z3w8) how
+ * many still need review: counts only, never names, quantities or amounts.
+ */
 export function kiteAppliedText(body: unknown): string {
-    const n = numOrNull(obj(body).inserted);
-    if (n === null) return "Kite sync applied.";
-    if (n === 0) return "Nothing new to add from Kite.";
-    return `Added ${n} holding${n === 1 ? "" : "s"} from Kite.`;
+    const o = obj(body);
+    const n = numOrNull(o.inserted);
+    const len = (v: unknown) => (Array.isArray(v) ? v.length : 0);
+    const differ = len(o.discrepancies);
+    const missing = len(o.missing_in_kite ?? o.missingInKite);
+    const head = n === null ? "Kite sync applied."
+        : n === 0 ? "Nothing new to add from Kite."
+            : `Added ${n} holding${n === 1 ? "" : "s"} from Kite.`;
+    const parts: string[] = [];
+    if (differ) parts.push(`${differ} ${differ === 1 ? "differs" : "differ"} from Kite`);
+    if (missing) parts.push(`${missing} ${missing === 1 ? "isn't" : "aren't"} in Kite`);
+    return parts.length ? `${head} ${parts.join(" and ")}; review in Stocks.` : head;
 }
 
 /**

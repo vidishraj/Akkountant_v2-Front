@@ -116,6 +116,42 @@ check("apply reconnect", kiteApplyError({response: {status: 401, data: {reconnec
 check("apply 400", kiteApplyError({response: {status: 400, data: {error: "x"}}}),
     {kind: "error", message: "The sync plan was missing. Preview again."});
 check("apply network", kiteApplyError(new Error("net")).kind, "error");
+// ak-z3w8: review rows split by the BE lists (discrepancies / missingInKite / notInsertable).
+const full = readKitePlan({
+    changes: [
+        {symbol: "ADD1", action: "add", before: null, after: {qty: 5, avg: 10}},
+        {symbol: "DIFF1", action: "review", before: {qty: 10, avg: null}, after: {qty: 12, avg: null}},
+        {symbol: "GONE1", action: "review", before: {qty: 7, avg: null}, after: {qty: 0, avg: null}},
+        {symbol: "NOPX1", action: "review", before: null, after: {qty: 3, avg: null}},
+    ],
+    discrepancies: [{symbol: "DIFF1", local_quantity: 10, kite_quantity: 12}],
+    missingInKite: [{symbol: "GONE1", local_quantity: 7}],
+    notInsertable: [{symbol: "NOPX1", quantity: 3, isin: null}],
+    token: SHA,
+});
+check("z3w8: kinds from the BE lists", full.changes.map((c) => c.kind), ["add", "differs", "missing", "unpriced"]);
+check("z3w8: counts", [full.addCount, full.reviewCount, full.differsCount, full.missingCount, full.unpricedCount], [1, 3, 1, 1, 1]);
+check("z3w8: older BE (no lists) → kinds from row shape",
+    readKitePlan({changes: [
+        {symbol: "A", action: "review", before: {qty: 1, avg: null}, after: {qty: 2, avg: null}},
+        {symbol: "B", action: "review", before: {qty: 4, avg: null}, after: {qty: 0, avg: null}},
+        {symbol: "C", action: "review", before: null, after: {qty: 3, avg: null}},
+    ]}).changes.map((c) => c.kind), ["differs", "missing", "unpriced"]);
+check("z3w8: a BE list wins over the shape (Kite qty 0 but listed as a discrepancy)",
+    readKitePlan({changes: [{symbol: "Z", action: "review", before: {qty: 4, avg: null}, after: {qty: 0, avg: null}}],
+        discrepancies: [{symbol: "Z"}]}).changes[0].kind, "differs");
+check("z3w8: existing plan reader output unchanged for 'add'", plan.changes[0].kind, "add");
+check("z3w8: applied text adds what's left (counts only)", [
+    kiteAppliedText({inserted: 2, discrepancies: [{symbol: "X", local_quantity: 1, kite_quantity: 2}], missing_in_kite: [{symbol: "Y"}, {symbol: "Z"}]}),
+    kiteAppliedText({inserted: 0, discrepancies: [{symbol: "X"}, {symbol: "W"}], missing_in_kite: []}),
+    kiteAppliedText({inserted: 1, discrepancies: [], missing_in_kite: [{symbol: "Y"}]}),
+], [
+    "Added 2 holdings from Kite. 1 differs from Kite and 2 aren't in Kite; review in Stocks.",
+    "Nothing new to add from Kite. 2 differ from Kite; review in Stocks.",
+    "Added 1 holding from Kite. 1 isn't in Kite; review in Stocks.",
+]);
+const toast = kiteAppliedText({inserted: 1, discrepancies: [{symbol: "SECRETSYM", local_quantity: 123.5, kite_quantity: 99}], missing_in_kite: []});
+check("z3w8: toast carries no symbol or quantity", /SECRETSYM|123|99/.test(toast), false);
 check("applied text", [kiteAppliedText({inserted: 2}), kiteAppliedText({inserted: 1}), kiteAppliedText({inserted: 0}), kiteAppliedText({})],
     ["Added 2 holdings from Kite.", "Added 1 holding from Kite.", "Nothing new to add from Kite.", "Kite sync applied."]);
 
