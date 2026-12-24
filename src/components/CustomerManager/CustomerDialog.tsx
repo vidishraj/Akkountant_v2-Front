@@ -19,6 +19,10 @@ interface CustomerFormData {
     /** ak-mv9b (BE ak-oeb5): billing defaults; "" = none. */
     defaultRate: string;
     defaultCurrency: string;
+    /** ak-kb2h (BE ak-q2f6): default TDS; "" = none. */
+    defaultTdsRate: string;
+    defaultTdsSection: string;
+    defaultTdsBase: "taxable" | "gross";
 }
 
 interface CustomerDialogProps {
@@ -175,6 +179,50 @@ const CustomerDialog = ({
                     </div>
                     <p id="cf-defaults-hint" className={ownStyles.dlgHint}>
                         Used when the assistant creates an invoice for this customer without a rate or currency. Leave blank for none.
+                    </p>
+                    {/* ak-kb2h: TDS this customer usually deducts (prefilled on
+                        its INR payments; never applied without you seeing it). */}
+                    <div className={ownStyles.dialogFormGrid}>
+                        <div className="field">
+                            <label htmlFor="cf-tds-rate">Default TDS rate (%)</label>
+                            <input
+                                id="cf-tds-rate"
+                                className="input"
+                                inputMode="decimal"
+                                value={formData.defaultTdsRate}
+                                onChange={(e) => updateField("defaultTdsRate", e.target.value)}
+                                placeholder="e.g. 10"
+                                aria-describedby="cf-tds-hint"
+                            />
+                        </div>
+                        <div className="field">
+                            <label htmlFor="cf-tds-sec">TDS section</label>
+                            <input
+                                id="cf-tds-sec"
+                                className="input"
+                                maxLength={10}
+                                value={formData.defaultTdsSection}
+                                onChange={(e) => updateField("defaultTdsSection", e.target.value)}
+                                placeholder="e.g. 194J"
+                                aria-describedby="cf-tds-hint"
+                            />
+                        </div>
+                    </div>
+                    <div className="field">
+                        <label htmlFor="cf-tds-base">TDS is deducted on</label>
+                        <select
+                            id="cf-tds-base"
+                            className="input"
+                            value={formData.defaultTdsBase}
+                            onChange={(e) => updateField("defaultTdsBase", e.target.value === "gross" ? "gross" : "taxable")}
+                            aria-describedby="cf-tds-hint"
+                        >
+                            <option value="taxable">The amount before GST (usual)</option>
+                            <option value="gross">The full amount incl. GST</option>
+                        </select>
+                    </div>
+                    <p id="cf-tds-hint" className={ownStyles.dlgHint}>
+                        Used to suggest the TDS when you record an INR payment from this customer; you always confirm the amount. Leave the rate blank if they don't deduct TDS.
                     </p>
                     <div className={ownStyles.dlgActions}>
                         <button type="button" className="btn btn-secondary" onClick={onCancel} disabled={loading}>

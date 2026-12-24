@@ -2,8 +2,12 @@ import React, {useEffect, useRef, useState} from "react";
 import {createPortal} from "react-dom";
 import useModalA11y from "../../hooks/useModalA11y";
 import {useMessage} from "../../contexts/MessageContext";
-import {recordInvoicePayment} from "../../services/freelanceService";
-import {buildPaymentRequest, paymentOutcome, PaymentDraft} from "../../utils/recordPayment";
+import {fetchCustomerById, fetchTdsSuggestion, recordInvoicePayment} from "../../services/freelanceService";
+import {
+    buildPaymentRequest, paymentOutcome, PaymentDraft, readTdsSuggestion, suggestionFieldText, tdsGrossPreview,
+    tdsSuggestionQuery, tdsSuggestionText, type TdsSuggestion,
+} from "../../utils/recordPayment";
+import {displayMoney} from "../../utils/currencySymbol";
 import SplitPaymentDialog from "./SplitPaymentDialog";
 import styles from "./RecordPaymentDialog.module.scss";
 
@@ -20,7 +24,8 @@ export interface PaymentTarget {
     currency?: string;
     /** Pre-fill: the invoice total in its own currency. */
     amount?: number;
-    /** ak-ehv8: the invoice's customer; enables "Split one bank credit across invoices". */
+    /** ak-ehv8: the invoice's customer; enables "Split one bank credit across invoices".
+     *  ak-kb2h: also prefills the customer's default TDS (INR payments). */
     customerId?: string;
     customer?: string;
 }
@@ -37,6 +42,17 @@ const newNonce = (): string =>
         : `p-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 const todayLocal = (): string => new Date().toLocaleDateString("en-CA");
 
+const grossPrefill = (t: PaymentTarget | null): string => (t?.amount && t.amount > 0 ? String(t.amount) : "");
+
+/**
+ * q2f6 amend: with TDS on, the amount field is what the BANK CREDITED, so the
+ * prefilled outstanding (a gross) is cleared rather than silently treated as
+ * the credit. The TDS field is then pre-filled by the server's suggestion.
+ */
+const withTdsOn = (d: PaymentDraft): PaymentDraft => ({...d, tdsOn: true, amount: d.tdsOn ? d.amount : ""});
+
+const SUGGEST_DEBOUNCE_MS = 350;
+
 const RecordPaymentDialog: React.FC<Props> = ({target, onClose, onRecorded}) => {
     const panelRef = useRef<HTMLDivElement>(null);
     const firstRef = useRef<HTMLSelectElement>(null);
@@ -48,7 +64,19 @@ const RecordPaymentDialog: React.FC<Props> = ({target, onClose, onRecorded}) => 
     const [splitting, setSplitting] = useState(false);
     const [draft, setDraft] = useState<PaymentDraft>({
         amount: "", currency: "INR", receivedDate: todayLocal(), inrAmount: "", method: "bank_transfer", note: "", bankReference: "",
+        tdsOn: false, tdsAmount: "", tdsRate: "", tdsSection: "", tdsCertificateRef: "",
     });
+    // ak-kb2h: the customer's default TDS, shown as "from the customer's default".
+    const [tdsDefaultNote, setTdsDefaultNote] = useState<string | null>(null);
+    // q2f6 amend: until the user edits "TDS deducted", it follows the rate's suggestion.
+    const [tdsTouched, setTdsTouched] = useState(false);
+    const tdsTouchedRef = useRef(false);
+    tdsTouchedRef.current = tdsTouched;
+    // Review m2: the customer default (fetched async) only fills an untouched draft.
+    const draftTouched = useRef(false);
+    // q2f6 per-client TDS base: the server's suggestion (computed on the
+    // customer's base, before GST by default); the FE never re-derives it.
+    const [suggestion, setSuggestion] = useState<TdsSuggestion | null>(null);
 
     const open = target !== null;
     useModalA11y({
@@ -71,8 +99,63 @@ const RecordPaymentDialog: React.FC<Props> = ({target, onClose, onRecorded}) => 
             method: "bank_transfer",
             note: "",
             bankReference: "",
+            tdsOn: false,
+            tdsAmount: "",
+            tdsRate: "",
+            tdsSection: "",
+            tdsCertificateRef: "",
         });
+        setTdsDefaultNote(null);
+        setTdsTouched(false);
+        draftTouched.current = false;
+        // ak-kb2h (BE ak-q2f6): the server never applies the default itself;
+        // the FE prefills the rate, which only SUGGESTS an editable TDS amount.
+        const cur = (target.currency || "INR").toUpperCase();
+        if (!target.customerId || cur !== "INR") return;
+        let live = true;
+        fetchCustomerById(target.customerId)
+            .then((c) => {
+                if (!live || draftTouched.current || typeof c?.defaultTdsRate !== "number" || !(c.defaultTdsRate > 0)) return;
+                setDraft((d) => withTdsOn({
+                    ...d,
+                    tdsRate: String(c.defaultTdsRate),
+                    tdsSection: c.defaultTdsSection || "",
+                }));
+                setTdsDefaultNote("Rate prefilled from this customer's default; check the TDS against Form 26AS.");
+            })
+            .catch(() => undefined); // no default → plain payment, as before
+        return () => {
+            live = false;
+        };
     }, [target]);
+
+    // Fetch the suggestion as the credit / rate change (debounced; the latest
+    // request wins). It fills the TDS field only until the user edits it.
+    const suggestQuery = target && draft.tdsOn && draft.currency.toUpperCase() === "INR"
+        ? tdsSuggestionQuery(draft.amount, draft.tdsRate ?? "")
+        : null;
+    const suggestKey = suggestQuery ? `${suggestQuery.bankCredit}|${suggestQuery.tdsRate ?? ""}` : "";
+    useEffect(() => {
+        setSuggestion(null);
+        if (!target || !suggestKey) return;
+        const [bankCredit, rate] = suggestKey.split("|");
+        let live = true;
+        const timer = window.setTimeout(() => {
+            fetchTdsSuggestion(target.invoiceNumber, rate ? {bankCredit, tdsRate: rate} : {bankCredit})
+                .then((raw) => {
+                    if (!live) return;
+                    const sug = readTdsSuggestion(raw);
+                    setSuggestion(sug);
+                    const text = suggestionFieldText(sug);
+                    if (text !== null) setDraft((d) => (d.tdsOn ? {...d, tdsAmount: tdsTouchedRef.current ? d.tdsAmount : text} : d));
+                })
+                .catch(() => undefined); // no suggestion: the user types the TDS
+        }, SUGGEST_DEBOUNCE_MS);
+        return () => {
+            live = false;
+            window.clearTimeout(timer);
+        };
+    }, [target, suggestKey]);
 
     useEffect(() => {
         if (!open) return;
@@ -94,9 +177,25 @@ const RecordPaymentDialog: React.FC<Props> = ({target, onClose, onRecorded}) => 
         );
     }
 
-    const set = (k: keyof PaymentDraft) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
-        setDraft((d) => ({...d, [k]: e.target.value}));
+    const set = (k: keyof PaymentDraft) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
+        const v = e.target.value;
+        draftTouched.current = true;
+        if (k === "tdsAmount") setTdsTouched(true);
+        setDraft((d) => {
+            const next = {...d, [k]: v};
+            // Review m1: TDS is INR-only, so leaving INR switches it off.
+            if (k === "currency" && v.toUpperCase() !== "INR") next.tdsOn = false;
+            return next;
+        });
+    };
+    const toggleTds = (on: boolean) => {
+        draftTouched.current = true;
+        setDraft((d) => (on ? withTdsOn(d) : {...d, tdsOn: false, amount: d.amount.trim() ? d.amount : grossPrefill(target)}));
+    };
     const nonInr = draft.currency.toUpperCase() !== "INR";
+    const tds = !nonInr && draft.tdsOn === true;
+    const amountLabel = tds ? "Credited to bank *" : "Amount received *";
+    const gross = tds ? tdsGrossPreview(draft.amount, draft.tdsAmount ?? "") : null;
 
     const submit = async () => {
         const built = buildPaymentRequest(draft, nonce, todayLocal());
@@ -159,7 +258,7 @@ const RecordPaymentDialog: React.FC<Props> = ({target, onClose, onRecorded}) => 
                     </div>
                     <div className={styles.amountRow}>
                         <div className="field">
-                            <label htmlFor="rp-amount">Amount received *</label>
+                            <label htmlFor="rp-amount">{amountLabel}</label>
                             <input id="rp-amount" className="input" type="number" min={0} step="0.01" inputMode="decimal" value={draft.amount} onChange={set("amount")}/>
                         </div>
                         <div className="field">
@@ -178,6 +277,48 @@ const RecordPaymentDialog: React.FC<Props> = ({target, onClose, onRecorded}) => 
                             <span className={styles.hint}>
                                 Without it the server converts at today's rate, which is approximate for an earlier date.
                             </span>
+                        </div>
+                    )}
+                    {!nonInr && (
+                        <div className={styles.tds}>
+                            <label className={styles.check}>
+                                <input
+                                    type="checkbox"
+                                    checked={draft.tdsOn === true}
+                                    onChange={(e) => toggleTds(e.target.checked)}
+                                />
+                                TDS deducted by the client
+                            </label>
+                            {tds && (
+                                <>
+                                    <div className={styles.tdsRow}>
+                                        <div className="field">
+                                            <label htmlFor="rp-tds-amt">TDS deducted (₹) *</label>
+                                            <input id="rp-tds-amt" className="input" inputMode="decimal" value={draft.tdsAmount} onChange={set("tdsAmount")} placeholder="As on Form 26AS"/>
+                                        </div>
+                                        <div className="field">
+                                            <label htmlFor="rp-tds-rate">Rate (%)</label>
+                                            <input id="rp-tds-rate" className="input" inputMode="decimal" value={draft.tdsRate} onChange={set("tdsRate")} placeholder="Optional, e.g. 10"/>
+                                        </div>
+                                        <div className="field">
+                                            <label htmlFor="rp-tds-sec">Section</label>
+                                            <input id="rp-tds-sec" className="input" maxLength={10} value={draft.tdsSection} onChange={set("tdsSection")} placeholder="e.g. 194J"/>
+                                        </div>
+                                    </div>
+                                    <div className="field">
+                                        <label htmlFor="rp-tds-cert">Form 16A reference</label>
+                                        <input id="rp-tds-cert" className="input" maxLength={50} value={draft.tdsCertificateRef} onChange={set("tdsCertificateRef")} placeholder="Optional; can be added later"/>
+                                    </div>
+                                    <span className={styles.hint}>
+                                        {gross !== null
+                                            ? `Settles ${displayMoney(gross, "INR")} of the invoice (credited + TDS). `
+                                            : "The invoice is settled by what was credited plus the TDS. "}
+                                        {tdsSuggestionText(suggestion) ? `${tdsSuggestionText(suggestion)} ` : ""}
+                                        A rate only suggests the TDS; enter the amount actually deducted.
+                                        {tdsDefaultNote ? ` ${tdsDefaultNote}` : ""}
+                                    </span>
+                                </>
+                            )}
                         </div>
                     )}
                     <div className="field">

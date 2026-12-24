@@ -13,13 +13,13 @@ import {useMessage} from "../../contexts/MessageContext";
 import useModalA11y from "../../hooks/useModalA11y";
 import ownStyles from "./CustomerManager.module.scss";
 import CustomerDialog from "./CustomerDialog";
-import {customerDefaultsPayload, rateText} from "../../utils/sellerProfile";
+import {changedTdsBase, changedTdsDefaults, customerDefaultsPayload, customerTdsDefaultsPayload, rateText, tdsBaseFormValue} from "../../utils/sellerProfile";
 import {INVOICE_CURRENCIES} from "../../utils/currencySymbol";
 import CustomerDetailModal from "./CustomerDetailModal";
 import {initials, pctLabel, shareOfPaid} from "../../utils/freelanceDashboardView";
 
 // ak-mv9b: billing defaults ride on the customer form.
-const EMPTY_FORM = {name: "", email: "", company: "", address: "", phone: "", defaultRate: "", defaultCurrency: ""};
+const EMPTY_FORM = {name: "", email: "", company: "", address: "", phone: "", defaultRate: "", defaultCurrency: "", defaultTdsRate: "", defaultTdsSection: "", defaultTdsBase: "taxable" as "taxable" | "gross"};
 
 /** A 400's client-safe {error} sentence (e.g. a bad default rate), else the fallback. */
 const serverErrorText = (error: unknown, fallback: string): string => {
@@ -165,6 +165,12 @@ const CustomerManager = () => {
             setPayload({type: "error", message: defaults.error});
             return;
         }
+        // ak-kb2h: default TDS (prefilled on this customer's INR payments).
+        const tdsDefaults = customerTdsDefaultsPayload(formData.defaultTdsRate, formData.defaultTdsSection);
+        if (!tdsDefaults.ok) {
+            setPayload({type: "error", message: tdsDefaults.error});
+            return;
+        }
         try {
             setLoading(true);
             const result = await createCustomer({
@@ -174,6 +180,8 @@ const CustomerManager = () => {
                 address: formData.address,
                 phone: formData.phone,
                 ...defaults.value,
+                ...tdsDefaults.value,
+                defaultTdsBase: formData.defaultTdsBase,
             });
             resetForm();
             setPayload({type: "success", message: result.message});
@@ -196,6 +204,12 @@ const CustomerManager = () => {
             setPayload({type: "error", message: defaults.error});
             return;
         }
+        // ak-kb2h: default TDS (prefilled on this customer's INR payments).
+        const tdsDefaults = customerTdsDefaultsPayload(formData.defaultTdsRate, formData.defaultTdsSection);
+        if (!tdsDefaults.ok) {
+            setPayload({type: "error", message: tdsDefaults.error});
+            return;
+        }
         try {
             setLoading(true);
             const result = await updateCustomer(editingCustomer.id, {
@@ -205,6 +219,8 @@ const CustomerManager = () => {
                 address: formData.address,
                 phone: formData.phone,
                 ...defaults.value,
+                ...changedTdsDefaults(tdsDefaults.value, editingCustomer),
+                ...changedTdsBase(formData.defaultTdsBase, editingCustomer),
             });
             resetForm();
             setPayload({type: "success", message: result.message});
@@ -255,6 +271,9 @@ const CustomerManager = () => {
             phone: customer.phone || "",
             defaultRate: rateText(customer.defaultRate),
             defaultCurrency: customer.defaultCurrency || "",
+            defaultTdsRate: rateText(customer.defaultTdsRate),
+            defaultTdsSection: customer.defaultTdsSection || "",
+            defaultTdsBase: tdsBaseFormValue(customer.defaultTdsBase),
         });
         setDialogMode("edit");
     };

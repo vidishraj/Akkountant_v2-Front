@@ -3,6 +3,12 @@
 // The server converts to INR and recomputes the invoice status; the FE
 // never computes either.
 import {readBankRefInput} from "./bankReference";
+//
+// ak-kb2h (BE ak-q2f6, amended): TDS on INR payments. With TDS, the FE sends
+// what the bank credited (`bankCredit`) and the TDS actually deducted
+// (`tdsAmount`); the server records the gross (their sum) as the settled amount.
+// A rate only suggests the TDS; the FE never derives the stored TDS from it.
+import {displayMoney} from "./currencySymbol";
 
 export interface PaymentDraft {
     amount: string;       // as typed
@@ -13,11 +19,27 @@ export interface PaymentDraft {
     note: string;
     /** ak-ehv8: optional shared bank reference ("" = none). */
     bankReference?: string;
+    /** ak-kb2h (q2f6 amend): TDS deducted by the payer (INR payments only).
+     *  With TDS on, `amount` is what the bank credited and `tdsAmount` the
+     *  TDS actually deducted (as on 26AS); the gross settled is their sum. */
+    tdsOn?: boolean;
+    tdsAmount?: string;    // INR, as typed
+    tdsRate?: string;      // percent, optional; informational / prefill only
+    tdsSection?: string;
+    tdsCertificateRef?: string;
 }
 
 export interface PaymentRequest {
     nonce: string;
-    amount: number;
+    /** Gross. Absent when `bankCredit` is given (exactly one of them). */
+    amount?: number;
+    bankCredit?: number;
+    /** INR TDS actually deducted (q2f6 amend); gross = bankCredit + tdsAmount on the server. */
+    tdsAmount?: number;
+    /** Informational only: the server never computes from it. */
+    tdsRate?: number;
+    tdsSection?: string;
+    tdsCertificateRef?: string;
     currency: string;
     receivedDate: string;
     inrAmount?: number;
@@ -36,6 +58,17 @@ export function buildPaymentRequest(d: PaymentDraft, nonce: string, today: strin
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d.receivedDate)) return {ok: false, error: "Pick the date it was received"};
     if (d.receivedDate > today) return {ok: false, error: "The received date can't be in the future"};
     const body: PaymentRequest = {nonce, amount, currency, receivedDate: d.receivedDate};
+    // Review m1: TDS is INR-only; a stale tdsOn on a non-INR draft (fields
+    // hidden) is ignored rather than blocking the save with a hidden error.
+    if (d.tdsOn && currency === "INR") {
+        const tds = readTdsFields(d, currency, amount);
+        if (!tds.ok) return tds;
+        if (tds.value) {
+            // TDS mode: bankCredit + tdsAmount, never amount (BE 400s on both).
+            delete body.amount;
+            Object.assign(body, {bankCredit: amount}, tds.value);
+        }
+    }
     if (d.inrAmount.trim()) {
         const inr = Number(d.inrAmount);
         if (!Number.isFinite(inr) || inr <= 0) return {ok: false, error: "INR received must be a positive number"};
@@ -50,6 +83,141 @@ export function buildPaymentRequest(d: PaymentDraft, nonce: string, today: strin
     return {ok: true, body};
 }
 
+// ── TDS fields (BE ak-q2f6 freelanceTds.parse_*) ──────────────────────────
+export const TDS_SECTION_RE = /^[A-Za-z0-9()]{1,10}$/;
+
+/** "10" / "7.5" → 10 / 7.5: 0 < r < 100, at most 2 decimals. */
+export function parseTdsRate(text: string): {ok: true; value: number} | {ok: false; error: string} {
+    const t = (text || "").trim();
+    if (!/^\d{1,2}(\.\d{1,2})?$/.test(t)) return {ok: false, error: "TDS rate must be a percent like 10 or 7.5 (at most 2 decimals)"};
+    const r = Number(t);
+    if (!(r > 0 && r < 100)) return {ok: false, error: "TDS rate must be above 0 and below 100"};
+    return {ok: true, value: r};
+}
+
+/** "1000" / "1000.5" → paise, at most 2 decimals; null when not money-shaped. */
+function toPaise(text: string): number | null {
+    const t = (text || "").trim();
+    if (!/^\d{1,12}(\.\d{1,2})?$/.test(t)) return null;
+    const [whole, frac = ""] = t.split(".");
+    return Number(whole) * 100 + Number((frac + "00").slice(0, 2));
+}
+
+type TdsWire = Pick<PaymentRequest, "tdsAmount" | "tdsRate" | "tdsSection" | "tdsCertificateRef">;
+
+/** null value = TDS of 0, i.e. a plain payment of the bank credit. */
+function readTdsFields(d: PaymentDraft, currency: string, credit: number):
+    {ok: true; value: TdsWire | null} | {ok: false; error: string} {
+    if (currency !== "INR") return {ok: false, error: "TDS applies to INR payments only"};
+    if (toPaise(String(credit)) === null) return {ok: false, error: "The bank credit can have at most 2 decimals"};
+    const tdsPaise = toPaise(d.tdsAmount ?? "");
+    if (tdsPaise === null) return {ok: false, error: "Enter the TDS deducted in rupees (at most 2 decimals), or 0"};
+    const section = (d.tdsSection ?? "").trim();
+    const cert = (d.tdsCertificateRef ?? "").trim();
+    if (tdsPaise === 0) {
+        if (section || cert) return {ok: false, error: "A TDS section or Form 16A reference needs a TDS amount above 0"};
+        return {ok: true, value: null};
+    }
+    const value: TdsWire = {tdsAmount: tdsPaise / 100};
+    if ((d.tdsRate ?? "").trim()) {
+        const rate = parseTdsRate(d.tdsRate ?? "");
+        if (!rate.ok) return rate;
+        value.tdsRate = rate.value;
+    }
+    if (section) {
+        if (!TDS_SECTION_RE.test(section)) return {ok: false, error: "TDS section must be up to 10 letters or digits (e.g. 194J)"};
+        value.tdsSection = section.toUpperCase();
+    }
+    if (cert) {
+        if (cert.length > 50) return {ok: false, error: "Form 16A reference is at most 50 characters"};
+        value.tdsCertificateRef = cert;
+    }
+    return {ok: true, value};
+}
+
+/**
+ * ak-kb2h (q2f6 per-client TDS base): the query for GET
+ * freelance/invoices/<id>/tds-suggestion, or null when the inputs can't give
+ * one. The SERVER computes the suggestion on the customer's base (before GST
+ * by default), so the FE never re-derives the invoice tax. A blank rate is
+ * omitted (the server then uses the customer's default rate).
+ */
+export function tdsSuggestionQuery(creditText: string, rateText: string): {bankCredit: string; tdsRate?: string} | null {
+    const credit = toPaise(creditText);
+    if (credit === null || credit <= 0) return null;
+    const q: {bankCredit: string; tdsRate?: string} = {bankCredit: (credit / 100).toFixed(2)};
+    if ((rateText || "").trim()) {
+        const r = parseTdsRate(rateText);
+        if (!r.ok) return null;
+        q.tdsRate = String(r.value);
+    }
+    return q;
+}
+
+export type TdsBase = "taxable" | "gross";
+
+export interface TdsSuggestion {
+    suggestedTds: number | null;
+    tdsRate: number | null;
+    tdsRateSource: "given" | "customer_default" | null;
+    tdsBase: TdsBase | null;
+}
+
+export function readTdsSuggestion(raw: unknown): TdsSuggestion | null {
+    if (!raw || typeof raw !== "object") return null;
+    const o = raw as Record<string, unknown>;
+    const src = o.tdsRateSource === "given" || o.tdsRateSource === "customer_default" ? o.tdsRateSource : null;
+    const base = o.tdsBase === "taxable" || o.tdsBase === "gross" ? o.tdsBase : null;
+    return {suggestedTds: numOrNull(o.suggestedTds), tdsRate: numOrNull(o.tdsRate), tdsRateSource: src, tdsBase: base};
+}
+
+/** The editable field's prefill ("10000.00"), or null for no suggestion. */
+export function suggestionFieldText(s: TdsSuggestion | null): string | null {
+    return s && s.suggestedTds !== null && s.suggestedTds >= 0 ? s.suggestedTds.toFixed(2) : null;
+}
+
+/** Hint under the TDS field, e.g. "Suggested ₹10,000.00 at 10% of the amount before GST (client default rate)." */
+export function tdsSuggestionText(s: TdsSuggestion | null): string | null {
+    if (!s || s.suggestedTds === null || s.tdsRate === null) return null;
+    const base = s.tdsBase === "gross" ? "the amount incl. GST" : "the amount before GST";
+    const src = s.tdsRateSource === "customer_default" ? " (client default rate)" : "";
+    return `Suggested ${displayMoney(s.suggestedTds, "INR")} at ${s.tdsRate}% of ${base}${src}.`;
+}
+
+/** Preview of the gross this payment settles (credit + TDS, exact in paise), or null. */
+export function tdsGrossPreview(creditText: string, tdsText: string): number | null {
+    const c = toPaise(creditText);
+    const t = toPaise(tdsText);
+    if (c === null || t === null || c <= 0) return null;
+    return (c + t) / 100;
+}
+
+/** ak-kb2h: the server's TDS on a payment (read shape), or null. */
+export interface PaymentTds {
+    rate: number | null;
+    amountInr: number | null;
+    section: string | null;
+    certificateRef: string | null;
+}
+
+const numOrNull = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const strOrNull = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v : null);
+
+export function readPaymentTds(raw: unknown): PaymentTds | null {
+    if (!raw || typeof raw !== "object") return null;
+    const o = raw as Record<string, unknown>;
+    return {rate: numOrNull(o.rate), amountInr: numOrNull(o.amountInr), section: strOrNull(o.section), certificateRef: strOrNull(o.certificateRef)};
+}
+
+/** "TDS ₹1,000.00 (10% · 194J) · ₹9,000.00 credited", from the server's figures only. */
+export function tdsLineText(tds: PaymentTds | null, bankCreditInr: number | null): string | null {
+    if (!tds) return null;
+    const amt = tds.amountInr !== null ? displayMoney(tds.amountInr, "INR") : "—";
+    const bits = [tds.rate !== null ? `${tds.rate}%` : null, tds.section].filter(Boolean).join(" · ");
+    const credited = bankCreditInr !== null ? ` · ${displayMoney(bankCreditInr, "INR")} credited` : "";
+    return `TDS ${amt}${bits ? ` (${bits})` : ""}${credited}`;
+}
+
 export interface PaymentOutcome {
     tone: "success" | "error" | "info";
     message: string;
@@ -62,16 +230,18 @@ export interface PaymentOutcome {
 export function paymentOutcome(status: number | undefined, body: unknown, invoiceNo: string): PaymentOutcome {
     const b = (body && typeof body === "object" ? body : {}) as {
         duplicate?: unknown; error?: unknown; error_code?: unknown;
-        payment?: {fxApproximate?: unknown}; invoice?: {status?: unknown};
+        payment?: {fxApproximate?: unknown; tds?: unknown; bankCreditInr?: unknown}; invoice?: {status?: unknown};
     };
     if (status === 200 || status === 201) {
         const st = typeof b.invoice?.status === "string" ? b.invoice.status.replace(/_/g, " ") : null;
         const approx = b.payment?.fxApproximate === true
             ? " INR is approximate (today's rate); enter the INR received for an exact figure."
             : "";
+        // ak-kb2h: the TDS line comes from the server's figures, never computed here.
+        const tdsLine = tdsLineText(readPaymentTds(b.payment?.tds), numOrNull(b.payment?.bankCreditInr));
         return {
             tone: "success",
-            message: `${b.duplicate === true ? "Already recorded" : "Payment recorded"} for ${invoiceNo}${st ? ` · now ${st}` : ""}.${approx}`,
+            message: `${b.duplicate === true ? "Already recorded" : "Payment recorded"} for ${invoiceNo}${st ? ` · now ${st}` : ""}.${tdsLine ? ` ${tdsLine}.` : ""}${approx}`,
             done: true,
             newNonce: false,
         };
@@ -89,6 +259,8 @@ export function paymentOutcome(status: number | undefined, body: unknown, invoic
             return {tone: "error", message: "Exchange-rate service is down. Enter the INR received, or try again shortly.", done: false, newNonce: false};
         case "NOT_FOUND":
             return {tone: "error", message: `${invoiceNo} wasn't found. It may have been deleted.`, done: true, newNonce: false};
+        case "TDS_UNAVAILABLE":
+            return {tone: "error", message: err || "TDS can't be recorded on the server yet. Record the payment without TDS, or try later.", done: false, newNonce: false};
         case "VALIDATION":
             return {tone: "error", message: err || "Some fields are invalid.", done: false, newNonce: false};
     }

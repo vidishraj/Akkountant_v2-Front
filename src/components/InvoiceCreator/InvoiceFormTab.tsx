@@ -19,6 +19,7 @@ import TemplateDropdown from './TemplateDropdown';
 import {fillFromLastInvoice, latestInvoice, recalcInvoice} from '../../utils/invoiceFill';
 import formStyles from './InvoiceForm.module.scss';
 import {INVOICE_CURRENCIES, currencyOptionLabel, formatMoney} from '../../utils/currencySymbol';
+import {invoiceSaveErrorText} from '../../utils/invoicePayload';
 import {
     MAX_CUSTOM_FIELDS,
     applySellerProfile,
@@ -623,13 +624,9 @@ const InvoiceFormTab = ({
         } catch (err) {
             // ak-0und / BE ak-dxh0: with 2+ payments a changed legacy payment
             // is refused (409 PAYMENTS_EDIT_CONFLICT) rather than dropped.
-            const code = (err as {response?: {data?: {error_code?: unknown}}})?.response?.data?.error_code;
-            setPayload({
-                type: 'error',
-                message: code === 'PAYMENTS_EDIT_CONFLICT'
-                    ? 'This invoice has several payments, so its payment details can\'t be edited here. Record each payment with "Record payment" instead.'
-                    : `Failed to ${isEditMode ? 'update' : 'create'} invoice`,
-            });
+            // ak-kb2h: + 409 PAYMENT_HAS_TDS and the BE's VALIDATION text (inrCredited).
+            const data = (err as {response?: {data?: {error_code?: unknown; error?: unknown}}})?.response?.data;
+            setPayload({type: 'error', message: invoiceSaveErrorText(data?.error_code, data?.error, isEditMode)});
         } finally {
             setLoading(false);
         }
@@ -1003,6 +1000,13 @@ const InvoiceFormTab = ({
                                     <label htmlFor="pay-amt">Amount Received *</label>
                                     <input id="pay-amt" className={`input ${fieldErr('amount received') ? formStyles.inputError : ''}`} type="number" value={formData.payment?.amountReceived || 0} onChange={e => updateField('payment.amountReceived', parseFloat(e.target.value) || 0)} min={0} step="0.01"/>
                                 </div>
+                                {formData.currency !== 'INR' && (
+                                    // ak-kb2h (BE ak-dbm3): cash basis — what the bank credited, never today's rate.
+                                    <div className="field">
+                                        <label htmlFor="pay-inr">INR credited</label>
+                                        <input id="pay-inr" className="input" type="number" min={0} step="0.01" inputMode="decimal" placeholder="What the bank credited" value={formData.payment?.inrCredited ?? ''} onChange={e => updateField('payment.inrCredited', e.target.value === '' ? undefined : parseFloat(e.target.value))}/>
+                                    </div>
+                                )}
                                 <div className="field">
                                     <label htmlFor="pay-date">Payment Date</label>
                                     <input id="pay-date" className="input" type="date" value={formData.payment?.paymentDate || ''} onChange={e => updateField('payment.paymentDate', e.target.value)}/>

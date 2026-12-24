@@ -12,6 +12,7 @@
 //   from it; GET marks those fields reserved:true and they don't count
 //   toward the 8-field cap.
 
+import {parseTdsRate, TDS_SECTION_RE} from "./recordPayment";
 import type {CustomField, InvoiceData} from "./interfaces.ts";
 
 export interface SellerProfile {
@@ -243,3 +244,44 @@ export function customerDefaultsPayload(
 /** Text for the rate input from a stored default (null → ""). */
 export const rateText = (rate: number | null | undefined): string =>
     typeof rate === "number" && Number.isFinite(rate) ? String(rate) : "";
+
+/**
+ * ak-kb2h (BE ak-q2f6): customer form → defaultTdsRate / defaultTdsSection.
+ * Blank clears (null). The rate is a percent 0 < r < 100 (2dp); a section
+ * needs a rate (it means nothing alone) and is up to 10 letters/digits.
+ */
+export function customerTdsDefaultsPayload(
+    rateText: string,
+    section: string,
+): {ok: true; value: {defaultTdsRate: number | null; defaultTdsSection: string | null}} | {ok: false; error: string} {
+    const t = (rateText || "").trim();
+    const sec = (section || "").trim();
+    if (!t) {
+        if (sec) return {ok: false, error: "Add a default TDS rate for the section, or clear the section"};
+        return {ok: true, value: {defaultTdsRate: null, defaultTdsSection: null}};
+    }
+    const r = parseTdsRate(t);
+    if (!r.ok) return {ok: false, error: `Default ${r.error.charAt(0).toLowerCase()}${r.error.slice(1)}`};
+    if (sec && !TDS_SECTION_RE.test(sec)) return {ok: false, error: "Default TDS section must be up to 10 letters or digits (e.g. 194J)"};
+    return {ok: true, value: {defaultTdsRate: r.value, defaultTdsSection: sec ? sec.toUpperCase() : null}};
+}
+
+/** Review n2: the customer's TDS defaults for an UPDATE, only when they changed ({} otherwise). */
+export function changedTdsDefaults(
+    value: {defaultTdsRate: number | null; defaultTdsSection: string | null},
+    original: {defaultTdsRate?: number | null; defaultTdsSection?: string | null},
+): Partial<{defaultTdsRate: number | null; defaultTdsSection: string | null}> {
+    const same = value.defaultTdsRate === (original.defaultTdsRate ?? null)
+        && value.defaultTdsSection === (original.defaultTdsSection ?? null);
+    return same ? {} : value;
+}
+
+/** ak-kb2h (q2f6 per-client TDS base): the form value ("taxable" unless "gross"). */
+export function tdsBaseFormValue(v: unknown): "taxable" | "gross" {
+    return typeof v === "string" && v.toLowerCase() === "gross" ? "gross" : "taxable";
+}
+
+/** {defaultTdsBase} for an UPDATE only when it changed ({} otherwise); unset on the customer reads as taxable. */
+export function changedTdsBase(form: "taxable" | "gross", original: {defaultTdsBase?: string | null}): {defaultTdsBase?: "taxable" | "gross"} {
+    return form === tdsBaseFormValue(original.defaultTdsBase) ? {} : {defaultTdsBase: form};
+}

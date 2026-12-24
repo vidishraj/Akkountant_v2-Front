@@ -1119,3 +1119,24 @@ export async function markInvoiceSigned(
         return {warning: signedMarkErrorCopy(code)};
     }
 }
+
+/** ak-kb2h (BE ak-q2f6 + ak-dbm3): one Indian FY's income summary, JSON (GET /freelance/reports/fy-summary). */
+export async function fetchFySummary(fy?: number): Promise<unknown> {
+    const params: Record<string, string> = {format: 'json'};
+    if (fy !== undefined) params.fy = String(fy);
+    const response = await queueRequest(() =>
+        axios.get('freelance/reports/fy-summary', withRequestId('api/freelance/reports/fy-summary', withCacheCleared({params})))
+    );
+    return response.data;
+}
+
+/** ak-kb2h (BE ak-q2f6 per-client TDS base): suggested TDS for a bank credit on an invoice (read-only pre-fill). */
+export async function fetchTdsSuggestion(invoiceId: string, query: {bankCredit: string; tdsRate?: string}): Promise<unknown> {
+    const params: Record<string, string> = {bankCredit: query.bankCredit};
+    if (query.tdsRate !== undefined) params.tdsRate = query.tdsRate;
+    const response = await queueRequest(() =>
+        axios.get(`freelance/invoices/${encodeURIComponent(invoiceId)}/tds-suggestion`,
+            withRequestId(`api/freelance/invoices/${invoiceId}/tds-suggestion`, withCacheCleared({params})))
+    );
+    return response.data;
+}

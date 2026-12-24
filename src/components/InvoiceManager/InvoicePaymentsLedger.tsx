@@ -9,6 +9,7 @@ import {
     isOverpaid,
     overpaidMayBeFxDrift,
     paymentAmountText,
+    paymentTdsText,
     readLedgerSummary,
     undoBody,
     undoErrorMessage,
@@ -222,6 +223,10 @@ const InvoicePaymentsLedger = ({invoiceNumber, refreshKey, onRecord, onChanged}:
                                 <li key={p.id} className={ownStyles.ledgerRow}>
                                     <div className={ownStyles.ledgerMain}>
                                         <span className={ownStyles.ledgerAmount}>{paymentAmountText(p)}</span>
+                                        {/* ak-kb2h: TDS withheld + what reached the bank (server figures). */}
+                                        {paymentTdsText(p) && (
+                                            <span className={ownStyles.ledgerMeta}>{paymentTdsText(p)}</span>
+                                        )}
                                         <span className={ownStyles.ledgerMeta}>
                                             {dayLabel(p.receivedDate) ?? "Date unknown"}
                                             {p.method ? ` · ${p.method}` : ""}

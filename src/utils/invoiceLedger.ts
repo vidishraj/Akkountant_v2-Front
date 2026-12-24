@@ -14,6 +14,7 @@
 // ak-glom: on-screen ledger / ageing text honours the app-wide Hide amounts
 // switch (displayMoney); numeric payloads (undoBody) are untouched.
 import {displayMoney} from "./currencySymbol";
+import {readPaymentTds, tdsLineText, type PaymentTds} from "./recordPayment";
 
 export interface LedgerPayment {
     id: string;
@@ -29,6 +30,10 @@ export interface LedgerPayment {
     notes: string | null;
     /** ak-ehv8 (BE ak-elax): shared bank reference; null = none. */
     bankReference: string | null;
+    /** ak-kb2h (BE ak-q2f6): TDS withheld on this (gross) payment, or null. */
+    tds: PaymentTds | null;
+    /** inrAmount − TDS, from the server (never computed here). */
+    bankCreditInr: number | null;
 }
 
 export interface LedgerSummary {
@@ -69,6 +74,8 @@ function readPayment(raw: unknown): LedgerPayment | null {
         method: str(o.method),
         notes: str(o.notes),
         bankReference: str(o.bankReference),
+        tds: readPaymentTds(o.tds),
+        bankCreditInr: num(o.bankCreditInr),
     };
 }
 
@@ -133,6 +140,14 @@ export function paymentAmountText(p: LedgerPayment): string {
     const rate = p.fxRate !== null ? ` @ ${p.fxRate.toFixed(4)}` : "";
     const src = p.fxRateSource ? ` (${p.fxRateSource})` : "";
     return `${orig} · ${inr}${rate}${src}`;
+}
+
+/** ak-kb2h: "TDS ₹1,000.00 (10% · 194J) · ₹9,000.00 credited · Form 16A ABC123",
+ *  or null for a payment with no TDS. The amount line above stays GROSS. */
+export function paymentTdsText(p: LedgerPayment): string | null {
+    const base = tdsLineText(p.tds, p.bankCreditInr);
+    if (!base) return null;
+    return p.tds?.certificateRef ? `${base} · Form 16A ${p.tds.certificateRef}` : base;
 }
 
 /**

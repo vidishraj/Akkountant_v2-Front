@@ -55,6 +55,7 @@ import styles from "../../pages/Freelance/Freelance.module.scss";
 import ownStyles from "./FreelanceDashboard.module.scss";
 import {draftCommand} from "../../utils/agentDraft";
 import ReceivablesAgeing from "./ReceivablesAgeing";
+import FyIncomeCard from "./FyIncomeCard";
 import {formatPdfMoney} from "../../utils/currencySymbol";
 import {isMoneyMasked, MONEY_DIGITS_MASK} from "../WealthDigest/formatters.ts";
 import {useAmountsHidden} from "../../contexts/PrivacyContext";
@@ -995,6 +996,7 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
                 <aside className={ownStyles.aside}>
                     {/* ak-eke8 (BE ak-metr): unpaid invoices by days past due. */}
                     <ReceivablesAgeing refreshKey={ageingRefresh}/>
+                    <FyIncomeCard refreshKey={ageingRefresh}/>
                     <div className={ownStyles.sideCard}>
                         <span className={ownStyles.sideTitle}>Client Distribution (INR)</span>
                         {clients.length === 0 ? (

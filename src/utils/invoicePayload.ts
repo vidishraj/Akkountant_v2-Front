@@ -70,12 +70,67 @@ export function invoiceWirePayload(invoiceData: InvoiceData): InvoiceData {
                           fxRate: _fr,
                           fxRateSource: _fs,
                           convertedAt: _ca,
+                          inrCredited: _ic,
                           ...paymentRest
                       } = payment;
-                      void _oa; void _oc; void _in; void _fr; void _fs; void _ca;
-                      return paymentRest;
+                      void _oa; void _oc; void _in; void _fr; void _fs; void _ca; void _ic;
+                      // ak-kb2h (BE ak-dbm3): only with a typed INR credited does
+                      // the payment carry originalAmount + originalCurrency (the
+                      // BE needs them; an amount-only payload may be an echo).
+                      const credited = inrCreditedWire(payment, rest.currency);
+                      return credited ? {...paymentRest, ...credited} : paymentRest;
                   })(),
               }
             : {}),
     } as InvoiceData;
+}
+
+// ── ak-kb2h (BE ak-dbm3): "INR credited" on the invoice form ─────────────
+
+const finitePos = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0;
+
+/**
+ * The payment's amount in the invoice's own currency for the inrCredited
+ * write. The form's `amountReceived` reads back as the stored INR (alias);
+ * while it still equals that INR, the payment's own originalAmount is the
+ * amount. Once the user typed a new amount, that typed amount is it (the BE
+ * reads an amount-only `amountReceived` in the invoice currency).
+ */
+export function formPaymentOriginal(
+    payment: InvoiceData["payment"] | null | undefined,
+    currency: string,
+): number | null {
+    if (!payment) return null;
+    const typed = Number(payment.amountReceived);
+    const sameCur = (payment.originalCurrency || "").toUpperCase() === currency.toUpperCase();
+    if (finitePos(payment.originalAmount) && sameCur && finitePos(payment.inrAmount)
+        && Number.isFinite(typed) && Math.abs(typed - payment.inrAmount) < 0.005) {
+        return payment.originalAmount;
+    }
+    return Number.isFinite(typed) && typed > 0 ? typed : null;
+}
+
+/** {inrCredited, originalAmount, originalCurrency} for a foreign-currency
+ *  payment with a typed INR credited; null otherwise (nothing extra sent). */
+export function inrCreditedWire(
+    payment: InvoiceData["payment"] | null | undefined,
+    currency: string | null | undefined,
+): {inrCredited: number; originalAmount: number; originalCurrency: string} | null {
+    const cur = (currency || "INR").toUpperCase();
+    if (!payment || cur === "INR" || !finitePos(payment.inrCredited)) return null;
+    const original = formPaymentOriginal(payment, cur);
+    if (original === null) return null;
+    return {inrCredited: Math.round(payment.inrCredited * 100) / 100, originalAmount: original, originalCurrency: cur};
+}
+
+/** ak-kb2h: the invoice save error for the form (BE error_code → text). */
+export function invoiceSaveErrorText(code: unknown, serverText: unknown, isEdit: boolean): string {
+    if (code === "PAYMENTS_EDIT_CONFLICT") {
+        return 'This invoice has several payments, so its payment details can\'t be edited here. Record each payment with "Record payment" instead.';
+    }
+    if (code === "PAYMENT_HAS_TDS") {
+        return "This payment has TDS, so its amount can't be changed here. Undo it in Payments and record it again.";
+    }
+    if (code === "VALIDATION" && typeof serverText === "string" && serverText.trim()) return serverText;
+    return `Failed to ${isEdit ? "update" : "create"} invoice`;
 }

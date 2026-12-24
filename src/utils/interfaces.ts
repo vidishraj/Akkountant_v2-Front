@@ -418,6 +418,9 @@ export interface PaymentInfo {
     fxRate?: number;              // 1 originalCurrency → fxRate INR
     fxRateSource?: string;        // e.g. "openexchangerates"
     convertedAt?: string;         // ISO 8601 UTC — when the rate was captured
+    /** ak-kb2h (BE ak-dbm3): FE-only, as typed — the INR the bank credited
+     *  for a foreign-currency payment. Never in a read shape. */
+    inrCredited?: number;
 }
 
 export interface CustomField {
@@ -579,6 +582,11 @@ export interface Customer {
     /** ak-mv9b (BE ak-oeb5): per-customer billing defaults; null = none. */
     defaultRate?: number | null;
     defaultCurrency?: string | null;
+    /** ak-kb2h (BE ak-q2f6): TDS the customer usually deducts; null = none. */
+    defaultTdsRate?: number | null;
+    defaultTdsSection?: string | null;
+    /** ak-kb2h (q2f6): TDS base for the suggestion; reads always give one ("taxable" = before GST, the default). */
+    defaultTdsBase?: "taxable" | "gross" | null;
     totalEarnings: number;
     projectCount: number;
     lastInvoiceDate?: string;
@@ -655,6 +663,11 @@ export interface CreateCustomerRequest {
     /** ak-mv9b (BE ak-oeb5): omit = keep; null = clear. */
     defaultRate?: number | null;
     defaultCurrency?: string | null;
+    /** ak-kb2h (BE ak-q2f6): omit = keep; null = clear. */
+    defaultTdsRate?: number | null;
+    defaultTdsSection?: string | null;
+    /** ak-kb2h (q2f6): TDS base for the suggestion; reads always give one ("taxable" = before GST, the default). */
+    defaultTdsBase?: "taxable" | "gross" | null;
 }
 
 export interface CreateCustomerResponse {
@@ -671,6 +684,11 @@ export interface UpdateCustomerRequest {
     /** ak-mv9b (BE ak-oeb5): omit = keep; null = clear. */
     defaultRate?: number | null;
     defaultCurrency?: string | null;
+    /** ak-kb2h (BE ak-q2f6): omit = keep; null = clear. */
+    defaultTdsRate?: number | null;
+    defaultTdsSection?: string | null;
+    /** ak-kb2h (q2f6): TDS base for the suggestion; reads always give one ("taxable" = before GST, the default). */
+    defaultTdsBase?: "taxable" | "gross" | null;
 }
 
 export interface UpdateCustomerResponse {
