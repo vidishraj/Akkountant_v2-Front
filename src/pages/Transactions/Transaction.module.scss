@@ -1115,6 +1115,12 @@ $dock-w: 380px;
     color: var(--color-neutral-500);
 }
 
+/* ak-h28x: a reload is running over the figures on screen. */
+.heroBusy {
+    opacity: 0.6;
+    transition: opacity 120ms ease;
+}
+
 .heroFlowHint {
     font-size: 11px;
     color: var(--color-neutral-500);

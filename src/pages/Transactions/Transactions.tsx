@@ -13,7 +13,7 @@ import {
     retryStatementEmail,
 } from "../../services/transactionService.ts";
 import {useSearchParams} from "react-router-dom";
-import {NET_FLOW_HINT, periodLabel} from "../../utils/netFlowLabel.ts";
+import {NET_FLOW_HINT} from "../../utils/netFlowLabel.ts";
 import {balanceText, moneyInAccountsView, type MoneyInAccountsView} from "../../utils/moneyInAccounts.ts";
 import {refreshStatementAttention, useStatementAttention} from "../../services/statementAttentionStore.ts";
 import {StatementAttentionPanel, StatementRetryActions} from "../../components/StatementAttention/StatementAttention.tsx";
@@ -57,6 +57,7 @@ import {useAmountsHidden} from "../../contexts/PrivacyContext.tsx";
 import useMenuKeyboard from "../../hooks/useMenuKeyboard.ts";
 import {menuAlign, type MenuAlign} from "../../utils/menuAlign.ts";
 import {fileDeletedMessage} from "../../utils/fileDeleteMessage.ts";
+import {ledgerScope, ledgerView, shownScope, UNKNOWN_FIGURE, type LedgerFetch, type LedgerScope} from "../../utils/ledgerLoad.ts";
 
 /**
  * FE-8 (ak-ko52) Transactions page — Nocturne-native shell.
@@ -727,7 +728,20 @@ const Transactions = () => {
     // The page reserves the docked panel's width while it is open.
     const detailDocked = isWide && detailTx !== null;
 
+    // ak-h28x: the filter context starts at zeros, so totals and the row
+    // count are only shown once a load for this mount has landed.
+    const [ledgerFetch, setLedgerFetch] = useState<LedgerFetch>("loading");
+    const [ledgerEverLoaded, setLedgerEverLoaded] = useState(false);
+    // Only the latest request may settle the state (a slow older page or
+    // filter response must not overwrite a newer one).
+    const ledgerSeq = useRef(0);
+    // m2: the filters of the load whose figures are on screen (labels them).
+    const [loadedScope, setLoadedScope] = useState<LedgerScope | null>(null);
+
     const refreshTransactions = useCallback(() => {
+        const seq = ++ledgerSeq.current;
+        const requestScope = ledgerScope(state);
+        setLedgerFetch("loading");
         const requestBody = {
             Page: state.page + 1,
             Filter: {
@@ -752,6 +766,7 @@ const Transactions = () => {
 
         fetchTransactions(requestBody)
             .then((result) => {
+                if (seq !== ledgerSeq.current) return;
                 dispatch({
                     type: "SET_TRANSACTIONS",
                     payload: {
@@ -772,8 +787,13 @@ const Transactions = () => {
                     },
                 });
                 dispatch({type: "SET_TRANSACTION_COUNT", payload: result.total_count});
+                setLedgerFetch("ready");
+                setLedgerEverLoaded(true);
+                setLoadedScope(requestScope);
             })
             .catch((error) => {
+                if (seq !== ledgerSeq.current) return;
+                setLedgerFetch("failed");
                 setPayload({
                     type: "error",
                     message: "Failed to load transactions. Please try again!",
@@ -917,6 +937,9 @@ const Transactions = () => {
     const credit = state.transactions.credits;
     const debit = state.transactions.debits;
     const net = state.transactions.net;
+    // ak-h28x: not loaded yet / failed → "—", never the context's initial zeros.
+    const ledger = ledgerView(ledgerFetch, ledgerEverLoaded);
+    const known = ledger.totalsKnown;
     // ak-ops3: "Own transfers excluded · ₹X in / ₹Y out" (null = none / not reported).
     const transfersNote = transfersExcludedText(state.transactions.transfers ?? null, formatCurrency);
 
@@ -938,7 +961,6 @@ const Transactions = () => {
             live = false;
         };
     }, []);
-    const period = periodLabel(state.month, state.startDate, state.endDate);
 
     // ak-0dgh: the drawer owns its a11y (focus trap, Esc, backdrop).
     const closeDetail = useCallback(() => setDetailTx(null), []);
@@ -994,17 +1016,13 @@ const Transactions = () => {
 
     // ak-f5vf: scope note beside the tiles ("Totals follow the filters
     // above"). Names the active scope so the totals are never ambiguous.
-    const sourceScope = state.source === "statement"
-        ? " · statements only"
-        : state.source === "email"
-            ? " · emails only"
-            : "";
-    // ak-0ziu: the period is always named (this month by default).
-    const scopeLabel = `${state.searchTerm || state.bank ? "Filtered view" : "All accounts"} · ${period}${sourceScope}`;
-    // ak-61kk: under source "All" the BE sums statement rows AND email-alert
-    // rows; a transaction that arrived both ways is counted twice. The values
-    // are shown as-is (BE-authoritative) but labelled, never silently.
-    const mayDoubleCount = state.source === "all";
+    // ak-61kk: under source "All" a transaction that arrived both by statement
+    // and email alert is counted twice; shown as-is (BE-authoritative) but labelled.
+    // ak-h28x (m2): figures on screen carry the labels of the load that produced
+    // them; filters still being edited / loaded show "Updating…" instead.
+    const currentScope = ledgerScope(state);
+    const {period, scopeLabel, mayDoubleCount} = shownScope(known, loadedScope, currentScope);
+    const scopePending = known && (ledger.busy || (loadedScope !== null && loadedScope.scopeLabel !== currentScope.scopeLabel));
     const doubleCountTitle = "Includes email alerts: a transaction that also appears on a statement is counted twice.";
     const doubleCountTag = mayDoubleCount ? (
         <span className={style.heroCaution} title={doubleCountTitle}>may double-count</span>
@@ -1060,37 +1078,57 @@ const Transactions = () => {
                         )}
                     </div>
                 )}
-                <div className={style.heroTile}>
+                <div className={`${style.heroTile} ${ledger.busy ? style.heroBusy : ""}`} aria-busy={ledger.busy}>
                     <span className={style.heroLabel}>Credit · in · {period}{doubleCountTag}</span>
-                    <span className={style.heroValue} style={{color: amountsHidden ? undefined : CLR_GAIN}}>
-                        {amountsHidden ? AMOUNT_MASK : `+₹${formatCompact(Math.abs(credit))}`}
-                    </span>
-                    <span className={style.heroSub} title={amountsHidden ? undefined : `₹${formatCurrency(Math.abs(credit))}`}>
-                        {amountsHidden ? AMOUNT_MASK : `₹${formatCurrency(Math.abs(credit))}`}
-                    </span>
+                    {known ? (
+                        <>
+                            <span className={style.heroValue} style={{color: amountsHidden ? undefined : CLR_GAIN}}>
+                                {amountsHidden ? AMOUNT_MASK : `+₹${formatCompact(Math.abs(credit))}`}
+                            </span>
+                            <span className={style.heroSub} title={amountsHidden ? undefined : `₹${formatCurrency(Math.abs(credit))}`}>
+                                {amountsHidden ? AMOUNT_MASK : `₹${formatCurrency(Math.abs(credit))}`}
+                            </span>
+                        </>
+                    ) : (
+                        <>
+                            <span className={`${style.heroValue} ${style.heroUnknown}`}>{UNKNOWN_FIGURE}</span>
+                            <span className={style.heroSub}>{ledgerFetch === "failed" ? "Couldn't load" : "Loading…"}</span>
+                        </>
+                    )}
                 </div>
-                <div className={style.heroTile}>
+                <div className={`${style.heroTile} ${ledger.busy ? style.heroBusy : ""}`} aria-busy={ledger.busy}>
                     <span className={style.heroLabel}>Debit · out · {period}{doubleCountTag}</span>
-                    <span className={style.heroValue} style={{color: amountsHidden ? undefined : CLR_LOSS}}>
-                        {amountsHidden ? AMOUNT_MASK : `−₹${formatCompact(Math.abs(debit))}`}
-                    </span>
-                    <span className={style.heroSub} title={amountsHidden ? undefined : `₹${formatCurrency(Math.abs(debit))}`}>
-                        {amountsHidden ? AMOUNT_MASK : `₹${formatCurrency(Math.abs(debit))}`}
-                    </span>
+                    {known ? (
+                        <>
+                            <span className={style.heroValue} style={{color: amountsHidden ? undefined : CLR_LOSS}}>
+                                {amountsHidden ? AMOUNT_MASK : `−₹${formatCompact(Math.abs(debit))}`}
+                            </span>
+                            <span className={style.heroSub} title={amountsHidden ? undefined : `₹${formatCurrency(Math.abs(debit))}`}>
+                                {amountsHidden ? AMOUNT_MASK : `₹${formatCurrency(Math.abs(debit))}`}
+                            </span>
+                        </>
+                    ) : (
+                        <>
+                            <span className={`${style.heroValue} ${style.heroUnknown}`}>{UNKNOWN_FIGURE}</span>
+                            <span className={style.heroSub}>{ledgerFetch === "failed" ? "Couldn't load" : "Loading…"}</span>
+                        </>
+                    )}
                 </div>
                 <div className={style.heroScope}>
                     <span className={style.heroScopeLabel}>
                         <i className="ph ph-funnel" aria-hidden="true"/>
                         {scopeLabel}
                     </span>
-                    <span className={style.heroScopeNote}>Totals follow the filters above</span>
+                    <span className={style.heroScopeNote} role="status">
+                        {scopePending ? "Updating… totals are for the scope shown" : "Totals follow the filters above"}
+                    </span>
                     {/* ak-r4p7 / ak-phvh → ak-0ziu: net cash flow is secondary now (not a balance). */}
                     <span className={style.heroScopeNote} title={NET_FLOW_HINT}>
                         Net cash flow:{" "}
-                        {amountsHidden ? AMOUNT_MASK : signedMoney(net)}
-                        {" · "}{state.transactionCount.toLocaleString("en-IN")} rows
+                        {!known ? UNKNOWN_FIGURE : amountsHidden ? AMOUNT_MASK : signedMoney(net)}
+                        {" · "}{known ? state.transactionCount.toLocaleString("en-IN") : UNKNOWN_FIGURE} rows
                     </span>
-                    {transfersNote && (
+                    {known && transfersNote && (
                         <span
                             className={style.heroScopeNote}
                             title="Money moved between your own accounts (e.g. BOI sweep deposits) is neither spend nor income"
@@ -1150,7 +1188,22 @@ const Transactions = () => {
                 </button>
             </div>
 
-            {state.transactions.transaction.length === 0 ? (
+            {ledger.body === "loading" ? (
+                <div className={style.emptyPanel} role="status">
+                    <span className={style.emptyPrimary}>Loading transactions…</span>
+                </div>
+            ) : ledger.body === "failed" ? (
+                <div className={style.emptyPanel} role="alert">
+                    <span className={style.emptyPrimary}>Couldn't load transactions</span>
+                    <span className={style.emptySub}>
+                        Totals and rows are hidden until they load. Check your connection and retry.
+                    </span>
+                    <button type="button" className="btn btn-secondary" onClick={refreshTransactions}>
+                        <i className="ph ph-arrow-clockwise" aria-hidden="true"/>
+                        Retry
+                    </button>
+                </div>
+            ) : state.transactions.transaction.length === 0 ? (
                 <div className={style.emptyPanel}>
                     <span className={style.emptyPrimary}>No transactions found</span>
                     <span className={style.emptySub}>
@@ -1158,7 +1211,7 @@ const Transactions = () => {
                     </span>
                 </div>
             ) : (
-                <div className={style.txnScroll}>
+                <div className={`${style.txnScroll} ${ledger.busy ? style.heroBusy : ""}`} aria-busy={ledger.busy}>
                     <div
                         className={style.txnList}
                         role="grid"
@@ -1260,7 +1313,7 @@ const Transactions = () => {
                 </div>
             )}
 
-            <div className={style.paginationContainer}>
+            {known && <div className={style.paginationContainer}>
                 <NocturnePager
                     page={state.page}
                     count={state.transactionCount}
@@ -1269,7 +1322,7 @@ const Transactions = () => {
                     onRowsPerPageChange={(r) => dispatch({type: "SET_LIMIT", payload: r})}
                     rowsLabel="Rows per page"
                 />
-            </div>
+            </div>}
         </section>
     );
 
@@ -1290,7 +1343,7 @@ const Transactions = () => {
                 setDrawerState={() => setSidebarOpen(true)}
                 apply={refreshFileDetails}
             />
-            <FileSummary files={filteredFiles}/>
+            <FileSummary files={filteredFiles} transactionsKnown={known}/>
             <StatementAttentionPanel
                 attention={statementAttention}
                 busyIds={retrying}
@@ -1427,7 +1480,7 @@ const Transactions = () => {
                     transactionMode={transactionModeSelection}
                     onSet={setTransactionMode}
                     sub={transactionModeSelection
-                        ? `${state.transactionCount.toLocaleString("en-IN")} rows across ${optedBanks.length} ${optedBanks.length === 1 ? "account" : "accounts"}`
+                        ? `${known ? state.transactionCount.toLocaleString("en-IN") : UNKNOWN_FIGURE} rows across ${optedBanks.length} ${optedBanks.length === 1 ? "account" : "accounts"}`
                         : "Statement files ingested from Gmail and uploads"}
                 />
                 {transactionModeSelection && renderTransactionTop()}

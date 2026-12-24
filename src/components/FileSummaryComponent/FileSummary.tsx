@@ -13,9 +13,11 @@ import {FileDetails} from "../../utils/interfaces.ts";
  */
 interface FileSummaryProps {
     files?: FileDetails[];
+    /** ak-h28x: false while the ledger total is loading or failed → "—", not 0. */
+    transactionsKnown?: boolean;
 }
 
-const FileSummary: React.FC<FileSummaryProps> = ({files}) => {
+const FileSummary: React.FC<FileSummaryProps> = ({files, transactionsKnown = true}) => {
     const {state} = useFileFilterContext();
     const {state: filterState} = useFilterContext();
     const data = files ?? state.fileDetails;
@@ -38,7 +40,7 @@ const FileSummary: React.FC<FileSummaryProps> = ({files}) => {
             <div className={styles.total} title="Rows in the ledger's current view">
                 <i className="ph ph-receipt" aria-hidden="true"/>
                 <span className={styles.totalText}>
-                    <span className={styles.totalValue}>{filterState.transactionCount.toLocaleString("en-IN")}</span>
+                    <span className={styles.totalValue}>{transactionsKnown ? filterState.transactionCount.toLocaleString("en-IN") : "—"}</span>
                     <span className={styles.totalLabel}>Transactions</span>
                 </span>
             </div>
