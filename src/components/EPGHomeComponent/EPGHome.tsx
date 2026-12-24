@@ -10,11 +10,11 @@ import {fetchRates} from "../../services/investmentService.ts";
 import {useMessage} from "../../contexts/MessageContext.tsx";
 import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext.tsx";
 import AssetDetailShell, {type AssetAction, type HeroMetric} from "../AssetDetail/AssetDetailShell.tsx";
-import {sumRows, totalLabel} from "../../utils/epgTotals.ts";
+import {amountOrNull, sumRows, sumRowsOrNull, totalLabel} from "../../utils/epgTotals.ts";
 import {assetHeroGate} from "../../utils/portfolioTotals.ts";
 // ak-m49e: hero math moved (byte-identical) to a shared util so the
 // Investments landing cards show the same CAGR / Return as this page.
-import {deriveHero, getAccountAge} from "../../utils/epgHero.ts";
+import {deriveHero, epgInterestTiles, epgRowUnknownTitle, epgUnknownNote, getAccountAge} from "../../utils/epgHero.ts";
 import {epgReturnMetric} from "../../utils/serverInvestments.ts";
 import {formatCurrency, isMoneyMasked, moneyColorOrNeutral, moneyTone, signedMoney, signedMoneyOrDash} from "../WealthDigest/formatters.ts";
 import {formatDateString} from "../../utils/util.tsx";
@@ -61,12 +61,16 @@ type AssetKey = "epf" | "ppf" | "gold";
 interface EpgListRow {
     date: string;
     description?: string;
-    amount: number;
+    /** ak-m4k2 (BE ak-otmy): PPF accrual running balance is null from the first unknown month. */
+    amount: number | null;
     /** ak-rtwd: null when the gold rate is missing (BE ak-z5md row `priced: false`). */
     interest: number | null;
     quantity?: number;
     goldType?: string;
 }
+
+/** ak-m4k2: "₹1,234.00", or "—" when the amount is unknown. */
+const rupeesOrDash = (v: number | null): string => (v === null ? "—" : `₹${formatCurrency(v)}`);
 
 // Design `ADD` prompts — handed to the Investment Assistant, which asks for
 // confirmation before writing anything. EPF has no add flow in the design.
@@ -106,9 +110,16 @@ const ASSET_LABELS: Record<AssetKey, string> = {
 };
 
 type EpgTileInfo =
-    | {type: "interest"; depositCount: number; accountAge: string; pendingInterest: number; totalInterest: number}
+    // ak-m4k2: null = unknown (a month's interest rate is missing, BE ak-otmy) → "—".
+    | {type: "interest"; depositCount: number; accountAge: string; pendingInterest: number | null; totalInterest: number | null}
     | {type: "gold"; purchaseCount: number; totalWeight: number; typeCounts: Record<string, number>}
     | null;
+
+function interestTile(label: string, v: number | null): {label: string; value: string; tone?: "positive" | "negative"} {
+    if (v === null) return {label, value: "—"};
+    // ak-glom m1: no gain/loss tone while amounts are hidden.
+    return {label, value: `₹${formatCurrency(v)}`, tone: moneyTone(v) === null ? undefined : v >= 0 ? "positive" : "negative"};
+}
 
 /** ak-hbsr: metric tiles under the hero (design: sentence-case labels). */
 function buildTiles(m: EpgTileInfo): {label: string; value: string; tone?: "positive" | "negative"}[] {
@@ -117,17 +128,8 @@ function buildTiles(m: EpgTileInfo): {label: string; value: string; tone?: "posi
         return [
             {label: "Deposits", value: String(m.depositCount)},
             {label: "Account age", value: m.accountAge},
-            {
-                label: "Pending interest",
-                value: `₹${formatCurrency(m.pendingInterest)}`,
-                // ak-glom m1: no gain/loss tone while amounts are hidden.
-                tone: moneyTone(m.pendingInterest) === null ? undefined : m.pendingInterest >= 0 ? "positive" : "negative",
-            },
-            {
-                label: "Total interest",
-                value: `₹${formatCurrency(m.totalInterest)}`,
-                tone: moneyTone(m.totalInterest) === null ? undefined : m.totalInterest >= 0 ? "positive" : "negative",
-            },
+            interestTile("Pending interest", m.pendingInterest),
+            interestTile("Total interest", m.totalInterest),
         ];
     }
     return [
@@ -170,7 +172,7 @@ const EPGHome = () => {
         const transactions = summary?.transactions || [];
         return transactions.map((item: any) => ({
             date: item.date,
-            amount: item.amount,
+            amount: amountOrNull(item.amount),
             // ak-rtwd: unpriced gold rows carry value/interest null → "—", never ₹0.
             interest: item.priced === false || item.interest === null || item.interest === undefined
                 ? null
@@ -200,18 +202,17 @@ const EPGHome = () => {
 
     const metricsInfo: EpgTileInfo = useMemo(() => {
         if (!summary) return null;
-        const netProfit = Number(summary.netProfit) || 0;
         const deposits = summary.deposits || [];
         const transactions = summary.transactions || [];
 
         if (isPPF || isEPF) {
-            const unaccounted = Number(summary.unAccountedProfit) || 0;
+            const {pendingInterest, totalInterest} = epgInterestTiles(summary);
             return {
                 type: "interest" as const,
                 depositCount: deposits.length,
                 accountAge: getAccountAge(deposits),
-                pendingInterest: unaccounted,
-                totalInterest: netProfit,
+                pendingInterest,
+                totalInterest,
             };
         }
         // Gold
@@ -262,9 +263,11 @@ const EPGHome = () => {
 
     // ak-tvmj: footers sum EXACTLY the rows rendered above them (paise).
     const rowNoun: [string, string] = isGold ? ["purchase", "purchases"] : ["deposit", "deposits"];
-    const mainRowsTotal = sumRows(listState, (r) => r.amount);
+    // ak-m4k2: unknown (null) when any row's amount is unknown, never a partial sum.
+    const mainRowsTotal = sumRowsOrNull(listState, (r) => r.amount);
     const ppfDepositsTotal = sumRows(ppfDeposits, (d) => d.amount);
-    const accrualInterestTotal = sumRows(listState, (r) => r.interest);
+    // ak-m4k2: unknown (null) when any month's interest is unknown.
+    const accrualInterestTotal = sumRowsOrNull(listState, (r) => r.interest);
     const cols = isGold ? style.colsGold : isEPF ? style.colsEpf : style.colsPpfAccrual;
 
     // ak-glom (M3): no gain/loss tone while amounts are hidden.
@@ -274,8 +277,8 @@ const EPGHome = () => {
         | undefined;
 
     const returnMetric = epgReturnMetric(assetKey, summary, hero.changePercent);
-    // ak-rtwd (BE ak-z5md): the gold rate is missing for some holdings.
-    const goldRateNote = `Gold rate unavailable for ${hero.unpricedCount} holding${hero.unpricedCount === 1 ? "" : "s"}; value and profit unknown`;
+    // ak-rtwd (BE ak-z5md) / ak-m4k2 (BE ak-otmy): gold rate or EPF/PPF interest rate missing.
+    const unknownNote = assetKey ? epgUnknownNote(assetKey, hero.unpricedCount) : "";
     // Hero metrics — design: Invested · Change · XIRR (was CAGR / Return).
     // §23 rule #3: EPG has no intraday day change, so no Today metric.
     const metrics: HeroMetric[] = [
@@ -361,8 +364,8 @@ const EPGHome = () => {
                 onHeroRetry={retry}
                 kicker={label}
                 heroValue={hero.currentValue}
-                heroTitle={hero.currentValue === null ? goldRateNote : `₹${formatCurrency(hero.currentValue)}`}
-                heroNote={hero.currentValue === null ? goldRateNote : undefined}
+                heroTitle={hero.currentValue === null ? unknownNote : `₹${formatCurrency(hero.currentValue)}`}
+                heroNote={hero.currentValue === null ? unknownNote : undefined}
                 metrics={metrics}
                 actions={actions}
                 belowHero={
@@ -439,13 +442,24 @@ const EPGHome = () => {
                                             <span className={style.num}>Interest</span>
                                         </div>
                                         {listState.map((item, index) => {
-                                            const profit = Number(item.interest);
+                                            // ak-m4k2: null (rate missing) stays null → "—", not ₹0.
+                                            const profit = item.interest;
                                             return (
                                                 <div key={index} className={`${style.tableRow} ${cols}`}>
                                                     <span>{fmtEpgDate(item.date)}</span>
-                                                    <span className={style.num}>₹{formatCurrency(item.amount)}</span>
+                                                    {/* ak-m4k2: unknown balance → "—", never ₹0 / NaN. */}
+                                                    <span
+                                                        className={style.num}
+                                                        title={item.amount === null ? epgRowUnknownTitle(assetKey) : undefined}
+                                                    >
+                                                        {rupeesOrDash(item.amount)}
+                                                    </span>
                                                     {/* ak-71dv slice 3 (D16): a zero month reads neutral, unsigned. */}
-                                                    <span className={style.num} style={{color: moneyColorOrNeutral(profit, CLR_GAIN, CLR_LOSS)}}>
+                                                    <span
+                                                        className={style.num}
+                                                        style={{color: moneyColorOrNeutral(profit, CLR_GAIN, CLR_LOSS)}}
+                                                        title={profit === null ? epgRowUnknownTitle(assetKey) : undefined}
+                                                    >
                                                         {signedMoneyOrDash(profit)}
                                                     </span>
                                                 </div>
@@ -454,7 +468,7 @@ const EPGHome = () => {
                                         <div className={style.tableTotal}>
                                             {totalLabel(listState.length, "month", "months")} interest{" "}
                                             <span className={style.totalValue}>
-                                                {signedMoney(accrualInterestTotal)}
+                                                {accrualInterestTotal === null ? "—" : signedMoney(accrualInterestTotal)}
                                             </span>
                                         </div>
                                     </ScrollFade>
@@ -484,9 +498,9 @@ const EPGHome = () => {
                                     <div key={index} className={`${style.tableRow} ${cols}`}>
                                         <span>{fmtEpgDate(item.date)}</span>
                                         <span className={style.tableMuted}>{item.description || "—"}</span>
-                                        <span className={style.num}>₹{formatCurrency(item.amount)}</span>
+                                        <span className={style.num}>{rupeesOrDash(item.amount)}</span>
                                         {profit === null ? (
-                                            <span className={`${style.num} ${style.tableMuted}`} title="Gold rate unavailable">—</span>
+                                            <span className={`${style.num} ${style.tableMuted}`} title={epgRowUnknownTitle(assetKey)}>—</span>
                                         ) : (
                                             // ak-71dv slice 3 (D16): zero profit neutral and unsigned (was green +₹0.00).
                                             <span className={style.num} style={{color: moneyColorOrNeutral(profit, CLR_GAIN, CLR_LOSS)}}>
@@ -500,7 +514,7 @@ const EPGHome = () => {
                             })}
                             <div className={style.tableTotal}>
                                 {totalLabel(listState.length, rowNoun[0], rowNoun[1])}{" "}
-                                <span className={style.totalValue}>₹{formatCurrency(mainRowsTotal)}</span>
+                                <span className={style.totalValue}>{rupeesOrDash(mainRowsTotal)}</span>
                             </div>
                         </ScrollFade>
                     )

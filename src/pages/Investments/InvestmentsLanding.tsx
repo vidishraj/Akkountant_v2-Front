@@ -26,7 +26,7 @@ import {useMessage} from "../../contexts/MessageContext.tsx";
 import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext.tsx";
 import FileUploadDialog, {type UploadAsset} from "../../components/FileUploadComponent/FileUpload.tsx";
 import RatesModal from "../../components/RatesModal.tsx";
-import {deriveHero, type EpgAssetKey} from "../../utils/epgHero.ts";
+import {deriveHero, epgUnknownTitle, type EpgAssetKey} from "../../utils/epgHero.ts";
 import {formatCompact, formatCurrency, moneyColor, moneyColorOrNeutral, signedMoney, signedMoneyOrDash} from "../../components/WealthDigest/formatters.ts";
 import KiteMonitoring from "../../components/KiteMonitoring/KiteMonitoring.tsx";
 import OrderDrillDownModal from "../../components/OrderDrillDownModal/OrderDrillDownModal.tsx";
@@ -1485,11 +1485,11 @@ const InvestmentsLanding = () => {
                             <div className={style.assetCardEpgBody}>
                                 <span
                                     className={style.assetCardValue}
-                                    title={c.loaded && c.currentValue === null ? `Gold rate unavailable for ${c.unpricedCount} holding${c.unpricedCount === 1 ? "" : "s"}` : undefined}
+                                    title={c.loaded && c.currentValue === null ? epgUnknownTitle(c.key as EpgAssetKey, c.unpricedCount) : undefined}
                                 >
                                     {c.loaded && c.currentValue !== null ? `₹${formatCompact(c.currentValue)}` : "—"}
                                 </span>
-                                {/* ak-rtwd: unpriced gold → value unknown, cost still known. */}
+                                {/* ak-rtwd / ak-m4k2: unpriced gold or a missing EPF/PPF rate → value unknown, cost still known. */}
                                 {c.loaded && c.currentValue === null && (
                                     <span className={style.assetCardNote}>
                                         rate unavailable · invested ₹{formatCompact(c.invested)}

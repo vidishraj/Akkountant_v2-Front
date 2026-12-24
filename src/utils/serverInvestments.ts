@@ -76,9 +76,9 @@ export function portfolioDayChange(summaries: unknown[]): DayChangeView & {unkno
 
 // ── 2. XIRR (fetchCompleteEPG EPF / PF / Gold) ──────────────────────────────
 
-export type XirrReason = "has_sales" | "undefined" | "error" | "unpriced" | "valuation_pending" | null;
+export type XirrReason = "has_sales" | "undefined" | "error" | "unpriced" | "valuation_pending" | "value_unknown" | null;
 
-const XIRR_REASONS: ReadonlySet<string> = new Set(["has_sales", "undefined", "error", "unpriced", "valuation_pending"]);
+const XIRR_REASONS: ReadonlySet<string> = new Set(["has_sales", "undefined", "error", "unpriced", "valuation_pending", "value_unknown"]);
 
 export interface XirrView {
     present: boolean;
@@ -115,6 +115,8 @@ export function xirrTitle(v: XirrView): string {
         case "unpriced": return "Gold rate unavailable";
         // Gold before ak-z5md deploys: held back until the valuation fix.
         case "valuation_pending": return "Gold return available after the valuation fix";
+        // EPF/PPF balance unknown (BE ak-kbkl / ak-otmy: a month's interest rate is missing).
+        case "value_unknown": return "XIRR can't be worked out: the balance couldn't be calculated";
         default: return "XIRR not available";
     }
 }

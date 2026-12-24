@@ -33,23 +33,24 @@ export function deriveHero(
     assetKey: AssetKey,
     summary: EPGResponse | undefined,
 ): {
-    /** ak-rtwd: null = unknown (gold with a missing rate, BE ak-z5md). */
+    /** ak-rtwd / ak-m4k2: null = unknown (gold with a missing rate, BE ak-z5md;
+     *  EPF/PPF with a missing interest-rate month, BE ak-otmy). */
     currentValue: number | null;
     invested: number;
     profit: number | null;
     changePercent: number | null;
     hasData: boolean;
-    /** Holdings with no rate (gold only); 0 otherwise. */
+    /** Gold: holdings with no rate. EPF/PPF: 1 while the value is unknown. 0 otherwise. */
     unpricedCount: number;
 } {
     if (!summary) return {currentValue: 0, invested: 0, profit: 0, changePercent: 0, hasData: false, unpricedCount: 0};
     // ak-rtwd: gold whose rate is missing has net/netProfit null (BE ak-z5md).
-    // Value, profit and return are unknown; the cost (BE `invested`) is known.
-    if (assetKey === "gold") {
-        const v = readEpgSummary(summary, "gold");
-        if (v.currentValue === null) {
-            return {currentValue: null, invested: v.invested, profit: null, changePercent: null, hasData: true, unpricedCount: v.unpricedCount};
-        }
+    // ak-m4k2: EPF/PPF send the same shape when a month's interest rate is
+    // missing (BE ak-otmy). Value, profit and return are unknown; the cost
+    // (BE `invested`, never null) is known. Never Number(null) || 0 → ₹0.
+    const v = readEpgSummary(summary, assetKey);
+    if (v.currentValue === null) {
+        return {currentValue: null, invested: v.invested, profit: null, changePercent: null, hasData: true, unpricedCount: v.unpricedCount};
     }
     const net = Number(summary.net) || 0;
     const netProfit = Number(summary.netProfit) || 0;
@@ -95,3 +96,42 @@ export function deriveHero(
     return {currentValue, invested, profit: netProfit, changePercent, hasData: net !== 0, unpricedCount: 0};
 }
 
+const EPG_LABEL: Record<AssetKey, string> = {epf: "EPF", ppf: "PPF", gold: "Gold"};
+
+/** ak-m4k2: hero note while the value is unknown (gold rate / EPF-PPF interest rate missing). */
+export function epgUnknownNote(assetKey: AssetKey, unpricedCount: number): string {
+    if (assetKey === "gold") {
+        return `Gold rate unavailable for ${unpricedCount} holding${unpricedCount === 1 ? "" : "s"}; value and profit unknown`;
+    }
+    return `${EPG_LABEL[assetKey]} interest rate unavailable for a month; balance and interest unknown`;
+}
+
+/** ak-m4k2: short hover text for the landing card's unknown value. */
+export function epgUnknownTitle(assetKey: AssetKey, unpricedCount: number): string {
+    if (assetKey === "gold") return `Gold rate unavailable for ${unpricedCount} holding${unpricedCount === 1 ? "" : "s"}`;
+    return `${EPG_LABEL[assetKey]} interest rate unavailable for a month`;
+}
+
+/** ak-m4k2: why a row's profit / interest is "—". */
+export function epgRowUnknownTitle(assetKey: AssetKey): string {
+    return assetKey === "gold" ? "Gold rate unavailable" : "Interest rate unavailable for this month";
+}
+
+/**
+ * ak-m4k2: EPF/PPF interest tiles. null = unknown (BE ak-otmy sends
+ * netProfit / unAccountedProfit null when a month's rate is missing),
+ * shown as "—", never ₹0. A missing pending field on a known payload is 0.
+ */
+export function epgInterestTiles(summary: EPGResponse): {pendingInterest: number | null; totalInterest: number | null} {
+    const s = summary as unknown as Record<string, unknown>;
+    const known = readEpgSummary(summary, "epf").currentValue !== null;
+    const num = (x: unknown): number | null => {
+        const n = typeof x === "number" ? x : typeof x === "string" && x.trim() !== "" ? Number(x) : NaN;
+        return Number.isFinite(n) ? n : null;
+    };
+    if (!known) return {pendingInterest: null, totalInterest: null};
+    return {
+        pendingInterest: s.unAccountedProfit === null || s.unAccountedProfit === undefined ? 0 : num(s.unAccountedProfit),
+        totalInterest: num(s.netProfit),
+    };
+}
