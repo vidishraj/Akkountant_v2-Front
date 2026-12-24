@@ -161,6 +161,11 @@ const LONG_ENDPOINTS = [
     /(^|\/)files\/[^/?]+\/(download|view)/,
     /(^|\/)freelance\/emails\/batch-relink/,
     /(^|\/)deleteAllInvestments/,
+    // ak-u8m8: a live Gmail messages.get (InvestmentService.fetchEmailBody). The
+    // other email reads (fetchInvestmentEmails, freelance/emails/search,
+    // freelance/customers/<id>/emails) query processedEmails in the DB and
+    // keep the default.
+    /(^|\/)fetchEmailBody(?![\w-])/,
 ];
 
 const isFormData = (d: unknown): boolean =>

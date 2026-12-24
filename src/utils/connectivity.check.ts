@@ -36,6 +36,16 @@ const check = (label: string, ok: boolean): void => {
     check("any blob / arraybuffer response is long",
         requestTimeoutFor("/exportSomething", undefined, DEFAULT_TIMEOUT_MS, "blob") === LONG_TIMEOUT_MS
         && requestTimeoutFor("/x", undefined, undefined, "arraybuffer") === LONG_TIMEOUT_MS);
+    // ak-u8m8: only the live-Gmail email read is long; the DB-backed ones stay default.
+    check("fetchEmailBody (live Gmail) is long",
+        requestTimeoutFor("/fetchEmailBody", undefined, DEFAULT_TIMEOUT_MS) === LONG_TIMEOUT_MS
+        && requestTimeoutFor("fetchEmailBody?gmailId=abc") === LONG_TIMEOUT_MS);
+    check("DB-backed email reads stay default", [
+        requestTimeoutFor("/fetchInvestmentEmails", undefined, DEFAULT_TIMEOUT_MS),
+        requestTimeoutFor("freelance/emails/search"),
+        requestTimeoutFor("freelance/customers/42/emails"),
+        requestTimeoutFor("/fetchEmailBodyPreview"),
+    ].every((t) => t === DEFAULT_TIMEOUT_MS));
     check("a json response type stays default", requestTimeoutFor("/x", undefined, DEFAULT_TIMEOUT_MS, "json") === DEFAULT_TIMEOUT_MS);
 
     // ---- what counts as a network failure
