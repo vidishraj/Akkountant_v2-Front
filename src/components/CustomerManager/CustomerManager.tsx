@@ -102,6 +102,20 @@ const CustomerManager = () => {
         open: deleteConfirmCustomer !== null,
         panelRef: deleteDialogRef as React.RefObject<HTMLElement>,
     });
+    // ak-oswh: while the delete confirm is up it owns Esc (= Keep). Capture
+    // phase + stopImmediatePropagation, so the drawer's own Esc listener
+    // underneath never sees it, wherever focus is (also on <body>).
+    useEffect(() => {
+        if (!deleteConfirmCustomer) return;
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key !== "Escape") return;
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            setDeleteConfirmCustomer(null);
+        };
+        document.addEventListener("keydown", onKey, true);
+        return () => document.removeEventListener("keydown", onKey, true);
+    }, [deleteConfirmCustomer]);
 
     const {setPayload} = useMessage();
 

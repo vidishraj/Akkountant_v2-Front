@@ -75,6 +75,21 @@ check("PDF fallback on any touch device", read("src/components/InvoiceCreator/In
 const dash = read("src/components/FreelanceDashboard/FreelanceDashboard.module.scss");
 check("recent invoices: card under 600px", /thead\s*{\s*display:\s*none/.test(mediaBlock(dash, "max-width: 600px")));
 check("bars: tap shows the value", read("src/components/FreelanceDashboard/FreelanceDashboard.tsx").includes("barReadout"));
+// ak-oswh: the line chart is readable on touch too.
+const dashTsx = read("src/components/FreelanceDashboard/FreelanceDashboard.tsx");
+const lineBlock = dashTsx.slice(dashTsx.indexOf("ownStyles.lineWrap"), dashTsx.indexOf("ownStyles.lineLabels"));
+check("line: one button per month point", /linePaths\.points\.map[\s\S]*<button[\s\S]*data-line-point/.test(lineBlock));
+check("line: a point tap/focus picks its month", /onClick=\{\(\) => setPickedMonth\(pt\.month\)\}[\s\S]*onFocus=\{\(\) => setPickedMonth\(pt\.month\)\}/.test(lineBlock));
+// A tap focuses the button and then clicks it; a toggling click undid the pick.
+check("bars and points: a click never clears the picked month", !/setPickedMonth\(\(m\) =>/.test(dashTsx) && /onClick=\{\(\) => setPickedMonth\(b\.month\)\}/.test(dashTsx));
+check("line: each point names its month and amount", /aria-label=\{text\}/.test(lineBlock) && /formatBaseCurrency\(pt\.value\)/.test(lineBlock));
+check("readout is shared by bar and line", /linePaths\?\.points\.find\(\(pt\) => pt\.month === pickedMonth\)/.test(dashTsx) && /Tap a point to see its amount\./.test(dashTsx));
+check("line points: positioned over the svg box", /\.lineBox\s*{\s*position:\s*relative/.test(dash) && /\.linePoints\s*{[^}]*position:\s*absolute[^}]*inset:\s*0[^}]*overflow:\s*hidden/.test(dash));
+// ak-oswh: delete-customer confirm owns Esc; the drawer under it stays open.
+const custMgr = read("src/components/CustomerManager/CustomerManager.tsx");
+const escFx = custMgr.slice(custMgr.indexOf("if (!deleteConfirmCustomer) return;"), custMgr.indexOf("[deleteConfirmCustomer]);"));
+check("delete confirm: Esc closes only the confirm", /"Escape"/.test(escFx) && /stopImmediatePropagation\(\)/.test(escFx) && /setDeleteConfirmCustomer\(null\)/.test(escFx) && !/setDetailCustomer/.test(escFx));
+check("delete confirm: Esc listener runs in the capture phase", /addEventListener\("keydown", onKey, true\)/.test(escFx));
 
 // Tabs, signatures, PDF pages
 check("section tabs: icon-only inactive tabs under 420px", mediaBlock(read("src/pages/Freelance/Freelance.module.scss"), "max-width: 420px").includes(".segTabLabel"));

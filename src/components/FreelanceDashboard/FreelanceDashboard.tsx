@@ -122,6 +122,8 @@ function buildEarningsTrendPaths(points: MonthlyPoint[], w = 600, h = 220): {
     area: string;
     yTicks: {y: number; label: string}[];
     xLabels: {x: number; label: string}[];
+    // ak-oswh: one tap target per month (percent of the drawing box).
+    points: {month: string; value: number; xPct: number; yPct: number}[];
 } | null {
     if (points.length < 2) return null;
     const values = points.map((p) => p.earnings);
@@ -196,6 +198,7 @@ function buildEarningsTrendPaths(points: MonthlyPoint[], w = 600, h = 220): {
         area: areaSegments.join(" "),
         yTicks,
         xLabels,
+        points: coords.map((c, i) => ({month: c.month, value: points[i].earnings, xPct: (c.x / w) * 100, yPct: (c.y / h) * 100})),
     };
 }
 
@@ -863,21 +866,27 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
                             ))}
                         </div>
                     </div>
+                    {/* ak-adlq / ak-oswh: touch has no hover, so a tap (or focus)
+                        on a bar or a line point shows its month and amount here.
+                        A tap only ever picks: it focuses first, so a toggling
+                        click would clear the month it just picked. */}
+                    {(chartMode === "bar" ? bars.length > 0 : !!linePaths) && (() => {
+                        const picked = chartMode === "bar"
+                            ? bars.find((b) => b.month === pickedMonth)
+                            : linePaths?.points.find((pt) => pt.month === pickedMonth);
+                        return (
+                            <span className={ownStyles.barReadout} aria-live="polite">
+                                {picked
+                                    ? `${monthYearLabel(`${picked.month}-01`)} · ${picked.value === null ? "no paid earnings recorded" : formatBaseCurrency(picked.value)}`
+                                    : chartMode === "bar" ? "Tap a bar to see its amount." : "Tap a point to see its amount."}
+                            </span>
+                        );
+                    })()}
                     {chartMode === "bar" ? (
                         bars.length === 0 ? (
                             <div className={ownStyles.chartEmpty}>No paid earnings in this range.</div>
                         ) : (
                             <>
-                            {(() => {
-                                const picked = bars.find((b) => b.month === pickedMonth);
-                                return (
-                                    <span className={ownStyles.barReadout} aria-live="polite">
-                                        {picked
-                                            ? `${monthYearLabel(`${picked.month}-01`)} · ${picked.value === null ? "no paid earnings recorded" : formatBaseCurrency(picked.value)}`
-                                            : "Tap a bar to see its amount."}
-                                    </span>
-                                );
-                            })()}
                             <div className={ownStyles.bars} role="group" aria-label="Monthly paid earnings, bar chart">
                                 {bars.map((b) => {
                                     const text = `${monthYearLabel(`${b.month}-01`)} · ${b.value === null ? "no paid earnings recorded" : formatBaseCurrency(b.value)}`;
@@ -889,7 +898,7 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
                                             title={text}
                                             aria-label={text}
                                             aria-pressed={pickedMonth === b.month}
-                                            onClick={() => setPickedMonth((m) => (m === b.month ? null : b.month))}
+                                            onClick={() => setPickedMonth(b.month)}
                                             onFocus={() => setPickedMonth(b.month)}
                                         >
                                             {b.value !== null && b.value > 0 && (
@@ -907,6 +916,7 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
                     ) : (
                         // ak-wnrr: gap-aware line (never interpolates across missing months).
                         <div className={ownStyles.lineWrap}>
+                            <div className={ownStyles.lineBox}>
                             <svg
                                 viewBox="0 0 600 200"
                                 preserveAspectRatio="none"
@@ -920,6 +930,30 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
                                 )}
                                 <path d={linePaths.line} className={ownStyles.linePath} vectorEffect="non-scaling-stroke"/>
                             </svg>
+                            {/* ak-oswh: a full-height column per month, so each point is
+                                tappable on a phone; the dot marks the picked one. */}
+                            <div className={ownStyles.linePoints} role="group" aria-label="Monthly paid earnings, line chart points">
+                                {linePaths.points.map((pt) => {
+                                    const text = `${monthYearLabel(`${pt.month}-01`)} · ${formatBaseCurrency(pt.value)}`;
+                                    return (
+                                        <button
+                                            type="button"
+                                            key={pt.month}
+                                            data-line-point
+                                            className={`${ownStyles.linePoint} ${pickedMonth === pt.month ? ownStyles.linePointPicked : ""}`}
+                                            style={{left: `${pt.xPct.toFixed(2)}%`, width: `${(100 / linePaths.points.length).toFixed(2)}%`}}
+                                            title={text}
+                                            aria-label={text}
+                                            aria-pressed={pickedMonth === pt.month}
+                                            onClick={() => setPickedMonth(pt.month)}
+                                            onFocus={() => setPickedMonth(pt.month)}
+                                        >
+                                            <span className={ownStyles.lineDot} style={{top: `${pt.yPct.toFixed(2)}%`}}/>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                            </div>
                             <div className={ownStyles.lineLabels}>
                                 {linePaths.xLabels.map((l, i) => <span key={`xl-${i}`}>{l.label}</span>)}
                             </div>
