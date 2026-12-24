@@ -95,6 +95,11 @@ $dock-w: 380px;
     border-radius: 0;
     box-shadow: var(--shadow-lg);
     overflow-y: auto;
+    /* ak-cgxj P3-A1: edge-to-edge overlay; clear the notch / home bar in the
+       installed app (env() is 0 in a browser tab, so 16px as before). */
+    padding-top: calc(16px + env(safe-area-inset-top, 0px));
+    padding-right: calc(16px + env(safe-area-inset-right, 0px));
+    padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
 }
 
 .sidebarBackdrop {

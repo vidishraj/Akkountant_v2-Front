@@ -74,6 +74,11 @@
   font-size: 30px;
   line-height: 1.12;
   color: var(--wd-text-primary);
+
+  /* ak-cgxj P3-A4: 30px wraps a long digest title to 3+ lines on a phone. */
+  @media (max-width: 480px) {
+    font-size: 24px;
+  }
 }
 
 .headerSnapshot {
@@ -167,9 +172,9 @@
   letter-spacing: -0.02em;
   line-height: 1.2;
   color: var(--wd-text-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  /* ak-cgxj P3-A4: a money figure must never be cut short with "…" (a hidden
+     digit reads as a different amount). Wrap onto a second line instead. */
+  overflow-wrap: anywhere;
 }
 
 .tileValueHero {
@@ -1196,6 +1201,8 @@ a.newsSource {
   width: 100%;
   max-width: 420px;
   max-height: 80vh;
+  /* ak-cgxj P3-A2: dvh follows the mobile browser bar and the keyboard. */
+  max-height: 80dvh;
   border-radius: var(--radius-md);
   background: var(--color-bg);
   box-shadow: var(--shadow-lg);

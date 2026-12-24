@@ -54,7 +54,8 @@
 
 .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    /* ak-cgxj P3-A3: min(100%, …) so one card never overflows a narrow box. */
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
     gap: 12px;
 
     /* ak-woby (ak-yr1w L4): one ~210px card per row made six items ≈1300px

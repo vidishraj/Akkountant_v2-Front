@@ -31,7 +31,8 @@ class ErrorBoundary extends Component<Props, State> {
             return (
                 <div style={{padding: '2rem', textAlign: 'center'}}>
                     <h2>Something went wrong.</h2>
-                    <p style={{color: '#666'}}>{this.state.error?.message}</p>
+                    {/* ak-cgxj P3-A5: a long error string (URL, stack token) wraps instead of running off a phone screen. */}
+                    <p style={{color: '#666', overflowWrap: 'anywhere'}}>{this.state.error?.message}</p>
                     <button
                         onClick={() => this.setState({hasError: false, error: null})}
                         style={{
