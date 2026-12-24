@@ -1,0 +1,52 @@
+/* ak-eivx: app-wide connectivity notice. Sticky at the top of the scrolling
+ * content (under the header), so it stays visible on every page. Tokens only;
+ * the warning hue matches the toast's. */
+$warn: oklch(0.82 0.12 75);
+$ok: oklch(0.80 0.13 155);
+
+.banner {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px max(12px, env(safe-area-inset-left)) 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: inset 3px 0 0 $warn, var(--shadow-md);
+  color: var(--color-text);
+  font-size: 13px;
+  line-height: 1.4;
+
+  > i {
+    flex: none;
+    font-size: 16px;
+    color: $warn;
+  }
+
+  :global(.btn) {
+    flex: none;
+    margin-left: auto;
+  }
+}
+
+.ok {
+  box-shadow: inset 3px 0 0 $ok, var(--shadow-md);
+
+  > i {
+    color: $ok;
+  }
+}
+
+.text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (pointer: coarse) {
+  .banner :global(.btn) {
+    min-height: 44px;
+  }
+}

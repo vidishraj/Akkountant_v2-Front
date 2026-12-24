@@ -42,6 +42,7 @@ const isCoarsePointer = (): boolean =>
 const isPhoneWidth = (): boolean =>
     typeof window !== 'undefined' && window.matchMedia?.('(max-width: 600px)').matches === true;
 import {activityDate} from '../../utils/displayFormat';
+import {onReconnect} from '../../utils/connectivity';
 
 // ──────────────────────────────── FE-10 (ak-2o3x) PII containment ─────────
 // Document-type classification from filename + label + extension. This is
@@ -130,6 +131,8 @@ const Files = () => {
     const [files, setFiles] = useState<UserFileData[]>([]);
     const [folders, setFolders] = useState<UserFolderData[]>([]);
     const [loading, setLoading] = useState(true);
+    // ak-eivx (cgxj b3 P1-3): a failed load is NOT "No files uploaded yet".
+    const [loadError, setLoadError] = useState(false);
 
     // Folder navigation
     const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
@@ -365,8 +368,10 @@ const Files = () => {
             if (folderId !== currentFolderIdRef.current) return;
             setFiles(data.files);
             setFolders(data.folders);
+            setLoadError(false);
         } catch {
             if (folderId !== currentFolderIdRef.current) return;
+            setLoadError(true);
             setPayload({type: 'error', message: 'Failed to load files'});
         } finally {
             if (folderId === currentFolderIdRef.current) setLoading(false);
@@ -376,6 +381,12 @@ const Files = () => {
     useEffect(() => {
         loadFiles(currentFolderId);
     }, [currentFolderId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    // ak-eivx: a load that failed while offline re-runs when the server is back.
+    useEffect(() => {
+        if (!loadError) return;
+        return onReconnect(() => loadFiles(currentFolderIdRef.current));
+    }, [loadError, loadFiles]);
 
     // ak-iqa6: load trashed files. Called on vaultView=='trash'
     // transition + after any restore / hard-delete so the counts +
@@ -1433,6 +1444,20 @@ const Files = () => {
 
             {loading ? (
                 <div className={style.loadingState}>Loading files...</div>
+            ) : loadError && isEmpty ? (
+                <div className={style.emptyState} role="alert">
+                    <span>Couldn't load your files. Check your connection and try again.</span>
+                    <button
+                        className={`btn btn-secondary ${style.folderBtn}`}
+                        onClick={() => {
+                            setLoading(true);
+                            loadFiles(currentFolderIdRef.current, true);
+                        }}
+                    >
+                        <i className="ph ph-arrow-clockwise" aria-hidden="true"/>
+                        <span>Retry</span>
+                    </button>
+                </div>
             ) : isEmpty ? (
                 <div className={style.emptyState}>
                     <span>{currentFolderId ? 'This folder is empty' : 'No files uploaded yet'}</span>

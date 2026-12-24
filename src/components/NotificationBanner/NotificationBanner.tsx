@@ -1,6 +1,7 @@
 import React, {useCallback, useEffect, useRef, useState} from "react";
 import {useMessage} from "../../contexts/MessageContext.tsx";
 import styles from "./NotificationBanner.module.scss";
+import {suppressNetworkToast} from "../../utils/connectivity.ts";
 
 /**
  * ak-7n5n: global toast per the design (every *.dc.html: a bottom-left
@@ -102,6 +103,9 @@ const NotificationMessage: React.FC<{children?: React.ReactNode}> = ({children})
     // Same trigger as before: every new payload object with a message.
     useEffect(() => {
         if (!payload || !payload.message) return;
+        // ak-eivx (cgxj b3 P1-3): an error/warning right after a network
+        // failure is a symptom; the connectivity banner already says so.
+        if (suppressNetworkToast(toneOf(payload.type))) return;
         const item: ToastItem = {
             id: nextId.current++,
             tone: toneOf(payload.type),

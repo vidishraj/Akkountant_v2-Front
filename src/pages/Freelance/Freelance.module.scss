@@ -21,6 +21,13 @@
   font-size: 14px;
 }
 
+// ak-eivx: the dashboard's load-failed card (message + Retry, stacked).
+.loadError {
+  flex-direction: column;
+  gap: var(--space-3, 12px);
+  text-align: center;
+}
+
 .secondaryBtn {
   display: inline-flex;
   align-items: center;

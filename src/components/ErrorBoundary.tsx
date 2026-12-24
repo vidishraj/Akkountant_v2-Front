@@ -1,5 +1,5 @@
 import {Component, ErrorInfo, ReactNode} from 'react';
-import {handleChunkError, isChunkLoadError} from '../utils/chunkReload.ts';
+import {handleChunkError, isChunkLoadError, reloadIfReachable} from '../utils/chunkReload.ts';
 
 interface Props {
     children: ReactNode;
@@ -48,7 +48,7 @@ class ErrorBoundary extends Component<Props, State> {
                     {/* ak-glom (M5/m1): a chunk from an older deploy needs a full reload. */}
                     {isChunkLoadError(this.state.error) && (
                         <button
-                            onClick={() => window.location.reload()}
+                            onClick={() => void reloadIfReachable()}
                             style={{marginTop: '1rem', marginLeft: '0.5rem', padding: '0.5rem 1.5rem', cursor: 'pointer', borderRadius: '4px'}}
                         >
                             Reload page

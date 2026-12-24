@@ -3,9 +3,13 @@ import {auth} from '../components/FirebaseConfig';
 import {onAuthStateChanged, User} from 'firebase/auth';
 import {setupCache} from 'axios-cache-interceptor';
 import {isSessionUnauthorized, notifySessionExpired, resolveIdToken} from './sessionExpiry';
+import {DEFAULT_TIMEOUT_MS, isNetworkFailure, reportNetworkFailure, reportReachable, requestTimeoutFor} from '../utils/connectivity';
 
 export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api/';
-const instance = Axios.create({baseURL: API_BASE_URL});
+// ak-eivx (cgxj b3 P1-3): every request ends. A hung request used to leave
+// Freelance on "Loading dashboard..." forever; long endpoints get more time
+// per request (requestTimeoutFor, set in the request interceptor).
+const instance = Axios.create({baseURL: API_BASE_URL, timeout: DEFAULT_TIMEOUT_MS});
 const axios = setupCache(instance);
 
 // Cache the auth ready promise so we only create one listener. Resolves
@@ -77,6 +81,8 @@ export const setupAxiosInterceptors = () => {
             }
             // ak-t7ax / ak-p612: ship the Firebase ID-token JWT. No token →
             // no header (never the raw uid); the BE rejects with 401.
+            // ak-eivx: uploads / scans / bulk jobs get the long timeout.
+            config.timeout = requestTimeoutFor(config.url, config.data, config.timeout, config.responseType);
             const authHeader = await getFirebaseAuthHeader();
             if (authHeader) {
                 config.headers["X-Firebase-ID"] = authHeader;
@@ -90,9 +96,16 @@ export const setupAxiosInterceptors = () => {
 
     axios.interceptors.response.use(
         (response) => {
+            // ak-eivx: the server answered (a cache hit proves nothing).
+            if (!(response as {cached?: boolean}).cached) reportReachable();
             return response;
         },
         (error) => {
+            // ak-eivx: no response / timeout / 502-504 → one app-wide
+            // "offline" / "can't reach" banner instead of per-page toasts.
+            // Any other HTTP error still means the server answered.
+            if (isNetworkFailure(error)) reportNetworkFailure();
+            else if (error?.response) reportReachable();
             // ak-p612: a real 401 (not Kite's reconnect_required) means the
             // session is gone — show the re-auth state instead of letting
             // every tile render empty.

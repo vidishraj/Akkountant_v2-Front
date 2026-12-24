@@ -58,6 +58,7 @@ import ReceivablesAgeing from "./ReceivablesAgeing";
 import {formatPdfMoney} from "../../utils/currencySymbol";
 import {isMoneyMasked, MONEY_DIGITS_MASK} from "../WealthDigest/formatters.ts";
 import {useAmountsHidden} from "../../contexts/PrivacyContext";
+import {onReconnect} from "../../utils/connectivity.ts";
 
 interface FreelanceDashboardProps {
     refreshTrigger?: number;
@@ -209,6 +210,8 @@ const PRESET_SUFFIX: Record<RangePreset, string> = {
 const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage, onData}: FreelanceDashboardProps = {}) => {
     const [dashboardData, setDashboardData] = useState<DashboardData | null>(null);
     const [loading, setLoading] = useState(true);
+    // ak-eivx (cgxj b3 P1-3): a failed load is NOT "No dashboard data".
+    const [loadError, setLoadError] = useState(false);
     // ak-xdak: the "This FY" preset is highlighted by default, so the range
     // must BE the FY from the very first render (seeded, not applied later).
     // ak-35q5: one applied range; no Apply/Clear. A preset applies at once;
@@ -254,11 +257,13 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
             setLoading(true);
             const data = await fetchFreelanceDashboard();
             setDashboardData(data);
+            setLoadError(false);
             onData?.(data);
             currencyService.updateExchangeRates()
                 .catch(console.warn)
                 .finally(() => setFxVersion((v) => v + 1));
         } catch (error) {
+            setLoadError(true);
             setPayload({type: "error", message: "Failed to load dashboard data. Backend connection required."});
             console.error("Dashboard loading error:", error);
             onData?.(null);
@@ -274,6 +279,12 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
     useEffect(() => {
         if (isActive) loadDashboardData();
     }, [isActive, loadDashboardData]);
+
+    // ak-eivx: a load that failed while offline re-runs when the server is back.
+    useEffect(() => {
+        if (!loadError || !isActive) return;
+        return onReconnect(() => loadDashboardData());
+    }, [loadError, isActive, loadDashboardData]);
 
     const choosePreset = (next: RangePreset) => {
         setPreset(next);
@@ -579,6 +590,17 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
 
     if (loading && !dashboardData) {
         return <div className={styles.loadingSpinner}><div>Loading dashboard...</div></div>;
+    }
+
+    if (!dashboardData && loadError) {
+        return (
+            <div className={`${styles.emptyState} ${styles.loadError}`} role="alert">
+                <span>Couldn't load the dashboard. Check your connection and try again.</span>
+                <button type="button" className="btn btn-secondary" onClick={() => loadDashboardData()}>
+                    <i className="ph ph-arrow-clockwise" aria-hidden="true"/> Retry
+                </button>
+            </div>
+        );
     }
 
     if (!dashboardData) {

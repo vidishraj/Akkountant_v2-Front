@@ -35,10 +35,14 @@ import {WealthDigestProvider} from "./contexts/WealthDigestContext.tsx";
 import {KiteProvider} from "./contexts/KiteContext.tsx";
 import {PrivacyProvider} from "./contexts/PrivacyContext.tsx";
 import RouteFocus, {MAIN_CONTENT_ID} from "./components/RouteFocus/RouteFocus.tsx";
-import {installChunkReload} from "./utils/chunkReload.ts";
+import {guardedReload, installChunkReload} from "./utils/chunkReload.ts";
+import {installConnectivityListeners} from "./utils/connectivity.ts";
+import ConnectivityBanner from "./components/ConnectivityBanner/ConnectivityBanner.tsx";
 
 // ak-glom (M5): reload once when a lazy chunk from an older deploy is gone.
+// ak-eivx: ...but never while offline / unreachable (reloads on reconnect).
 installChunkReload();
+installConnectivityListeners(guardedReload);
 import NotificationMessage from "./components/NotificationBanner/NotificationBanner.tsx";
 import ErrorBoundary from "./components/ErrorBoundary.tsx";
 import SessionExpiredDialog from "./components/SessionExpiredDialog/SessionExpiredDialog.tsx";
@@ -63,6 +67,8 @@ createRoot(document.getElementById("root")!).render(
                                             <RouteFocus/>
                                             <div className="header"><Header/></div>
                                             <div className="content">
+                                                {/* ak-eivx: one app-wide offline / can't-reach notice. */}
+                                                <ConnectivityBanner/>
                                                 <ErrorBoundary>
                                                     {/* Nocturne root wrapper (FE-0): background + text
                                                         defaults flip to Nocturne tokens for the App

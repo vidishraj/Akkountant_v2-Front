@@ -1,5 +1,5 @@
 import React, {Component, lazy, Suspense} from "react";
-import {handleChunkError, isChunkLoadError} from "../../utils/chunkReload.ts";
+import {handleChunkError, isChunkLoadError, reloadIfReachable} from "../../utils/chunkReload.ts";
 import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext.tsx";
 
 /**
@@ -54,7 +54,7 @@ class ChatBoundary extends Component<BoundaryProps, {error: Error | null}> {
                 <span>The assistant didn't load.</span>
                 <button type="button" className="btn btn-ghost" onClick={() => this.setState({error: null})}>Retry</button>
                 {chunk && (
-                    <button type="button" className="btn btn-secondary" onClick={() => window.location.reload()}>Reload page</button>
+                    <button type="button" className="btn btn-secondary" onClick={() => void reloadIfReachable()}>Reload page</button>
                 )}
             </div>
         );
