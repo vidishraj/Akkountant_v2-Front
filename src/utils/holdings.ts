@@ -61,8 +61,31 @@ export const isPresentNumber = (value: unknown): boolean =>
  * though the BE stale card always carries `error` too (holding_valuation
  * stale_rate_card), so `error` alone must not mark it unpriced.
  */
+/**
+ * ak-owvz (BE ak-9jnr): the lot's share count is unknown (a split/bonus was
+ * recorded after a trade across it was merged), or the quantity itself is
+ * missing. Value and P&L can't be worked out, so the row reads as unknown.
+ */
+export const isUnitsUnknown = (row: MSNListResponse): boolean =>
+    (row as {unitsUnknown?: unknown})?.unitsUnknown === true
+    || row?.info?.error === "UNITS_UNKNOWN"
+    || !isPresentNumber(row?.buyQuant);
+
+export const UNITS_UNKNOWN_LABEL = "Share count unknown";
+export const UNITS_UNKNOWN_NOTE =
+    "Your lot's share count is unknown after a split/bonus. Review it with Kite sync.";
+export const PRICE_UNAVAILABLE_LABEL = "Price unavailable";
+export const PRICE_UNAVAILABLE_NOTE = "Live price could not be fetched from the data provider for this security.";
+
+/** ak-owvz: why an unpriced row has no value: label + tooltip/note. */
+export const unpricedReason = (row: MSNListResponse): {label: string; note: string} =>
+    isUnitsUnknown(row)
+        ? {label: UNITS_UNKNOWN_LABEL, note: UNITS_UNKNOWN_NOTE}
+        : {label: PRICE_UNAVAILABLE_LABEL, note: PRICE_UNAVAILABLE_NOTE};
+
 export const isRowUnpriced = (row: MSNListResponse, price: unknown): boolean =>
-    row?.info?.unpriced === true
+    isUnitsUnknown(row)
+    || row?.info?.unpriced === true
     || (row?.info?.stale !== true && Boolean(row?.info?.error))
     || !isPresentNumber(price);
 
@@ -144,6 +167,14 @@ export const getRowInvested = (row: MSNListResponse): number => {
         return row.invested;
     }
     return toFiniteNumber(row?.buyPrice) * getSettledQuantity(row);
+};
+
+/** ak-owvz: like getRowInvested, but null when it would rest on a missing
+ *  quantity / price (never a silent ₹0). A BE-emitted `invested` is used as is. */
+export const getRowInvestedOrNull = (row: MSNListResponse): number | null => {
+    if (typeof row?.invested === "number" && Number.isFinite(row.invested)) return row.invested;
+    if (!isPresentNumber(row?.buyQuant) || !isPresentNumber(row?.buyPrice)) return null;
+    return getRowInvested(row);
 };
 
 /**
@@ -424,18 +455,21 @@ export const getCostBasisDivergence = (row: MSNListResponse): CostBasisDivergenc
     return {ours, broker, difference, percent};
 };
 
-export const formatQuantity = (quantity: number): string =>
-    Number.isInteger(quantity)
+/** ak-owvz: null / undefined / non-numeric → "—" (never throws, never "0"). */
+export const formatQuantity = (quantity: number | null | undefined): string => {
+    if (typeof quantity !== "number" || !Number.isFinite(quantity)) return "—";
+    return Number.isInteger(quantity)
         ? quantity.toString()
         : quantity.toLocaleString("en-IN", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+};
 
 /**
  * ak-d45q: trade units (fractional MF / NPS sells). Summing float units
  * leaves noise (0.1 + 0.2 = 0.30000000000000004); show at most 4 decimals,
  * trailing zeros dropped. Display only: the figures themselves are untouched.
  */
-export const formatUnits = (quantity: number): string =>
-    Number.isFinite(quantity)
+export const formatUnits = (quantity: number | null | undefined): string =>
+    typeof quantity === "number" && Number.isFinite(quantity)
         ? quantity.toLocaleString("en-IN", {maximumFractionDigits: 4})
         : "—";
 
@@ -452,7 +486,7 @@ export const toUnits = (value: unknown): number =>
 
 // ak-glom: honours the app-wide Hide amounts switch.
 export const formatCurrency = (value: number): string =>
-    isMoneyMasked() ? MONEY_DIGITS_MASK : value.toLocaleString("en-IN", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    isMoneyMasked() ? MONEY_DIGITS_MASK : !Number.isFinite(value) ? "—" : value.toLocaleString("en-IN", {minimumFractionDigits: 2, maximumFractionDigits: 2});
 
 /** Tooltip copy for the T+1 badge — settlement is normal flow, so keep the tone neutral. */
 export const buildT1Tooltip = (row: MSNListResponse, lastPrice: number): string => {

@@ -42,6 +42,18 @@ $loss: oklch(0.74 0.15 25);
   font-weight: 500;
 }
 
+.row:has(.lotNote) {
+  flex-wrap: wrap;
+}
+
+/* ak-owvz: the BE's per-row reason, on its own line under the row. */
+.lotNote {
+  flex-basis: 100%;
+  color: var(--color-neutral-400);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
 .detail {
   display: inline-flex;
   align-items: center;

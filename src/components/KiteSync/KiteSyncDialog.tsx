@@ -39,9 +39,12 @@ const fmtAvg = (n: number | null) =>
 
 // ak-z3w8: quantities only (no money); the group heading says what it means.
 const reviewDetail = (c: KiteChange): string => {
+    // ak-owvz (BE ak-9jnr): before.qty null = our share count is unknown.
     if (c.kind === "missing") return c.before ? `Your lots ${fmtQty(c.before.qty)} · not in Kite` : "Not in Kite";
     if (c.kind === "unpriced") return c.after ? `Kite ${fmtQty(c.after.qty)} · no price from Kite` : "No price from Kite";
-    return c.before && c.after ? `Your lots ${fmtQty(c.before.qty)} · Kite ${fmtQty(c.after.qty)}` : "Quantities differ";
+    if (c.before && c.after) return `Your lots ${fmtQty(c.before.qty)} · Kite ${fmtQty(c.after.qty)}`;
+    if (!c.before && c.after) return `Your lots — · Kite ${fmtQty(c.after.qty)}`;
+    return "Quantities differ";
 };
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -60,6 +63,9 @@ const ChangeRow: React.FC<{c: KiteChange}> = ({c}) => (
                 {reviewDetail(c)}
             </span>
         )}
+        {/* ak-owvz: the BE's reason for this row (e.g. share count unknown
+            after a split/bonus) — was parsed but never shown. */}
+        {c.lotNote && <span className={style.lotNote}>{c.lotNote}</span>}
     </li>
 );
 

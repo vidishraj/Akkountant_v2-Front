@@ -7,11 +7,12 @@ import {
     formatQuantity,
     getRowCurrentValue,
     getRowDayChangeDisplay,
-    getRowInvested,
+    getRowInvestedOrNull,
     getRowUnrealizedPnL,
     getRowStale,
     getT1Quantity,
     isRowUnpriced,
+    unpricedReason,
     npsWeekChange,
     type CostBasisDivergence,
     type PledgeInfo,
@@ -23,8 +24,6 @@ import StockTechnicals from "./StockTechnicals.tsx";
 import {TRANSACTIONS_TEXT, transactionDateNote, transactionsTabState} from "../../utils/holdingTransactions.ts";
 import {MONEY_DIGITS_MASK, isMoneyMasked, moneyColor, signedMoney} from "../WealthDigest/formatters.ts";
 
-const PRICE_UNAVAILABLE_TOOLTIP =
-    "Live price could not be fetched from the data provider for this security.";
 
 interface MSNDetailsProps {
     details: MSNListResponse;
@@ -87,6 +86,8 @@ const MSNDetails: React.FC<MSNDetailsProps> = ({details, displayName, pledge, co
         ? isRowUnpriced(details, state.selectedCard.nps ? details.info.nav : details.info.lastPrice)
         : false;
     const rowStale = details ? getRowStale(details) : {stale: false, priceAsOf: null};
+    // ak-owvz: price missing vs share count unknown (BE ak-9jnr UNITS_UNKNOWN).
+    const unknownReason = details ? unpricedReason(details) : {label: "", note: ""};
 
     const [financialData, setFinancialData] = useState<Transaction[]>([]);
     const txLoader = state.loadingState?.[getContextKey() as keyof typeof state.loadingState];
@@ -133,7 +134,8 @@ const MSNDetails: React.FC<MSNDetailsProps> = ({details, displayName, pledge, co
     const rawActivePrice =
         state.selectedCard.nps ? Number(details.info.nav) : Number(details.info.lastPrice);
     const activePrice = Number.isFinite(rawActivePrice) ? rawActivePrice : 0;
-    const invested = getRowInvested(details);
+    // ak-owvz: null (shown "—") when it would rest on a missing quantity.
+    const invested = getRowInvestedOrNull(details);
     const currentValue = priceUnavailable ? 0 : getRowCurrentValue(details, activePrice);
     const pnl = priceUnavailable ? 0 : getRowUnrealizedPnL(details, activePrice);
     const t1 = getT1Quantity(details);
@@ -263,7 +265,7 @@ const MSNDetails: React.FC<MSNDetailsProps> = ({details, displayName, pledge, co
         notes.push({
             icon: "ph-warning-circle",
             tone: "warn",
-            text: `${PRICE_UNAVAILABLE_TOOLTIP} Value and P&L are withheld rather than shown as a loss.`,
+            text: `${unknownReason.note} Value and P&L are withheld rather than shown as a loss.`,
         });
     }
 
@@ -283,9 +285,9 @@ const MSNDetails: React.FC<MSNDetailsProps> = ({details, displayName, pledge, co
                 </div>
                 <div className={style.heroRight}>
                     {priceUnavailable ? (
-                        <span className={style.priceUnavailable} title={PRICE_UNAVAILABLE_TOOLTIP}>
+                        <span className={style.priceUnavailable} title={unknownReason.note}>
                             <i className="ph ph-warning"/>
-                            <span>Price unavailable</span>
+                            <span>{unknownReason.label}</span>
                         </span>
                     ) : (
                         <>
@@ -323,7 +325,11 @@ const MSNDetails: React.FC<MSNDetailsProps> = ({details, displayName, pledge, co
             <div className={style.ivRow}>
                 <div className={style.ivCell}>
                     <span className={style.ivLabel}>Invested</span>
-                    <span className={style.ivValue}>₹{formatCurrency(invested)}</span>
+                    {invested === null ? (
+                        <span className={style.ivValueMuted}>—</span>
+                    ) : (
+                        <span className={style.ivValue}>₹{formatCurrency(invested)}</span>
+                    )}
                 </div>
                 <div className={style.ivCell}>
                     <span className={style.ivLabel}>Current</span>

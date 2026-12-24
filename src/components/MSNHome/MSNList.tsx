@@ -22,6 +22,8 @@ import {
     type PledgeInfo,
     getRowStale,
     isRowUnpriced,
+    isUnitsUnknown,
+    unpricedReason,
     npsRowPricing,
 } from "../../utils/holdings.ts";
 import type {RowDayChangeDisplay} from "../../utils/holdings.ts";
@@ -30,8 +32,6 @@ import MSNDetails from "./MSNDetails.tsx";
 import {holdingRowKey, type HoldingsSortKey} from "./holdingsSort.ts";
 import style from "./HoldingsTable.module.scss";
 
-const PRICE_UNAVAILABLE_TOOLTIP =
-    "Live price could not be fetched from the data provider for this security.";
 
 interface MSNListProps {
     list: MSNListResponse[];
@@ -63,6 +63,9 @@ interface ComputedStock {
     profitPercentage: number;
     currentValue: number;
     priceUnavailable: boolean;
+    /** ak-owvz: label + tooltip for an unpriced row (price vs share count). */
+    unknownReason: {label: string; note: string};
+    unitsUnknown: boolean;
     staleInfo: {stale: boolean; priceAsOf: string | null};
     pendingQuant: number;
     pendingValue: number;
@@ -189,6 +192,8 @@ const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey
                 profitPercentage,
                 currentValue,
                 priceUnavailable,
+                unknownReason: unpricedReason(stock),
+                unitsUnknown: isUnitsUnknown(stock),
                 staleInfo,
                 pendingQuant,
                 pendingValue,
@@ -305,6 +310,8 @@ const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey
                         profitPercentage,
                         currentValue,
                         priceUnavailable,
+                        unknownReason,
+                        unitsUnknown,
                         staleInfo,
                         pendingQuant,
                         totalQuant,
@@ -316,9 +323,18 @@ const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey
                     // Quantity shown is the committed position (settled + pending);
                     // the T+1 tag discloses the split.
                     const qtyNumber = pendingQuant > 0 ? totalQuant : buyQuant;
-                    const qtyText = isStocks
-                        ? `${formatQuantity(qtyNumber)} qty`
-                        : `${qtyNumber.toLocaleString("en-IN", {minimumFractionDigits: 3, maximumFractionDigits: 3})} units`;
+                    // ak-owvz: an unknown share count reads as such, never a
+                    // stale pre-split number or "0 qty"; a null never throws.
+                    const qtyText = unitsUnknown
+                        ? "Share count unknown"
+                        : isStocks
+                            ? `${formatQuantity(qtyNumber)} qty`
+                            : typeof qtyNumber === "number" && Number.isFinite(qtyNumber)
+                                ? `${qtyNumber.toLocaleString("en-IN", {minimumFractionDigits: 3, maximumFractionDigits: 3})} units`
+                                : "— units";
+                    const avgText = unitsUnknown || typeof buyPrice !== "number" || !Number.isFinite(buyPrice)
+                        ? ""
+                        : ` · avg ₹${formatCurrency(buyPrice)}`;
 
                     // Day change (ak-o8p5): ₹, % and colour from ONE source;
                     // explicit unknown → "—" + "no basis", never ₹0 (ak-quts).
@@ -369,7 +385,7 @@ const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey
                                         )}
                                     </span>
                                     <span className={style.sub}>
-                                        {qtyText} · avg ₹{formatCurrency(buyPrice)}
+                                        {qtyText}{avgText}
                                         {!priceUnavailable && staleInfo.stale && (
                                             <span className={style.staleChip} title={staleNote(staleInfo.priceAsOf)}>
                                                 {" "}· stale
@@ -383,11 +399,11 @@ const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey
                                         <span
                                             role="cell"
                                             className={`${style.num} ${style.wideOnly} ${style.warn}`}
-                                            title={PRICE_UNAVAILABLE_TOOLTIP}
+                                            title={unknownReason.note}
                                         >
-                                            Price unavailable
+                                            {unknownReason.label}
                                         </span>
-                                        <span role="cell" className={`${style.num} ${style.muted}`} title="Price unavailable">—</span>
+                                        <span role="cell" className={`${style.num} ${style.muted}`} title={unknownReason.label}>—</span>
                                         <span role="cell" className={`${style.num} ${style.wideOnly} ${style.muted}`}>—</span>
                                         <span role="cell" className={`${style.num} ${style.muted}`}>—</span>
                                     </>
