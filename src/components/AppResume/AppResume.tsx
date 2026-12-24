@@ -8,6 +8,7 @@ import {
     resumeDetail,
     VERSION_POLL_MS,
 } from "../../utils/appResume.ts";
+import {applyUpdate, checkWorkerUpdate, registerAppWorker} from "../../utils/swUpdate.ts";
 import styles from "./AppResume.module.scss";
 
 /** The entry chunk this page booted from (null on the dev server). */
@@ -28,6 +29,9 @@ function runningEntry(): string | null {
  *   index.html uncached and compares its entry chunk with the running one.
  *   A different one offers Reload. Never reloads by itself: a half-filled
  *   form or an assistant reply in progress stays until the user chooses.
+ * - ak-kw2c: registers the app-shell service worker; Reload first hands over
+ *   to a waiting worker (utils/swUpdate), so the new code and its cache
+ *   arrive together.
  */
 const AppResume = () => {
     const {currentUser} = useAuth();
@@ -61,6 +65,11 @@ const AppResume = () => {
         }
     }, []);
 
+    // ak-kw2c: the app-shell worker (offline cold launch), production only.
+    useEffect(() => {
+        registerAppWorker();
+    }, []);
+
     useEffect(() => {
         let hiddenAt: number | null = document.hidden ? Date.now() : null;
         const onVisibility = () => {
@@ -73,6 +82,7 @@ const AppResume = () => {
             if (!detail) return;
             if (signedInRef.current) window.dispatchEvent(new CustomEvent(APP_RESUME_EVENT, {detail}));
             void checkVersion();
+            checkWorkerUpdate();
         };
         document.addEventListener("visibilitychange", onVisibility);
         const poll = window.setInterval(() => {
@@ -91,7 +101,7 @@ const AppResume = () => {
                 <i className="ph ph-arrow-clockwise" aria-hidden="true"/>
                 Update ready
             </span>
-            <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>
+            <button type="button" className="btn btn-primary" onClick={() => void applyUpdate()}>
                 Reload
             </button>
             <button

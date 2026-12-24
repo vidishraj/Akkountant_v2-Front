@@ -1,10 +1,23 @@
 /* ak-w1o4 (push S-E): Akkountant's ONE service worker, scope "/".
  *
- * Phase 1 is push only (agreed on ak-nzm7 / ak-cgxj): push,
- * notificationclick and pushsubscriptionchange. There is deliberately NO
- * fetch handler, so the network and caching behave exactly as without a
- * service worker. Any later offline caching goes into THIS file (via
- * vite-plugin-pwa injectManifest), never a second worker.
+ * Push: push, notificationclick and pushsubscriptionchange (ak-nzm7 / ak-cgxj).
+ *
+ * ak-kw2c (cgxj b3 P2-4, option A): offline cold launch. The build replaces
+ * PRECACHE with the app shell (index.html, JS/CSS chunks, woff2, manifest +
+ * icons; src/utils/precache.ts), so an installed app launched offline opens
+ * its own shell and the app shows its offline state. App CODE only: /api,
+ * other origins and everything not in the list go straight to the network
+ * and are never stored, so no financial data is ever cached here.
+ * - Navigations: network first; the cached shell only when the network
+ *   fails or answers 5xx, or after NAV_TIMEOUT_MS when the device reports
+ *   offline (a slow online launch waits for the server: never an old shell).
+ * - Shell files: from the cache (their names are content-hashed). An HTML
+ *   answer for a JS/CSS/font file (SPA fallback) is never stored, and
+ *   index.html is stored only after every file it boots is cached.
+ * - A new worker installs in the background and WAITS: the app's
+ *   "Update ready · Reload" sends akk-skip-waiting (no reload of its own),
+ *   otherwise it takes over on the next cold launch.
+ * Any later caching goes into THIS file too, never a second worker.
  *
  * Privacy: the server sends {title, body, url, tag, category}. Title and
  * body come from a fixed server table (names allowed, never amounts) and are
@@ -47,12 +60,195 @@ function notificationFor(data) {
     return {title: title, options: options};
 }
 
-self.addEventListener("install", function () {
-    self.skipWaiting();
+// ── ak-kw2c: app-shell precache ─────────────────────────────────────────
+// Replaced at build time (vite.config.ts → src/utils/precache.ts). The dev
+// server serves this default: nothing precached, the fetch handler idles.
+var PRECACHE = /*__AKK_PRECACHE__*/{"version": "dev", "entries": []};
+var CACHE_PREFIX = "akk-shell-";
+var CACHE_NAME = CACHE_PREFIX + PRECACHE.version;
+var SHELL_URL = "/index.html";
+var NAV_TIMEOUT_MS = 3000;
+var PRECACHED = {};
+for (var pi = 0; pi < PRECACHE.entries.length; pi++) PRECACHED[PRECACHE.entries[pi].url] = PRECACHE.entries[pi];
+
+/** "navigate" | "precache" | "network" (= not handled: the browser fetches as without a worker). */
+function routeFor(method, href, mode, origin) {
+    if (method !== "GET" || PRECACHE.entries.length === 0) return "network";
+    var u;
+    try {
+        u = new URL(href);
+    } catch (e) {
+        return "network";
+    }
+    if (u.origin !== origin) return "network";
+    if (u.pathname === "/api" || u.pathname.indexOf("/api/") === 0) return "network";
+    if (mode === "navigate") return "navigate";
+    // The app's own index.html fetch (the new-build check) must reach the server.
+    if (u.pathname !== SHELL_URL && !u.search && PRECACHED[u.pathname]) return "precache";
+    return "network";
+}
+
+/**
+ * Same-origin files index.html loads at boot (module scripts, modulepreload
+ * and stylesheet links), or null when one isn't in this precache (a
+ * mid-deploy mix) or there are none. Other origins (the Google Fonts CSS) are
+ * not ours to require.
+ */
+function shellFiles(html) {
+    var re = /<(?:script\b[^>]*\bsrc|link\b[^>]*\bhref)\s*=\s*["']([^"']+\.(?:js|css))["']/gi;
+    var m, out = [];
+    while ((m = re.exec(html))) {
+        var u;
+        try {
+            u = new URL(m[1], self.location.origin);
+        } catch (e) {
+            return null;
+        }
+        if (u.origin !== self.location.origin) continue;
+        if (!PRECACHED[u.pathname]) return null;
+        out.push(u.pathname);
+    }
+    return out.some(function (p) { return /\.js$/.test(p); }) ? out : null;
+}
+
+/** An HTML body for a non-HTML file is a server/SPA fallback page, never the file. */
+function isHtml(res) {
+    return /text\/html/i.test(res.headers.get("Content-Type") || "");
+}
+
+/** A storable copy: a redirected response can't answer a navigation. */
+function storable(res) {
+    if (!res.redirected) return Promise.resolve(res);
+    return res.blob().then(function (body) {
+        return new Response(body, {status: res.status, statusText: res.statusText, headers: res.headers});
+    });
+}
+
+function precacheEntry(cache, entry) {
+    return cache.match(entry.url, {ignoreVary: true}).then(function (have) {
+        if (have) return null;
+        // Hashed files never change: reuse the copy an older shell cache holds.
+        var reuse = entry.revision === null ? caches.match(entry.url, {ignoreVary: true}) : Promise.resolve(null);
+        return reuse.then(function (old) {
+            if (old) return cache.put(entry.url, old);
+            return fetch(new Request(entry.url, {cache: "reload", credentials: "same-origin"})).then(function (res) {
+                if (!res.ok) return null;
+                if (entry.url !== SHELL_URL) {
+                    if (isHtml(res)) return null; // SPA fallback for a missing file: don't poison the cache
+                    return storable(res).then(function (r) { return cache.put(entry.url, r); });
+                }
+                return res.text().then(function (html) {
+                    var need = shellFiles(html);
+                    if (!need) return null;
+                    // Only a shell whose boot files are ALL cached can open offline.
+                    return Promise.all(need.map(function (p) {
+                        return cache.match(p, {ignoreVary: true});
+                    })).then(function (hits) {
+                        if (hits.some(function (h) { return !h; })) return null;
+                        return cache.put(entry.url, new Response(html, {headers: {"Content-Type": "text/html; charset=utf-8"}}));
+                    });
+                });
+            });
+        });
+    }).catch(function () {
+        return null; // best effort: a missing file just isn't available offline
+    });
+}
+
+self.addEventListener("install", function (event) {
+    // Never fails the install (push must keep working); waits for the app's
+    // Update-ready prompt or the next cold launch before taking over.
+    if (PRECACHE.entries.length === 0) return;
+    // index.html last: it is stored only once the files it boots are cached.
+    event.waitUntil(caches.open(CACHE_NAME).then(function (cache) {
+        var files = PRECACHE.entries.filter(function (e) { return e.url !== SHELL_URL; });
+        return Promise.all(files.map(function (e) { return precacheEntry(cache, e); })).then(function () {
+            return PRECACHED[SHELL_URL] ? precacheEntry(cache, PRECACHED[SHELL_URL]) : null;
+        });
+    }).catch(function () {
+        return null;
+    }));
 });
 
 self.addEventListener("activate", function (event) {
-    event.waitUntil(self.clients.claim());
+    event.waitUntil(caches.keys().then(function (keys) {
+        return Promise.all(keys.filter(function (k) {
+            return k.indexOf(CACHE_PREFIX) === 0 && k !== CACHE_NAME;
+        }).map(function (k) {
+            return caches.delete(k);
+        }));
+    }).catch(function () {
+        return null;
+    }).then(function () {
+        return self.clients.claim();
+    }));
+});
+
+self.addEventListener("message", function (event) {
+    var d = event.data;
+    if (d && typeof d === "object" && d.type === "akk-skip-waiting") self.skipWaiting();
+});
+
+function cachedShell() {
+    return caches.open(CACHE_NAME).then(function (cache) {
+        return cache.match(SHELL_URL, {ignoreVary: true});
+    }).catch(function () {
+        return undefined;
+    });
+}
+
+function isOffline() {
+    return typeof self.navigator !== "undefined" && self.navigator !== null && self.navigator.onLine === false;
+}
+
+function navigate(request) {
+    var net = fetch(request);
+    var settled = net.then(function (res) {
+        return {res: res};
+    }, function () {
+        return {res: null};
+    });
+    var timer = new Promise(function (resolve) {
+        setTimeout(function () {
+            resolve({timeout: true});
+        }, NAV_TIMEOUT_MS);
+    });
+    var answer = function (o) {
+        if (o.res && o.res.status < 500) return o.res;
+        // Unreachable or server down: the cached shell (the app shows its offline state).
+        return cachedShell().then(function (hit) {
+            if (hit) return hit;
+            // No shell yet: behave as without a worker (server error / browser error).
+            return o.res || net;
+        });
+    };
+    return Promise.race([settled, timer]).then(function (o) {
+        if (!o.timeout) return answer(o);
+        // Slow but online: keep waiting for the server, so a slow launch
+        // never opens an older shell. Only a device that says it is offline
+        // gets the cached shell early.
+        if (!isOffline()) return settled.then(answer);
+        return cachedShell().then(function (hit) {
+            return hit || settled.then(answer);
+        });
+    });
+}
+
+function fromPrecache(request) {
+    return caches.open(CACHE_NAME).then(function (cache) {
+        return cache.match(request, {ignoreVary: true});
+    }).catch(function () {
+        return undefined;
+    }).then(function (hit) {
+        return hit || fetch(request);
+    });
+}
+
+self.addEventListener("fetch", function (event) {
+    var req = event.request;
+    var route = routeFor(req.method, req.url, req.mode, self.location.origin);
+    if (route === "navigate") event.respondWith(navigate(req));
+    else if (route === "precache") event.respondWith(fromPrecache(req));
 });
 
 self.addEventListener("push", function (event) {

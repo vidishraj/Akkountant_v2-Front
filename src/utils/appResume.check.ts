@@ -79,7 +79,8 @@ check("main.tsx mounts <AppResume/>", /<AppResume\s*\/>/.test(main), true);
 const bridge = src("components/AppResume/AppResume.tsx");
 check("bridge fetches index.html uncached", /cache:\s*"no-store"/.test(bridge), true);
 check("bridge never reloads by itself (only the Reload button)",
-    (bridge.match(/location\.reload\(\)/g) ?? []).length === 1 && /onClick=\{\(\) => window\.location\.reload\(\)\}/.test(bridge), true);
+    // ak-kw2c: the button goes through applyUpdate (hand over to a waiting worker first).
+    !/location\.reload\(/.test(bridge) && /onClick=\{\(\) => void applyUpdate\(\)\}/.test(bridge), true);
 check("bridge listens for visibilitychange + polls", /"visibilitychange"/.test(bridge) && /setInterval\(/.test(bridge), true);
 const kite = src("contexts/KiteContext.tsx");
 check("resume Kite check skips the response cache",

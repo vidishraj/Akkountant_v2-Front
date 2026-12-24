@@ -59,7 +59,9 @@ function boot(clients: FakeClient[] = []) {
             },
         },
     };
-    vm.runInNewContext(SOURCE, {self, URL, Promise});
+    // ak-kw2c: the worker also owns the app-shell cache (tested in utils/precache.check.ts).
+    const caches = {keys: () => Promise.resolve([]), delete: () => Promise.resolve(true), open: () => Promise.reject(new Error("unused"))};
+    vm.runInNewContext(SOURCE, {self, URL, Promise, caches});
     const fire = async (type: string, extra: Record<string, unknown>) => {
         const waits: Promise<unknown>[] = [];
         for (const fn of listeners[type] || []) fn({...extra, waitUntil: (p: Promise<unknown>) => waits.push(p)});
@@ -81,11 +83,12 @@ const pushEvent = (payload: unknown) => ({data: payload === undefined ? null : {
 
 (async () => {
     const w = boot();
-    check("only push, click, subscription change, install, activate — NO fetch handler",
-        Object.keys(w.listeners).sort(), ["activate", "install", "notificationclick", "push", "pushsubscriptionchange"]);
+    // ak-kw2c: + fetch (app-shell precache, never /api) and message (the app's skip-waiting).
+    check("push, click, subscription change, install, activate, fetch, message",
+        Object.keys(w.listeners).sort(), ["activate", "fetch", "install", "message", "notificationclick", "push", "pushsubscriptionchange"]);
     await w.fire("install", {});
     await w.fire("activate", {});
-    check("install skips waiting, activate claims", w.counts(), {skipped: 1, claimed: 1});
+    check("install waits (the app's Update-ready hands over), activate claims", w.counts(), {skipped: 0, claimed: 1});
 
     // push: title/body shown exactly as received; url sanitised into data.
     await w.fire("push", pushEvent({title: "Akkountant", body: "Invoice paid by Client Co", url: "/freelance", tag: "invoice_paid", category: "invoice_paid"}));
