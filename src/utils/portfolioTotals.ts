@@ -13,6 +13,30 @@ export const SUMMARY_KEYS = [...MSN_SUMMARY_KEYS, ...EPG_SUMMARY_KEYS] as const;
 export type SummaryKey = (typeof SUMMARY_KEYS)[number];
 
 /**
+ * ak-beju (ak-alg5 I1): is a 200 body a real summary for `key`? The BE always
+ * sends `totalValue` (MF/Stocks/NPS) or `net` (PPF/Gold, null when unpriced),
+ * so a body without it, or with an `error` key (the BE's 200 "Validation
+ * Error"), is a failed load, not a ₹0 holding. EPF alone may be `{}` (no
+ * deposits). Callers dispatch SummaryFetchError when this is false.
+ */
+export function isSummaryPayload(key: SummaryKey, data: unknown): boolean {
+    if (!data || typeof data !== "object" || Array.isArray(data)) return false;
+    const s = data as Record<string, unknown>;
+    if ("error" in s) return false;
+    switch (key) {
+        case "mf":
+        case "stocks":
+        case "nps":
+            return "totalValue" in s;
+        case "ppf":
+        case "gold":
+            return "net" in s;
+        case "epf":
+            return true;
+    }
+}
+
+/**
  * Per-asset summary load state.
  * - idle:    never requested this session (initial zero state is NOT data)
  * - loading: first request in flight

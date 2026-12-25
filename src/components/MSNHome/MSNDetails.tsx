@@ -14,6 +14,7 @@ import {
     isRowUnpriced,
     unpricedReason,
     npsWeekChange,
+    toUnits,
     type CostBasisDivergence,
     type PledgeInfo,
 } from "../../utils/holdings.ts";
@@ -210,7 +211,7 @@ const MSNDetails: React.FC<MSNDetailsProps> = ({details, displayName, pledge, co
         technicalRows = [
             {k: "Prev. Close", v: priceOrDash(details.info.previousClose), missing: false},
             {k: "Scheme Type", v: textOrDash(details.info.schemeType), missing: false},
-            {k: "Units", v: formatQuantity(details.buyQuant), missing: false},
+            {k: "Units", v: formatQuantity(toUnits(details.buyQuant)), missing: false},
             {k: "Avg. NAV", v: priceOrDash(details.buyPrice), missing: false},
         ].map((r) => ({...r, missing: r.v === "—"}));
     } else if (isNps) {
@@ -218,7 +219,7 @@ const MSNDetails: React.FC<MSNDetailsProps> = ({details, displayName, pledge, co
             {k: "Yesterday", v: priceOrDash(details.info.yesterday, 4), missing: false},
             {k: "Last Week", v: priceOrDash(details.info.lastWeek, 4), missing: false},
             {k: "6 Months Ago", v: priceOrDash(details.info.sixMonthsAgo, 4), missing: false},
-            {k: "Units", v: formatQuantity(details.buyQuant), missing: false},
+            {k: "Units", v: formatQuantity(toUnits(details.buyQuant)), missing: false},
         ].map((r) => ({...r, missing: r.v === "—"}));
     }
     if (!techNote && technicalRows.some((r) => r.missing)) {
@@ -232,7 +233,7 @@ const MSNDetails: React.FC<MSNDetailsProps> = ({details, displayName, pledge, co
         notes.push({
             icon: "ph-hourglass-medium",
             tone: "accent",
-            text: `${formatQuantity(details.buyQuant)} settled · ${formatQuantity(t1)} pending (T+1) · included in the figures above.`,
+            text: `${formatQuantity(toUnits(details.buyQuant))} settled · ${formatQuantity(t1)} pending (T+1) · included in the figures above.`,
         });
     }
     if (costBasisDivergence) {

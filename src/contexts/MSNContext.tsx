@@ -26,6 +26,7 @@ import {
     statusOnFetchError,
     statusOnFetchStart,
     SummaryKey,
+    isSummaryPayload,
     SummaryStatusMap,
 } from "../utils/portfolioTotals";
 
@@ -311,6 +312,10 @@ export const MSNProvider: React.FC<MSNProviderProps> = ({children}) => {
 
         return fetchSummary(serviceType, clearCache)
             .then((response) => {
+                if (!isSummaryPayload(context as SummaryKey, response.data)) {
+                    // ak-beju (I1): malformed / error body → the catch below.
+                    throw new Error(`unexpected ${serviceType} summary shape`);
+                }
                 dispatch({
                     type: "MSNSummarySetter",
                     payload: {[context]: response.data},
@@ -429,7 +434,8 @@ export const MSNProvider: React.FC<MSNProviderProps> = ({children}) => {
         dispatch({type: "SummaryFetchStart", key: serviceType as SummaryKey});
         return fetchCompleteEPG(serviceTy, clearCache)
             .then((response) => {
-                if (response.status === 200) {
+                // ak-beju (I1): a 200 that isn't a summary is a failed load.
+                if (response.status === 200 && isSummaryPayload(serviceType as SummaryKey, response.data)) {
                     dispatch({
                         type: "MSNSummarySetter",
                         payload: {[serviceType]: response.data}

@@ -287,12 +287,18 @@ const InvestmentsLanding = () => {
             // Fire the fetch on the OPEN edge only, and only once per
             // session (checked flag). Caller can explicitly refresh via a
             // dedicated button later; for now opening is the trigger.
-            if (next && !kiteState.trades.checked && !kiteState.trades.loading) {
+            // ak-beju (ak-alg5 I5): also retry after a failed load
+            // (checked + data null), as the orders section does.
+            if (
+                next
+                && (!kiteState.trades.checked || kiteState.trades.data === null)
+                && !kiteState.trades.loading
+            ) {
                 void refreshTrades(false);
             }
             return next;
         });
-    }, [kiteState.trades.checked, kiteState.trades.loading, refreshTrades]);
+    }, [kiteState.trades.checked, kiteState.trades.data, kiteState.trades.loading, refreshTrades]);
 
     // ak-ws2q: Today's orders section — mirrors the trades pattern
     // (default collapsed, lazy fetch on expand edge, Kite-connected
@@ -1107,7 +1113,8 @@ const InvestmentsLanding = () => {
             {kiteState.isAuthenticated && (() => {
                 const tradesState = kiteState.trades;
                 const trades = tradesState.data ?? [];
-                const countLabel = tradesState.checked ? String(trades.length) : "—";
+                // ak-beju (I5): a failed load is unknown, not "0".
+                const countLabel = tradesState.checked && tradesState.data !== null ? String(trades.length) : "—";
                 return (
                     <section className={style.tradesSection}>
                         <button
@@ -1132,6 +1139,10 @@ const InvestmentsLanding = () => {
                                     // Pre-fetch state (shouldn't normally hit because
                                     // the toggle fires the fetch, but defensive).
                                     <div className={style.tradesEmpty}>—</div>
+                                ) : tradesState.data === null ? (
+                                    <div className={style.tradesEmpty}>
+                                        Trades unavailable. Retry by closing and reopening this section.
+                                    </div>
                                 ) : trades.length === 0 ? (
                                     <div className={style.tradesEmpty}>No trades today.</div>
                                 ) : (
@@ -1215,7 +1226,7 @@ const InvestmentsLanding = () => {
             {kiteState.isAuthenticated && (() => {
                 const ordersState = kiteState.orders;
                 const orders = ordersState.data ?? [];
-                const countLabel = ordersState.checked ? String(orders.length) : "—";
+                const countLabel = ordersState.checked && ordersState.data !== null ? String(orders.length) : "—";
                 return (
                     <section className={style.tradesSection}>
                         <button

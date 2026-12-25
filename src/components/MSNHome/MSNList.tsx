@@ -25,6 +25,7 @@ import {
     isUnitsUnknown,
     unpricedReason,
     npsRowPricing,
+    toUnits,
 } from "../../utils/holdings.ts";
 import type {RowDayChangeDisplay} from "../../utils/holdings.ts";
 import {staleNote} from "../../utils/portfolioTotals.ts";
@@ -130,17 +131,20 @@ const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey
                 if (state.selectedCard.mf && info.companyName) {
                     buyCode = info.companyName;
                 }
-                lastPrice = info.lastPrice;
-                pChange = info.pChange;
-                buyPrice = stock.buyPrice;
-                buyQuant = stock.buyQuant;
+                // ak-beju (ak-alg5 I2/I3): DECIMAL fields arrive as strings
+                // ("123.45000"); coerce once here so the NAV, units and
+                // avg cost render. Non-numeric/null → NaN = shown as "—".
+                lastPrice = toUnits(info.lastPrice);
+                pChange = toUnits(info.pChange);
+                buyPrice = toUnits(stock.buyPrice);
+                buyQuant = toUnits(stock.buyQuant);
             } else if (state.selectedCard.nps) {
                 // ak-4wg4: value from the NAV alone; lastWeek only feeds the 1W %.
                 const nps = npsRowPricing(info);
                 if (nps.name) buyCode = nps.name;
                 lastPrice = nps.price ?? 0;
-                buyQuant = stock.buyQuant;
-                buyPrice = stock.buyPrice;
+                buyQuant = toUnits(stock.buyQuant);
+                buyPrice = toUnits(stock.buyPrice);
                 // NaN = unknown: the day-change helpers ignore it and show "—".
                 pChange = nps.weekChangePercent ?? NaN;
             }
