@@ -859,6 +859,16 @@ $f-ok: oklch(0.80 0.13 155);
   }
 }
 
+// ak-0299 F2: with the on-screen keyboard up, the pinned bar sat over the
+// Qty / Rate row being typed in and hid the line Amount. While a field that
+// opens a keyboard has focus, the bar steps aside; it returns on blur (the
+// keyboard closing), and the top-bar Save stays reachable by scrolling.
+@media (max-width: 600px) and (pointer: coarse) {
+  .create:has(:is(input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="reset"], [type="file"], [type="range"], [type="color"]), textarea, [contenteditable="true"]):focus) .stickySave {
+    display: none;
+  }
+}
+
 // ak-adlq: touch targets for the small controls (the remove buttons, Hide toggles).
 @media (pointer: coarse) {
   .iconBtn {

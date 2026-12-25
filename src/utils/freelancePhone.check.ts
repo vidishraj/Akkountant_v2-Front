@@ -57,6 +57,17 @@ check("F1: markup labels the total and wires the grid areas",
     && formTsx.includes("<span className={formStyles.stickyTotalValue}>{money(formData.total)}</span>")
     && formTsx.includes("formStyles.stickyPreview") && formTsx.includes("formStyles.stickySaveBtn"));
 
+// ── F2: the sticky bar never covers the field being typed in ──
+const f2 = (() => {
+    const i = formCss.indexOf("@media (max-width: 600px) and (pointer: coarse)");
+    return i === -1 ? "" : formCss.slice(i, formCss.indexOf("\n}\n", i));
+})();
+check("F2: on touch phones the bar hides while a keyboard field is focused",
+    /\.create:has\(:is\(input:not\([^)]*\[type="checkbox"\][^)]*\), textarea, \[contenteditable="true"\]\):focus\) \.stickySave \{\s*display: none;/.test(f2));
+check("F2: checkbox / radio / buttons don't hide it (no keyboard)", /\[type="radio"\], \[type="button"\], \[type="submit"\]/.test(f2));
+check("F2: the bar lives inside .create (so :has can see the focus)",
+    /<div className=\{formStyles\.create\}>[\s\S]*<div className=\{formStyles\.stickySave\}>/.test(formTsx));
+
 if (failures > 0) {
     console.log(`\n${failures} freelancePhone check(s) FAILED`);
     process.exit(1);
