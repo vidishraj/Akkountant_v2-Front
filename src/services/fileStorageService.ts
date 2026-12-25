@@ -11,6 +11,32 @@ function withRequestId(endpoint: string, options: Record<string, unknown> = {}):
     };
 }
 
+/* ak-86w4 (audit ak-fkqi F10/F22): every folder list and the trash list are
+ * cached (5-minute TTL), and a mutation's own clear flag only evicted its own
+ * request id. A file moved from the root into folder B was still missing
+ * from B's cached list, and restored / hard-deleted rows came back in the
+ * trash. Each list id is recorded when issued; any vault mutation evicts all
+ * of them, so the next list read goes to the server. */
+const TRASH_LIST_ID = "api/files/trash-list";
+const issuedListIds = new Set<string>([TRASH_LIST_ID]);
+
+/** The cache ids of every vault list read so far (folder lists + trash). */
+export function vaultListCacheIds(): string[] {
+    return [...issuedListIds];
+}
+
+/** Evict every cached vault list (call after any successful vault mutation). */
+export async function invalidateVaultLists(): Promise<void> {
+    await Promise.all([...issuedListIds].map((id) => Promise.resolve(axios.storage.remove(id)).catch(() => undefined)));
+}
+
+/** Runs a vault mutation, then evicts the cached lists once it has succeeded. */
+async function mutateVault<T>(run: () => Promise<T>): Promise<T> {
+    const result = await run();
+    await invalidateVaultLists();
+    return result;
+}
+
 export async function uploadVaultFile(file: File, label?: string, folderId?: string | null): Promise<UserFileData> {
     const formData = new FormData();
     formData.append('file', file);
@@ -21,12 +47,12 @@ export async function uploadVaultFile(file: File, label?: string, folderId?: str
         formData.append('folder_id', folderId);
     }
     const options = withRequestId('api/files/upload', withCacheCleared());
-    const response = await queueRequest(() =>
+    const response = await mutateVault(() => queueRequest(() =>
         axios.post('files/upload', formData, {
             ...options,
             headers: {'Content-Type': 'multipart/form-data'},
         })
-    );
+    ));
     return response.data.file;
 }
 
@@ -37,13 +63,20 @@ export async function listVaultFiles(folderId?: string | null, clearCache = fals
     }
     // Build ID from only the meaningful params (exclude clearCacheEntry)
     const id = `api/files/list-${JSON.stringify({folder_id: folderId || null})}`;
+    issuedListIds.add(id);
     if (clearCache) {
         params.clearCacheEntry = true;
     }
     const response = await queueRequest(() =>
         axios.get('files/list', {id, params})
     );
-    return {files: response.data.files, folders: response.data.folders || []};
+    // ak-86w4 (fkqi F5): a 200 without a files array is a failed load (it
+    // used to be stored as undefined and crash the page in render).
+    const data = response.data as {files?: unknown; folders?: unknown} | null | undefined;
+    if (!data || !Array.isArray(data.files)) {
+        throw new Error("files/list: response has no files array");
+    }
+    return {files: data.files as UserFileData[], folders: Array.isArray(data.folders) ? data.folders as UserFolderData[] : []};
 }
 
 export async function downloadVaultFile(fileId: string): Promise<Blob> {
@@ -68,44 +101,44 @@ export async function viewVaultFile(fileId: string): Promise<Blob> {
 
 export async function deleteVaultFile(fileId: string): Promise<void> {
     const options = withRequestId(`api/files/${fileId}`, withCacheCleared());
-    await queueRequest(() => axios.delete(`files/${fileId}`, options));
+    await mutateVault(() => queueRequest(() => axios.delete(`files/${fileId}`, options)));
 }
 
 export async function updateFileLabel(fileId: string, label: string): Promise<UserFileData> {
     const options = withRequestId(`api/files/${fileId}/label`, withCacheCleared());
-    const response = await queueRequest(() =>
+    const response = await mutateVault(() => queueRequest(() =>
         axios.put(`files/${fileId}/label`, {label}, options)
-    );
+    ));
     return response.data.file;
 }
 
 export async function moveFile(fileId: string, folderId: string | null): Promise<UserFileData> {
     const options = withRequestId(`api/files/${fileId}/move`, withCacheCleared());
-    const response = await queueRequest(() =>
+    const response = await mutateVault(() => queueRequest(() =>
         axios.put(`files/${fileId}/move`, {folder_id: folderId}, options)
-    );
+    ));
     return response.data.file;
 }
 
 export async function createFolder(name: string, parentFolderId?: string | null): Promise<UserFolderData> {
     const options = withRequestId('api/folders', withCacheCleared());
-    const response = await queueRequest(() =>
+    const response = await mutateVault(() => queueRequest(() =>
         axios.post('folders', {name, parent_folder_id: parentFolderId || null}, options)
-    );
+    ));
     return response.data.folder;
 }
 
 export async function renameFolder(folderId: string, name: string): Promise<UserFolderData> {
     const options = withRequestId(`api/folders/${folderId}`, withCacheCleared());
-    const response = await queueRequest(() =>
+    const response = await mutateVault(() => queueRequest(() =>
         axios.put(`folders/${folderId}`, {name}, options)
-    );
+    ));
     return response.data.folder;
 }
 
 export async function deleteFolder(folderId: string): Promise<void> {
     const options = withRequestId(`api/folders/${folderId}`, withCacheCleared());
-    await queueRequest(() => axios.delete(`folders/${folderId}`, options));
+    await mutateVault(() => queueRequest(() => axios.delete(`folders/${folderId}`, options)));
 }
 
 /* ───── ak-iqa6 (ak-kxdr companion FE): trash surface ───── */
@@ -118,7 +151,7 @@ export async function deleteFolder(folderId: string): Promise<void> {
  */
 export async function listTrash(clearCache = false): Promise<TrashListResponse> {
     const params: Record<string, unknown> = {};
-    const id = "api/files/trash-list";
+    const id = TRASH_LIST_ID;
     if (clearCache) params.clearCacheEntry = true;
     const response = await queueRequest(() =>
         axios.get("files/trash", {id, params}),
@@ -136,9 +169,9 @@ export async function listTrash(clearCache = false): Promise<TrashListResponse> 
  */
 export async function restoreTrashedFile(fileId: string): Promise<UserFileData> {
     const options = withRequestId(`api/files/trash/${fileId}/restore`, withCacheCleared());
-    const response = await queueRequest(() =>
+    const response = await mutateVault(() => queueRequest(() =>
         axios.post(`files/trash/${fileId}/restore`, {}, options),
-    );
+    ));
     return response.data.file;
 }
 
@@ -155,10 +188,10 @@ export async function hardDeleteTrashedFile(
     confirmId: string,
 ): Promise<void> {
     const options = withRequestId(`api/files/trash/${fileId}`, withCacheCleared());
-    await queueRequest(() =>
+    await mutateVault(() => queueRequest(() =>
         axios.delete(`files/trash/${fileId}`, {
             ...options,
             data: {confirm_id: confirmId},
         }),
-    );
+    ));
 }
