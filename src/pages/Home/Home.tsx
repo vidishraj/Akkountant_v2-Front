@@ -6,6 +6,7 @@ import {buildAttentionItems, digestStaleSinceLabel as formatDigestStaleSince, HO
 import {useDataFreshness} from "../../services/freshnessStore.ts";
 import {useKite} from "../../contexts/KiteContext.tsx";
 import {useWealthDigest} from "../../contexts/WealthDigestContext.tsx";
+import {useMSNContext} from "../../contexts/MSNContext.tsx";
 import {DIGEST_AREA_SUB, homeDigestState} from "../../utils/homeDigestState.ts";
 import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext.tsx";
 import {fetchFreelanceDashboard} from "../../services/freelanceService.ts";
@@ -22,7 +23,7 @@ import {currentFyMonths, fyToDateDelta, monthlyAverage, readBeUnpaidTotal, toMon
 import {currencyService} from "../../services/currencyService.ts";
 import ReconciliationDialog from "../../components/ReconciliationDialog/ReconciliationDialog.tsx";
 import {formatCompact, formatCurrency, moneyColor, signedMoney} from "../../components/WealthDigest/formatters.ts";
-import {aggregateDayChange, LoadedLists, MsnListKey} from "../../utils/dayChange.ts";
+import {homeDayChange, LoadedLists, MsnListKey} from "../../utils/dayChange.ts";
 import {fetchUserSecurities} from "../../services/investmentService.ts";
 import type {FreelanceDashboard, FreelanceEarning, Transaction} from "../../utils/interfaces.ts";
 import {isOwnTransfer, TXN_NEUTRAL_COLOR, txnAmountText, txnDisplay} from "../../utils/txnDirection.ts";
@@ -131,6 +132,7 @@ const money = (v: number, hide: boolean, compact = false): string => {
 const Home = () => {
     const navigate = useNavigate();
     const {state: kiteState} = useKite();
+    const {state: msnState} = useMSNContext();
     const {digest, loading: digestLoading, error: digestError, refresh: refreshDigest} = useWealthDigest();
     // ak-alg5 H6: loading and a failed load are not "no digest yet".
     const digestView = homeDigestState(!!digest, digestLoading, digestError?.code ?? null);
@@ -282,7 +284,11 @@ const Home = () => {
     useMainAssistantMutations(handleMainMutation);
     // ak-84mp: back from a long hide → the same fresh refetch.
     useAppResume(handleMainMutation);
-    const {dayChange, dayChangeKnown} = useMemo(() => aggregateDayChange(dayLists), [dayLists]);
+    // ak-alg5 H8: the BE summaries' day change; the list sum is the old-BE fallback.
+    const {dayChange, dayChangeKnown} = useMemo(
+        () => homeDayChange(msnState.summaryStatus, msnState.summaries, dayLists),
+        [msnState.summaryStatus, msnState.summaries, dayLists],
+    );
     const spark = useMemo(() => sparklinePath((trend || []).map((p) => p.value)), [trend]);
     // ak-woby (ak-yr1w H3): the "Sample trend" chip is gone; no sample line is
     // ever drawn, so it labelled a real ₹0 / "Couldn't load" card as sample.
