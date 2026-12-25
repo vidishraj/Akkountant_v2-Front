@@ -163,7 +163,9 @@ function deriveAssetCard(
         // ak-rrrr (BE ak-0qi7): unpriced → value / change / % unknown, never 0.
         const v = readMsnSummary(s);
         const count = Number(s.count) || 0;
-        const changePct = v.change === null ? null : v.invested !== 0 ? (v.change / v.invested) * 100 : 0;
+        // ak-alg5 I9: the server's changePercent (same as the asset page); the
+        // browser ratio is only the fallback for an older BE without it.
+        const changePct = v.change === null ? null : v.changePct ?? (v.invested !== 0 ? (v.change / v.invested) * 100 : 0);
         return {
             currentValue: v.currentValue, invested: v.invested, change: v.change, changePct, count,
             unpricedCount: v.unpricedCount, staleCount: v.staleCount, priceAsOf: v.priceAsOf,
@@ -203,14 +205,16 @@ function formatTradeTime(ts: string | undefined): string {
  * ak-2k93: Compute a trade's value defensively from BE fields. Quantity
  * can be missing (unusual but possible per interface drift); price uses
  * `price` with `average_price` as a Kite-SDK-alias fallback. Returns
- * `{qty, px, value}` with every field coerced to a finite number or 0.
+ * `{qty, px, value}`: qty coerced to a finite number or 0; px / value null
+ * when the trade carries no price.
  */
-function readTradeNums(t: KiteTrade): {qty: number; px: number; value: number} {
+function readTradeNums(t: KiteTrade): {qty: number; px: number | null; value: number | null} {
     const qty = typeof t.quantity === "number" && Number.isFinite(t.quantity) ? t.quantity : 0;
+    // ak-alg5 I11: no price → "—", never ₹0.00.
     const rawPx = typeof t.price === "number" && Number.isFinite(t.price)
         ? t.price
-        : (typeof t.average_price === "number" && Number.isFinite(t.average_price) ? t.average_price : 0);
-    return {qty, px: rawPx, value: qty * rawPx};
+        : (typeof t.average_price === "number" && Number.isFinite(t.average_price) ? t.average_price : null);
+    return {qty, px: rawPx, value: rawPx === null ? null : qty * rawPx};
 }
 
 /**
@@ -1094,7 +1098,7 @@ const InvestmentsLanding = () => {
                         <span>
                             Equity P&amp;L{" "}
                             <span className={style.statusLineCount}>
-                                {realized?.tradeCount ?? 0}
+                                {realized?.tradeCount ?? "—"}
                             </span>
                         </span>
                         {/* ak-71dv slice 3 (L10): "—" until loaded (was a green
@@ -1108,7 +1112,7 @@ const InvestmentsLanding = () => {
                             {/* ak-mawy (BE ak-qo35): realised only; open positions are on the Stocks F&O tab. */}
                             {FO_PNL_LABEL}{" "}
                             <span className={style.statusLineCount}>
-                                {fo?.tradeCount ?? 0}
+                                {fo?.tradeCount ?? "—"}
                             </span>
                         </span>
                         <span style={{color: moneyColorOrNeutral(fo?.netPnL, CLR_GAIN, CLR_LOSS)}}>
@@ -1219,10 +1223,10 @@ const InvestmentsLanding = () => {
                                                             </td>
                                                             <td className={style.tradesTd_num} data-label="Qty">{qty}</td>
                                                             <td className={style.tradesTd_num} data-label="@">
-                                                                ₹{formatCurrency(px)}
+                                                                {px === null ? "—" : `₹${formatCurrency(px)}`}
                                                             </td>
                                                             <td className={style.tradesTd_num}>
-                                                                ₹{formatCompact(value)}
+                                                                {value === null ? "—" : `₹${formatCompact(value)}`}
                                                             </td>
                                                         </tr>
                                                     );
@@ -1549,7 +1553,7 @@ const InvestmentsLanding = () => {
                             {c.loaded && (
                             <div className={style.assetCardEpgMeta}>
                                 <span>Invested ₹{formatCompact(c.invested)}</span>
-                                <span>Earned {c.change === null ? "—" : `₹${formatCompact(c.change)}`}</span>
+                                <span>Earned {signedMoneyOrDash(c.change, {compact: true})}</span>
                             </div>
                             )}
                             {renderCardFooter(c.key, c.route)}

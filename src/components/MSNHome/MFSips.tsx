@@ -132,7 +132,8 @@ const MFSips = () => {
         );
     }
 
-    if (loading && data === null) {
+    // ak-alg5 I11: nothing fetched yet (and no error) is loading, not "No …".
+    if ((loading || !errored) && data === null) {
         return (
             <div className={style.mfPanel}>
                 <div className={style.mfEmpty}>Loading SIPs…</div>
