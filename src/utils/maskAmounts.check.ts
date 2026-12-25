@@ -23,7 +23,8 @@ const FULL: [string, string][] = [
     ["Rs. 500/-", M], ["(₹450)", `(${M})`], ["₹4,500.00 vs ₹3,000", `${M} vs ${M}`],
     ["up 4.1% to ₹12", `up 4.1% to ${M}`], ["₹ 1 200", M], ["₹1,23,456.78.", `${M}.`],
     ["net -1,23,456.00", `net ${M}`], ["₹.50", M], ["5 crore exposure", `${M} exposure`],
-    ["gain of 12.5K", `gain of ${M}`], ["Portfolio at ₹29,72,531.65, up 1.4% today.", `Portfolio at ${M}, up 1.4% today.`],
+    ["gain of 12.5K", `gain of ${M}`], ["spent 18K on gold", `spent ${M} on gold`], ["18K", M],
+    ["₹18K gold coin", `${M} gold coin`], ["Rs 22K gold", `${M} gold`], ["gold up 18K today", `gold up ${M} today`], ["Portfolio at ₹29,72,531.65, up 1.4% today.", `Portfolio at ${M}, up 1.4% today.`],
 ];
 for (const [input, want] of FULL) check(`masks ${JSON.stringify(input)}`, maskAmountsInText(input), want);
 
@@ -35,7 +36,9 @@ check("no '€₹ ••••'-style artefacts", ["€1,200", "£500", "¥1000"
 
 // Must stay readable / untouched.
 const KEEP = ["Up 4.1% and +3.2 % this week", "1,200% rally", "2026", "Oct 31", "Since Oct 31 2026, 12 holdings, 3x leverage",
-    "INV-00123 paid", "HDFC0001234", "Rebalance stocks 2026", "Review your NPS allocation"];
+    "INV-00123 paid", "HDFC0001234", "Rebalance stocks 2026", "Review your NPS allocation",
+    // ak-beju: gold purities are not money.
+    "Add the missing 18K gold rate", "22K Gold rate unavailable", "24 k gold", "18k carat", "22K karat jewellery", "14kt"];
 for (const k of KEEP) check(`keeps ${JSON.stringify(k)}`, maskAmountsInText(k), k);
 
 check("empty / null", [maskAmountsInText(""), maskAmountsInText(null), maskAmountsInText(undefined)], ["", "", ""]);

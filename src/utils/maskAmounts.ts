@@ -11,7 +11,8 @@
 //    "C$12.50", "Rs. 500/-", "₹.50";
 // 2. a number + a currency word: "1200 rupees", "5,000 USD", "45 INR";
 // 3. any number with a size suffix, currency or not: "1.2L", "1.2 lakh",
-//    "5 crore", "12.5K", "3 mn";
+//    "5 crore", "12.5K", "3 mn" (a K that is a gold purity, "18K gold",
+//    stays: ak-beju);
 // 4. a comma-grouped number: "29,72,531.65", "-1,23,456.00", "1,200";
 // 5. a bare number of 5+ digits: "spent 45000" (4-digit years stay).
 // Never masked: "4.1%", "1,200%", "2026", "Oct 31", "12 holdings", "3x", and
@@ -39,8 +40,12 @@ const RULES: RegExp[] = [
     new RegExp(`${SIGN}${MARKERS}\\s*${SIGN}\\s*(?:${CUR_NUM})${SUFFIX}(?:\\/-)?`, "gi"),
     // 2. number + currency word
     new RegExp(`${NB}${SIGN}${NUM}\\s?(?:rupees?|rs\\.?|inr|usd|eur|gbp)\\b`, "gi"),
-    // 3. number + size suffix
-    new RegExp(`${NB}${SIGN}${NUM}\\s?${SUFFIX_WORDS}\\b`, "gi"),
+    // 3. number + size suffix (lakh / crore / mn / bn / L / Cr)
+    new RegExp(`${NB}${SIGN}${NUM}\\s?(?:crores?|lakhs?|cr|l|mn|bn)\\b`, "gi"),
+    // 3b. number + K, except gold purity ("18K gold", "22 carat") — ak-beju:
+    //     the Wealth Digest text names gold purities; a rupee "18K" with a
+    //     currency marker is still caught by rule 1.
+    new RegExp(`${NB}${SIGN}${NUM}\\s?k\\b(?!\\s*(?:gold|carats?|karats?|kt)\\b)`, "gi"),
     // 4. comma-grouped number
     new RegExp(`${NB}${SIGN}\\d{1,3}(?:,\\d{2,3})+(?:\\.\\d+)?${NOT_PCT}`, "gi"),
     // 5. bare 5+ digit number
