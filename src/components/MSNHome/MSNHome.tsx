@@ -419,10 +419,11 @@ const MSNHome = () => {
     const metrics: HeroMetric[] = [
         {label: "Invested", value: `₹${formatCurrency(hero.invested)}`},
         hero.profit === null
-            ? {label: "Change", value: "—", tone: "muted", title: unpricedNote(hero.unpricedCount)}
+            // ak-zzgf n1: no tooltip; the hero note already says why.
+            ? {label: "Change", value: "—", tone: "muted"}
             : {label: "Change", value: signedMoney(hero.profit), tone: toneOf(hero.profit)},
         hero.profitPct === null
-            ? {label: "% Change", value: "—", tone: "muted", title: unpricedNote(hero.unpricedCount)}
+            ? {label: "% Change", value: "—", tone: "muted"}
             : {
                 label: "% Change",
                 value: `${hero.profitPct >= 0 ? "+" : "−"}${Math.abs(hero.profitPct).toFixed(2)}%`,

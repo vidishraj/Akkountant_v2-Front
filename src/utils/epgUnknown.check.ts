@@ -92,6 +92,8 @@ check("EPGHome: no hard-coded 'Gold rate unavailable' row title", !/title="Gold 
 check("zzgf: unknown note shown once (no tooltip copy of heroNote)", /heroTitle=\{hero\.currentValue === null \? undefined :/.test(epg) && !/heroTitle=\{hero\.currentValue === null \? unknownNote/.test(epg));
 {
     const msn = readFileSync("src/components/MSNHome/MSNHome.tsx", "utf8");
+    check("zzgf n1: Change / % Change tiles carry no copy of the unpriced note",
+        !/label: "(%? ?Change)", value: "—", tone: "muted", title: unpricedNote/.test(msn) && (msn.match(/title: unpricedNote\(/g) || []).length === 0);
     check("zzgf: MSNHome unpriced note shown once (no tooltip copy of heroNote)",
         /heroTitle=\{hero\.currentValue === null \? undefined :/.test(msn) && !/heroTitle=\{hero\.currentValue === null \? unpricedNote/.test(msn));
 }
