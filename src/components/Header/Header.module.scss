@@ -217,9 +217,23 @@
         color: var(--color-accent);
     }
 
+    /* ak-wxzw (F11): the page pill's area icon replaces its sparkle whenever
+     * its label is hidden, so it never doubles the main Assistant's sparkle. */
+    .pillIconNarrow {
+        display: none;
+    }
+
     @media (max-width: 1240px) {
         span {
             display: none;
+        }
+
+        .pillIconWide {
+            display: none;
+        }
+
+        .pillIconNarrow {
+            display: inline;
         }
     }
 
@@ -230,6 +244,14 @@
     @media (max-width: 1400px) {
         .header:has(.agentInputHost) & span {
             display: none;
+        }
+
+        .header:has(.agentInputHost) & .pillIconWide {
+            display: none;
+        }
+
+        .header:has(.agentInputHost) & .pillIconNarrow {
+            display: inline;
         }
     }
 

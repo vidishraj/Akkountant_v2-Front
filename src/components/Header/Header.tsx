@@ -102,6 +102,16 @@ const ASSISTANT_SHORT: Record<AgentType, string> = {
     main: "Assistant",
 };
 
+// ak-wxzw (F11): once the pills go icon-only (≤1240px, and wider bands where
+// the row is tight) the page and main assistants showed two identical
+// sparkles. The page pill swaps to its area's icon there (next to the short
+// name at 601-1240px); the main Assistant keeps the sparkle.
+const PAGE_ASSISTANT_ICON: Record<Exclude<AgentType, "main">, string> = {
+    transaction: "ph-receipt",
+    investment: "ph-chart-line-up",
+    freelance: "ph-briefcase",
+};
+
 // ak-dsva (mobile S-B): at phone widths the header keeps the Ak chip, an
 // icon Menu, the main Assistant, the Kite chip, the inbox and the avatar.
 // The page assistant moves into the Menu dropdown and Hide amounts into the
@@ -414,7 +424,8 @@ const Header = () => {
                     aria-label={ASSISTANT_LABEL[activeAgentType]}
                     title={ASSISTANT_LABEL[activeAgentType]}
                 >
-                    <i className="ph ph-sparkle" aria-hidden/>
+                    <i className={`ph ph-sparkle ${styles.pillIconWide}`} aria-hidden/>
+                    <i className={`ph ${PAGE_ASSISTANT_ICON[activeAgentType]} ${styles.pillIconNarrow}`} aria-hidden/>
                     <span>{ASSISTANT_LABEL[activeAgentType]}</span>
                     {/* <small>, not <span>: the collapse rules hide spans. */}
                     <small className={styles.pillShort} aria-hidden>{ASSISTANT_SHORT[activeAgentType]}</small>
