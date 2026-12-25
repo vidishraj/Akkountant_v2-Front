@@ -1,6 +1,6 @@
 import React, {useEffect, useState} from "react";
 import {fetchAccountBalances} from "../../services/transactionService.ts";
-import {accountStatusText, amountView, groupAccounts, GroupedAccounts, isApproxRow, isConvertedForex, isExcluded} from "../../utils/accountGroups.ts";
+import {accountStatusText, amountView, groupAccounts, GroupedAccounts, isApproxRow, isConvertedForex, isExcluded, newerUnverifiedText} from "../../utils/accountGroups.ts";
 import {bankName} from "../../utils/bankLabels.ts";
 import {formatLedgerDay} from "../../utils/wireDate.ts";
 import {formatCurrency} from "../WealthDigest/formatters.ts";
@@ -122,6 +122,8 @@ const AccountsCard: React.FC<Props> = ({hidden = false, className, reloadKey = 0
         const failed = a.check?.ok === false;
         const verified = a.check?.ok === true;
         const sub = [kindLabel(a.kind), asOfText(a, hidden)].filter(Boolean).join(" · ");
+        // ak-kcfd: a newer statement the BE didn't use because it isn't verified.
+        const newer = newerUnverifiedText(a, formatLedgerDay);
         return (
             <li key={a.account_id} className={`${styles.row} ${child ? styles.rowChild : ""}`}>
                 <span className={styles.rowMain}>
@@ -158,6 +160,11 @@ const AccountsCard: React.FC<Props> = ({hidden = false, className, reloadKey = 0
                         )}
                     </span>
                     {sub && <span className={styles.rowSub}>{sub}</span>}
+                    {newer && (
+                        <span className={`${styles.rowSub} ${styles.rowNote}`}>
+                            <i className="ph ph-hourglass-medium" aria-hidden="true"/> {newer}
+                        </span>
+                    )}
                 </span>
                 <span
                     className={`${styles.rowAmt} ${a.balance === null ? styles.unknown : ""}`}

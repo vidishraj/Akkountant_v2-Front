@@ -140,6 +140,22 @@ export function balanceReasonText(reason: string | null | undefined): string {
     }
 }
 
+/**
+ * ak-kcfd: "Newer statement (to 12 Dec 2026) not verified yet" when the BE
+ * skipped a newer unverified statement; null otherwise. Only the date is
+ * shown: the row's balance stays the verified one and `unverified_balance`
+ * is never displayed.
+ */
+export function newerUnverifiedText(
+    a: Pick<AccountBalance, "newer_unverified_as_of">,
+    formatDay: (iso: string | null) => string | null,
+): string | null {
+    const iso = typeof a.newer_unverified_as_of === "string" ? a.newer_unverified_as_of.trim() : "";
+    if (!iso) return null;
+    const day = formatDay(iso) ?? iso;
+    return `Newer statement (to ${day}) not verified yet`;
+}
+
 export interface AccountAmountView {
     /** Magnitude to show, or null → "—". */
     value: number | null;

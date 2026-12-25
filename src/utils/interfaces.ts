@@ -99,6 +99,8 @@ export interface AccountBalance {
     verified?: boolean;
     /** BE ak-kcfd: the unverified statement's figure; never summed or shown as the balance. */
     unverified_balance?: number | null;
+    /** BE ak-kcfd (357984b): currency of `unverified_balance` (never converted); typed only, not shown. */
+    unverified_currency?: string | null;
     /** BE ak-kcfd: a newer unverified statement exists but was not used (YYYY-MM-DD). */
     newer_unverified_as_of?: string | null;
     /** BE ak-lbze2: set when the account is EXCLUDED from totals (forex card): no_statement | no_balance | non_inr_no_rate. */

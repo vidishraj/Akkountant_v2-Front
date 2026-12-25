@@ -1,7 +1,7 @@
 // Checks for utils/accountGroups.ts (ak-ops3). No test runner:
 //   npx esbuild src/utils/accountGroups.check.ts --bundle --platform=node --format=esm \
 //     --outfile=node_modules/.cache/accountGroups.check.mjs && node node_modules/.cache/accountGroups.check.mjs
-import {accountStatusText, amountView, balanceReasonText, groupAccounts, isApproxRow, isConvertedForex, isExcluded} from "./accountGroups.ts";
+import {accountStatusText, amountView, balanceReasonText, groupAccounts, isApproxRow, isConvertedForex, isExcluded, newerUnverifiedText} from "./accountGroups.ts";
 import type {AccountBalance} from "./interfaces.ts";
 
 let failures = 0;
@@ -106,6 +106,14 @@ check("unverified-only row: not known, reason shown", [
     groupAccounts({accounts: [acct({account_id: 60, balance: null, reason: "unverified_statement", verified: false, unverified_balance: -500})], total_balance: null, total_liabilities: 0, total_complete: false}).total.known,
     accountStatusText(acct({account_id: 60, balance: null, reason: "unverified_statement", verified: false}), fmtDay),
 ], [0, "Statement not verified yet"]);
+// ak-kcfd c2: a skipped newer unverified statement → one line with its date only.
+check("newer unverified statement line (date only, never the figure)", [
+    newerUnverifiedText(acct({account_id: 61, balance: 1000, newer_unverified_as_of: "2026-12-12", unverified_balance: -999, unverified_currency: "INR"}), fmtDay),
+    newerUnverifiedText(acct({account_id: 62, balance: 1000}), fmtDay),
+    newerUnverifiedText(acct({account_id: 63, balance: 1000, newer_unverified_as_of: null}), fmtDay),
+    newerUnverifiedText(acct({account_id: 64, balance: 1000, newer_unverified_as_of: "  "}), fmtDay),
+    /999/.test(newerUnverifiedText(acct({account_id: 65, balance: 1000, newer_unverified_as_of: "2026-12-12", unverified_balance: -999}), fmtDay) ?? ""),
+], [`Newer statement (to ${fmtDay("2026-12-12")}) not verified yet`, null, null, null, false]);
 check("row with a reason shows it", accountStatusText(acct({account_id: 40, is_liability: true, kind: "credit_card", balance: null, reason: "no_total_due"}), fmtDay), "Statement has no total due");
 check("card total due wording", accountStatusText(acct({account_id: 41, is_liability: true, kind: "credit_card", balance: 900, as_of: "2026-11-20", basis: "card_total_due"}), fmtDay), "total due · statement 2026-11-20");
 

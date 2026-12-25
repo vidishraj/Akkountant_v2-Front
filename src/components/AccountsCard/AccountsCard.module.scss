@@ -132,6 +132,13 @@
     color: var(--color-neutral-500);
 }
 
+// ak-kcfd: the "newer statement not verified yet" line under a row.
+.rowNote {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
 .rowAmt {
     font-size: 12.5px;
     color: var(--color-text);
