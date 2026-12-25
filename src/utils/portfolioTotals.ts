@@ -109,6 +109,8 @@ export interface PortfolioTotals {
     priceAsOf: string | null;
     /** ak-0m23: EPF is unknown because an employer share was never recorded (not a price). */
     employerShareMissing: boolean;
+    /** ak-0m23 review M1: some type's cost is unknown, so `invested` is a LOWER BOUND. */
+    investedPartial: boolean;
 }
 
 // ── ak-rrrr: null-aware MSN summary (BE ak-0qi7 contract) ───────────────────
@@ -160,8 +162,9 @@ export function readMsnSummary(raw: unknown): MsnSummaryView {
 // Number(net) || 0 and skipped the type at 0, so unpriced gold silently
 // dropped out of every total, cost included. Never coerce null to 0.
 export interface EpgSummaryView {
-    /** Cost basis. Priced: the existing derivation (net − netProfit; PPF adds back unaccounted). Unpriced: BE `invested`. */
-    invested: number;
+    /** Cost basis. Priced: the existing derivation (net − netProfit; PPF adds back unaccounted). Unpriced: BE `invested`;
+     *  ak-0m23 review M1: null when the BE sends none (employer share unrecorded), never 0. */
+    invested: number | null;
     /** null = unknown (unpriced). PPF includes unAccountedProfit. */
     currentValue: number | null;
     /** = netProfit; null when unknown. */
@@ -204,10 +207,12 @@ export function readEpgSummary(raw: unknown, key: string): EpgSummaryView {
         // ak-0m23: an unrecorded employer share is not an unpriced holding, so
         // it adds no "price unavailable" count unless a rate is missing too.
         const employerOnly = employerMissing && flagged === 0 && s.rateMissing !== true;
-        // The never-null BE cost keeps the money in Invested; an older payload
-        // without it contributes 0 cost (and the total is still marked partial).
+        // The BE cost keeps the money in Invested. ak-0m23 review M1: a cost the
+        // BE sends as null (EPF employer share unrecorded) is unknown, never 0,
+        // and totals mark Invested partial. A legacy payload WITHOUT the key
+        // keeps the old rule (0 cost; the value total is still partial).
         return {
-            invested: numOrNull(s.invested) ?? 0,
+            invested: absent("invested") && !employerMissing ? 0 : numOrNull(s.invested),
             currentValue: null,
             change: null,
             changePct: null,
@@ -292,6 +297,7 @@ export function computePortfolioTotals(summaries: Record<string, unknown>): Port
     let partial = false;
     let unpricedHoldings = 0;
     let employerShareMissing = false;
+    let investedPartial = false;
     let staleHoldings = 0;
     let priceAsOf: string | null = null;
 
@@ -316,7 +322,8 @@ export function computePortfolioTotals(summaries: Record<string, unknown>): Port
         if (!summaries[k]) return;
         const v = readEpgSummary(summaries[k], k);
         if (v.empty) return;
-        invested += v.invested;
+        if (v.invested === null) investedPartial = true;
+        else invested += v.invested;
         // ak-rtwd (BE ak-z5md): unpriced gold adds its COST but an unknown
         // (≥ 0) value, exactly like an unpriced MSN type. Never ₹0.
         if (v.currentValue === null) {
@@ -330,10 +337,10 @@ export function computePortfolioTotals(summaries: Record<string, unknown>): Port
     });
 
     if (partial) {
-        return {currentValue, invested, profit: null, profitPct: null, partial, unpricedHoldings, staleHoldings, priceAsOf, employerShareMissing};
+        return {currentValue, invested, profit: null, profitPct: null, partial, unpricedHoldings, staleHoldings, priceAsOf, employerShareMissing, investedPartial};
     }
     const profitPct = invested !== 0 ? (profit / invested) * 100 : 0;
-    return {currentValue, invested, profit, profitPct, partial, unpricedHoldings, staleHoldings, priceAsOf, employerShareMissing};
+    return {currentValue, invested, profit, profitPct, partial, unpricedHoldings, staleHoldings, priceAsOf, employerShareMissing, investedPartial};
 }
 
 /**

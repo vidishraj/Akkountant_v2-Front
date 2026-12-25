@@ -65,8 +65,9 @@ check("donut: no toLocaleString/toFixed on a rupee value", /₹\$?\{?[^}\n]*\.(v
 for (const site of [
     "₹${formatCompact(totals.currentValue)}",
     "At least ₹${formatCurrency(totals.currentValue)}",
-    "invested ₹${formatCurrency(totals.totalInvestment)}",
-    "Invested ₹{formatCompact(totals.totalInvestment)}",
+    // ak-0m23: an unrecorded EPF cost marks Invested partial ("at least" / "≥").
+    'invested ${totals.investedPartial ? "at least " : ""}₹${formatCurrency(totals.totalInvestment)}',
+    'Invested {totals.investedPartial ? "≥ " : ""}₹{formatCompact(totals.totalInvestment)}',
     "${formatCurrency(totals.currentValue)} rupees",
 ]) check(`page tile site masked: ${site}`, page.includes(site), true);
 for (const site of ["{slice.label}: ₹{formatCompact(slice.value)}", "₹${formatCompact(s.value)}"]) {

@@ -323,8 +323,9 @@ const WealthDigest = () => {
             profit: portfolioTotals.profit,
             profitPercentage: portfolioTotals.profitPct,
             partial: portfolioTotals.partial,
+            investedPartial: portfolioTotals.investedPartial,
           }
-        : { totalInvestment: 0, currentValue: 0, profit: 0 as number | null, profitPercentage: 0 as number | null, partial: false },
+        : { totalInvestment: 0, currentValue: 0, profit: 0 as number | null, profitPercentage: 0 as number | null, partial: false, investedPartial: false },
     [portfolioTotals]
   );
   // Review M3: movers (and the older-BE "Today" fallback) only from a
@@ -586,7 +587,7 @@ const WealthDigest = () => {
           valueTone={portfolioTotals ? undefined : "muted"}
           title={
             portfolioTotals
-              ? `${totals.partial ? `At least ₹${formatCurrency(totals.currentValue)} (${partialNote(portfolioTotals)})` : `₹${formatCurrency(totals.currentValue)}`} · invested ₹${formatCurrency(totals.totalInvestment)}`
+              ? `${totals.partial ? `At least ₹${formatCurrency(totals.currentValue)} (${partialNote(portfolioTotals)})` : `₹${formatCurrency(totals.currentValue)}`} · invested ${totals.investedPartial ? "at least " : ""}₹${formatCurrency(totals.totalInvestment)}`
               : portfolioReadiness === "error"
                 ? "Some holdings failed to load — total unknown"
                 : "Loading holdings…"
@@ -596,7 +597,7 @@ const WealthDigest = () => {
               portfolioReadiness === "error" ? "Couldn't load all holdings" : "Loading holdings…"
             ) : (
               <>
-                Invested ₹{formatCompact(totals.totalInvestment)}
+                Invested {totals.investedPartial ? "≥ " : ""}₹{formatCompact(totals.totalInvestment)}
                 {totals.totalInvestment !== 0 && totals.profit !== null && totals.profitPercentage !== null && (
                   <>
                     {" · "}

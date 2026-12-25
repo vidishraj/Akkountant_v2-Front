@@ -19,7 +19,9 @@ const check = (label: string, actual: unknown, expected: unknown): void => {
     console.log(`FAIL ${label}: got ${JSON.stringify(actual)}, want ${JSON.stringify(expected)}`);
 };
 
-// BE ak-0m23 (Overseer D3): employer share unrecorded → all money null + flag.
+// BE ak-0m23 (Overseer D3), exact contract shape: employer share unrecorded →
+// net / netProfit / unAccountedProfit / invested all null + employerMissing: true;
+// the deposit row has employerAmount null and amount null.
 const employerMissing = {
     net: null, netProfit: null, unAccountedProfit: null, invested: null, employerMissing: true,
     deposits: [
@@ -34,8 +36,11 @@ check("employerMissing → change unknown", v.change, null);
 check("employerMissing → flag carried", v.employerMissing, true);
 check("employerMissing alone is not an unpriced holding", v.unpricedCount, 0);
 check("employerMissing → not 'empty'", v.empty, false);
-check("null invested counts as 0 cost (total is partial)", v.invested, 0);
+check("null invested stays null (review M1), never 0", v.invested, null);
 check("flag even without net keys is unknown, not empty", readEpgSummary({employerMissing: true}, "epf").currentValue, null);
+check("flag without invested key → cost unknown", readEpgSummary({employerMissing: true}, "epf").invested, null);
+check("legacy unpriced payload without invested key → 0 (unchanged)", readEpgSummary({net: null, netProfit: null}, "epf").invested, 0);
+check("explicit invested: null → unknown", readEpgSummary({net: null, netProfit: null, invested: null}, "ppf").invested, null);
 
 // Both a missing rate and a missing employer share: still counts the rate.
 const both = readEpgSummary({...employerMissing, rateMissing: true}, "epf");
@@ -58,6 +63,8 @@ check("totals carry employerShareMissing", totals.employerShareMissing, true);
 check("totals: no unpriced holdings from EPF", totals.unpricedHoldings, 0);
 check("totals lower bound = MF only", totals.currentValue, 120000);
 check("totals profit unknown", totals.profit, null);
+check("totals invested = MF cost only (EPF unknown, not 0)", totals.invested, 100000);
+check("totals investedPartial when an EPG cost is null", totals.investedPartial, true);
 check("partial note: employer only", partialNote(totals), EMPLOYER_SHARE_NOTE);
 check("partial note: both", partialNote({unpricedHoldings: 2, employerShareMissing: true}), `${unpricedNote(2)}; ${EMPLOYER_SHARE_NOTE}`);
 check("partial note: unpriced only (unchanged)", partialNote({unpricedHoldings: 1, employerShareMissing: false}), unpricedNote(1));
@@ -65,11 +72,17 @@ check("partial note: neither (old fallback)", partialNote({unpricedHoldings: 0, 
 const clean = computePortfolioTotals({mf, epf: {net: 1000, netProfit: 100}});
 check("clean totals: flag false", clean.employerShareMissing, false);
 check("clean totals: not partial", clean.partial, false);
+check("clean totals: invested not partial", clean.investedPartial, false);
+// Gold unpriced keeps its known BE cost (unchanged): invested known, value unknown.
+const goldUnpriced = computePortfolioTotals({gold: {net: null, netProfit: null, unpricedCount: 2, rateMissing: true, invested: 5000}});
+check("unpriced gold cost still counted", goldUnpriced.invested, 5000);
+check("unpriced gold: invested not partial", goldUnpriced.investedPartial, false);
 
 // Hero + copy.
 const hero = deriveHero("epf", employerMissing as unknown as EPGResponse);
 check("hero value unknown", hero.currentValue, null);
 check("hero flag", hero.employerMissing, true);
+check("hero invested unknown (null), not ₹0", hero.invested, null);
 check("hero priced flag false", deriveHero("epf", {net: 1000, netProfit: 100, deposits: [], transactions: [], unAccountedProfit: 0}).employerMissing, false);
 check("hero note says employer share", epgUnknownNote("epf", 0, true), "EPF employer share not recorded for some contributions; balance and interest unknown");
 check("hero note rate (unchanged)", epgUnknownNote("epf", 1), "EPF interest rate unavailable for a month; balance and interest unknown");
@@ -91,6 +104,15 @@ check("countContributions non-array → 0", countContributions(undefined), 0);
 check("countContributions legacy rows (no flag)", countContributions([{date: "x"}, {date: "y"}]), 2);
 
 // Statics: the wiring.
+const epgPage = readFileSync("src/components/EPGHomeComponent/EPGHome.tsx", "utf8");
+check("EPGHome Invested metric shows — when cost unknown", /hero\.invested === null\s*\?\s*\{label: "Invested", value: "—"/.test(epgPage), true);
+const land = readFileSync("src/pages/Investments/InvestmentsLanding.tsx", "utf8");
+check("landing: no raw formatCompact(c.invested)", /₹\{formatCompact\(c\.invested\)\}/.test(land), false);
+check("landing hero invested marks ≥ when partial", land.includes('portfolioTotals.investedPartial ? "≥ " : ""'), true);
+check("home invested marks ≥ when partial", readFileSync("src/pages/Home/Home.tsx", "utf8").includes('Invested {portfolioTotals.investedPartial ? "≥ " : ""}'), true);
+const wd = readFileSync("src/pages/WealthDigest/WealthDigest.tsx", "utf8");
+check("WD invested marks ≥ when partial", wd.includes('Invested {totals.investedPartial ? "≥ " : ""}'), true);
+check("WD title says at least when partial", wd.includes('invested ${totals.investedPartial ? "at least " : ""}'), true);
 const page = readFileSync("src/components/EPGHomeComponent/EPGHome.tsx", "utf8");
 check("EPGHome depositCount uses countContributions", page.includes("depositCount: countContributions(deposits)"), true);
 check("EPGHome hero note passes the flag", page.includes("epgUnknownNote(assetKey, hero.unpricedCount, hero.employerMissing)"), true);

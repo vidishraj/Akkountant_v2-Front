@@ -36,7 +36,8 @@ export function deriveHero(
     /** ak-rtwd / ak-m4k2: null = unknown (gold with a missing rate, BE ak-z5md;
      *  EPF/PPF with a missing interest-rate month, BE ak-otmy). */
     currentValue: number | null;
-    invested: number;
+    /** ak-0m23 review M1: null = unknown cost (EPF employer share unrecorded). */
+    invested: number | null;
     profit: number | null;
     changePercent: number | null;
     hasData: boolean;

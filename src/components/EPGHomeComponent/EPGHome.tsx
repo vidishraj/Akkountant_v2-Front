@@ -285,7 +285,10 @@ const EPGHome = () => {
     // Hero metrics — design: Invested · Change · XIRR (was CAGR / Return).
     // §23 rule #3: EPG has no intraday day change, so no Today metric.
     const metrics: HeroMetric[] = [
-        {label: "Invested", value: `₹${formatCurrency(hero.invested)}`},
+        // ak-0m23 review M1: unknown cost → "—", never ₹0.
+        hero.invested === null
+            ? {label: "Invested", value: "—", tone: "muted", title: unknownNote}
+            : {label: "Invested", value: `₹${formatCurrency(hero.invested)}`},
         {
             label: "Change",
             // ak-rtwd: unknown when a gold rate is missing.

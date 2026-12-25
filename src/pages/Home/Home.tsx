@@ -744,7 +744,7 @@ const Home = () => {
                                 <span className={style.kpiHeroSub}>
                                     {portfolioTotals ? (
                                         <>
-                                            Invested {money(portfolioTotals.invested, hide, true)}
+                                            Invested {portfolioTotals.investedPartial ? "≥ " : ""}{money(portfolioTotals.invested, hide, true)}
                                             {portfolioTotals.invested > 0 && portfolioTotals.profitPct !== null && portfolioTotals.profit !== null && (
                                                 <>
                                                     {" · "}

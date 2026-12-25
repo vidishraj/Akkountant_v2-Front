@@ -149,7 +149,7 @@ function deriveAssetCard(
     key: string,
     summaries: Record<string, unknown>,
 ): {
-    currentValue: number | null; invested: number; change: number | null; changePct: number | null; count: number;
+    currentValue: number | null; invested: number | null; change: number | null; changePct: number | null; count: number;
     unpricedCount: number; staleCount: number; priceAsOf: string | null;
 } {
     const isMsn = (MSN_SUMMARY_KEYS as readonly string[]).includes(key);
@@ -728,7 +728,7 @@ const InvestmentsLanding = () => {
                         <div className={style.heroMetric}>
                             <span className={style.heroMetricLabel}>Invested</span>
                             <span className={`${style.heroMetricValue} ${portfolioTotals ? "" : style.heroUnknown}`}>
-                                {portfolioTotals ? `₹${formatCurrency(portfolioTotals.invested)}` : "—"}
+                                {portfolioTotals ? `${portfolioTotals.investedPartial ? "≥ " : ""}₹${formatCurrency(portfolioTotals.invested)}` : "—"}
                             </span>
                         </div>
                     </div>
@@ -1455,7 +1455,7 @@ const InvestmentsLanding = () => {
                                 <div className={style.assetCardCell}>
                                     <span className={style.assetCardCellLabel}>Invested</span>
                                     <span className={style.assetCardCellValue}>
-                                        ₹{formatCompact(c.invested)}
+                                        {c.invested === null ? "—" : `₹${formatCompact(c.invested)}`}
                                     </span>
                                 </div>
                                 <div className={style.assetCardCell}>
@@ -1531,7 +1531,7 @@ const InvestmentsLanding = () => {
                                 {/* ak-rtwd / ak-m4k2: unpriced gold or a missing EPF/PPF rate → value unknown, cost still known. */}
                                 {c.loaded && c.currentValue === null && (
                                     <span className={style.assetCardNote}>
-                                        {epgUnknownShort(c.key as EpgAssetKey, hero.employerMissing)} · invested ₹{formatCompact(c.invested)}
+                                        {epgUnknownShort(c.key as EpgAssetKey, hero.employerMissing)} · invested {c.invested === null ? "—" : `₹${formatCompact(c.invested)}`}
                                     </span>
                                 )}
                                 {c.loaded && hero.hasData && (
@@ -1549,19 +1549,19 @@ const InvestmentsLanding = () => {
                                 <div
                                     className={style.assetCardEpgBarFill}
                                     style={{
-                                        width: c.currentValue !== null && c.currentValue > 0
+                                        width: c.currentValue !== null && c.currentValue > 0 && c.invested !== null
                                             ? `${Math.min(100, (c.invested / c.currentValue) * 100)}%`
                                             : "0%",
                                     }}
                                 />
                                 {/* ak-woby (yr1w L7): the earned part in the asset colour, as in the design. */}
-                                {c.currentValue !== null && c.currentValue > c.invested && (
+                                {c.currentValue !== null && c.invested !== null && c.currentValue > c.invested && (
                                     <div className={style.assetCardEpgBarEarned} style={{background: c.color}}/>
                                 )}
                             </div>
                             {c.loaded && (
                             <div className={style.assetCardEpgMeta}>
-                                <span>Invested ₹{formatCompact(c.invested)}</span>
+                                <span>Invested {c.invested === null ? "—" : `₹${formatCompact(c.invested)}`}</span>
                                 <span>Earned {signedMoneyOrDash(c.change, {compact: true})}</span>
                             </div>
                             )}
