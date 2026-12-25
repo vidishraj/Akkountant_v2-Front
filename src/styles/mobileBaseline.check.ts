@@ -33,6 +33,8 @@ const coarseOebz = base.slice(base.indexOf("ak-oebz"));
 check("touch: html scrolls vertically, not sideways", /html:root\s*{[^}]*overflow-x:\s*hidden;[^}]*overflow-y:\s*auto/.test(coarseOebz));
 check("touch: .content is not a scroller", /\.layout > \.content\s*{[^}]*overflow:\s*visible/.test(coarseOebz));
 check("touch: header sticks at the top", /\.layout > \.header\s*{[^}]*position:\s*sticky;[^}]*top:\s*0/.test(coarseOebz));
+// ak-3yqm: the sticky header must be opaque or scrolled content shows through it.
+check("touch: sticky header has an opaque background", /\.layout > \.header\s*{[^}]*position:\s*sticky;[^}]*background-color:\s*var\(--color-bg\)/.test(coarseOebz));
 const lockRule = /((?:html:root:has\([^{]+\),?\s*)+){[^}]*overflow:\s*hidden/.exec(coarseOebz)?.[1] ?? "";
 for (const [what, sel] of [
     ["Nocturne .dialog-backdrop", ".dialog-backdrop"],

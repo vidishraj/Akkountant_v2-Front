@@ -108,11 +108,13 @@
         min-height: 100dvh;
     }
 
-    /* The header stays on screen while the page scrolls under it. */
+    /* The header stays on screen while the page scrolls under it, so it
+     * needs an opaque background or the content shows through it. */
     :root .layout > .header {
         position: sticky;
         top: 0;
         z-index: 20;
+        background-color: var(--color-bg);
     }
 
     :root .layout > .content {
