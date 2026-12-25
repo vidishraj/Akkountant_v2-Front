@@ -33,6 +33,7 @@ import { useMessage } from "../../contexts/MessageContext";
 import FileAttachmentCard from "./FileAttachmentCard";
 import { decisionLine, decisionTurn } from "./decisionTurn";
 import { composerHeightPx, readComposerMetrics } from "./composerSize";
+import { FAILED_TURN_TITLE, failedTurnDetail, retryTextFor, type FailedTurn } from "./failedTurn";
 import useModalA11y from "../../hooks/useModalA11y";
 import {appendDraft} from "../../utils/draftInput.ts";
 import {
@@ -122,9 +123,9 @@ interface ChatMessage {
   // only — never sent back to /agent/chat).
   // ak-zc6n: a step is a tool label (string) or a structured consult step.
   steps?: Step[];
-  // A failed reply to a plain-text turn: the text to send again from the
-  // bubble's "Try again" (not set for attachment or Apply/Cancel turns).
-  retryText?: string;
+  // ak-zwp0 F7: set on the error message of a failed turn (display only;
+  // the content keeps the "Error: …" text the history always had).
+  failed?: FailedTurn;
 }
 
 interface ConfirmState {
@@ -892,6 +893,11 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
         partialAssistantRef.current = null;
       }
 
+      // ak-zwp0 F7: what Try again resends if this turn fails.
+      const failedTurn: FailedTurn = {
+        retryText: retryTextFor(messageText, attachmentIds.length > 0, Boolean(overrides)),
+      };
+
       // ak-cvqr: this turn's degraded-dedup total (summed across notices).
       const noticeId = `ingest-${Date.now()}`;
       let turnDedupRows = 0;
@@ -1100,13 +1106,13 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
                   "Confirmation expired. Please re-confirm the action to continue.",
               });
             }
-            const canRetry = !overrides && attachmentIds.length === 0 && !isConfirmTokenReject && messageText.length > 0;
+            // A confirm-token reject is redone from a fresh card, never by resending.
             setMessages((prev) => [
               ...prev,
               {
                 role: "assistant",
                 content: `Error: ${message}`,
-                ...(canRetry ? { retryText: messageText } : {}),
+                failed: isConfirmTokenReject ? { retryText: null } : failedTurn,
               },
             ]);
           },
@@ -1139,6 +1145,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
           {
             role: "assistant",
             content: `Connection error: ${err instanceof Error ? err.message : "Unknown error"}`,
+            failed: failedTurn,
           },
         ]);
       }
@@ -1594,7 +1601,30 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
                     ))}
                   </ul>
                 )}
-                {typeof msg.content === "string" ? (
+                {msg.failed ? (
+                  // ak-zwp0 F7: a failed turn reads as an alert, with Try
+                  // again on the latest one when a resend can redo it.
+                  <div className={styles.failedTurn} role="alert">
+                    <span className={styles.failedTurnTitle}>
+                      <i className="ph ph-warning-circle" aria-hidden />
+                      {FAILED_TURN_TITLE}
+                    </span>
+                    {failedTurnDetail(msg.content) && (
+                      <span className={styles.failedTurnDetail}>{shown(failedTurnDetail(msg.content))}</span>
+                    )}
+                    {msg.failed.retryText && i === messages.length - 1 && (
+                      <button
+                        type="button"
+                        className={`btn btn-secondary ${styles.failedTurnRetry}`}
+                        onClick={() => void sendMessage(msg.failed?.retryText ?? undefined)}
+                        disabled={isLoading}
+                      >
+                        <i className="ph ph-arrow-clockwise" aria-hidden />
+                        Try again
+                      </button>
+                    )}
+                  </div>
+                ) : typeof msg.content === "string" ? (
                   msg.role === "assistant" ? (
                     <ReactMarkdown remarkPlugins={[remarkGfm]} components={SAFE_MARKDOWN_COMPONENTS}>
                       {shown(msg.content)}
@@ -1619,16 +1649,6 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
                       <FileAttachmentCard key={bi} attachment={block} />
                     )
                   )
-                )}
-                {msg.retryText && i === messages.length - 1 && !isLoading && (
-                  <button
-                    type="button"
-                    className={`btn btn-secondary ${styles.retryTurnBtn}`}
-                    onClick={() => void sendMessage(msg.retryText)}
-                  >
-                    <i className="ph ph-arrow-clockwise" aria-hidden />
-                    Try again
-                  </button>
                 )}
               </div>
               )}

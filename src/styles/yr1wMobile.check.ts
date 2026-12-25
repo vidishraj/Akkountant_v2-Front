@@ -81,7 +81,12 @@ check("P3-12 omni placeholders ellipsize", /text-overflow:\s*ellipsis/.test(noCo
 check("P3-13 history chip title can ellipsize", /\.chipTitle\s*{\s*all:\s*unset;\s*display:\s*block;\s*min-width:\s*0/.test(chatScss));
 check("P3-13 touch chip title stays block (ellipsis)", !/\.chipTitle\s*{[^}]*display:\s*flex/.test(chatScss));
 check("P3-13 history row fades at the edge", /\.historyBar\s*{[^}]*mask-image:/.test(chatScss));
-check("P3-14 failed plain-text turn offers Try again", /retryText: messageText/.test(chat) && /msg\.retryText && i === messages\.length - 1 && !isLoading/.test(chat));
+// ak-zwp0 F7 owns Try again (failedTurn.ts: no resend with attachments, for a
+// decision turn, or after a confirm-token reject); one retry path only.
+check("P3-14 failed plain-text turn offers Try again", /retryText: retryTextFor\(messageText, attachmentIds\.length > 0, /.test(chat)
+    && /failed: isConfirmTokenReject \? \{ retryText: null \} : failedTurn/.test(chat)
+    && /msg\.failed\.retryText && i === messages\.length - 1/.test(chat)
+    && !/msg\.retryText|retryTurnBtn/.test(chat));
 const toastSrc = read("src/components/NotificationBanner/NotificationBanner.tsx");
 check("P3-15 identical toasts don't stack", /prev\.some\(\(t\) => t\.tone === item\.tone && t\.message === item\.message\)/.test(toastSrc));
 check("P3-15 no \"Please try again!\" copy", !/Please try again!/.test(read("src/contexts/MSNContext.tsx") + read("src/pages/Transactions/Transactions.tsx") + read("src/pages/Jobs/Jobs.tsx")));

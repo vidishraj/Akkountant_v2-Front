@@ -5,6 +5,7 @@
 //   npx esbuild src/components/AgentChat/chatPhone.check.ts --bundle --platform=node --format=esm \
 //     --packages=external --outfile=node_modules/.cache/chatPhone.check.mjs && node node_modules/.cache/chatPhone.check.mjs
 import {readFileSync} from "node:fs";
+import {FAILED_TURN_TITLE, failedTurnDetail, retryTextFor} from "./failedTurn.ts";
 import {composerHeightPx} from "./composerSize.ts";
 import {CANCEL_TURN_TEXT, CONFIRM_TURN_PREFIX, decisionLine, decisionTurn, humanizeTool} from "./decisionTurn.ts";
 
@@ -92,6 +93,22 @@ check("F6: no resize grip (two-class selector beats textarea.input)", /resize:\s
 check("F6: scrolls past its max-height", /overflow-y:\s*auto/.test(composerRule), true);
 check("F6: starts as one 44px row on touch", /@media \(pointer: coarse\) \{\s*min-height:\s*44px/.test(composerRule), true);
 check("F6: still capped (140px; 72px when short)", /max-height:\s*140px/.test(scss.slice(scss.indexOf(".textInput {"), scss.indexOf("}", scss.indexOf(".textInput {")))) && /max-height:\s*72px/.test(media(scss, "(max-height: 500px)")), true);
+
+// F7: a failed turn reads as an alert with Try again when a resend is safe.
+check("F7: plain question → resend it", retryTextFor("  Why did travel jump?  ", false, false), "Why did travel jump?");
+check("F7: no Try again with attachments / for a decision turn / for nothing", [retryTextFor("Read this PDF", true, false), retryTextFor("Yes, proceed with delete_transaction", false, true), retryTextFor("   ", false, false)], [null, null, null]);
+check("F7: detail drops the prefix", [failedTurnDetail("Error: Synthetic upstream error"), failedTurnDetail("Connection error: Failed to fetch"), failedTurnDetail("Error:"), failedTurnDetail(null)], ["Synthetic upstream error", "Failed to fetch", "", ""]);
+check("F7: title", FAILED_TURN_TITLE, "The reply stopped before it finished.");
+const tsxF7 = readFileSync("src/components/AgentChat/AgentChat.tsx", "utf8");
+check("F7: both failure paths mark the message", (tsxF7.match(/failed: (isConfirmTokenReject \? \{ retryText: null \} : )?failedTurn/g) || []).length, 2);
+check("F7: no Try again after a confirm-token reject (a fresh card redoes it)", tsxF7.includes("failed: isConfirmTokenReject ? { retryText: null } : failedTurn,"), true);
+check("F7: the history text is unchanged (still Error: / Connection error:)", /content: `Error: \$\{message\}`,\s*failed: /.test(tsxF7) && tsxF7.includes("content: `Connection error: ${err instanceof Error ? err.message : \"Unknown error\"}`,"), true);
+check("F7: retry decided per turn (attachments, decision turn)", tsxF7.includes("retryText: retryTextFor(messageText, attachmentIds.length > 0, Boolean(overrides)),"), true);
+check("F7: rendered as an alert", /className=\{styles\.failedTurn\} role="alert"/.test(tsxF7), true);
+check("F7: Try again only on the latest message, disabled while busy", /msg\.failed\.retryText && i === messages\.length - 1 && \(\s*<button[\s\S]{0,260}onClick=\{\(\) => void sendMessage\(msg\.failed\?\.retryText \?\? undefined\)\}\s*disabled=\{isLoading\}/.test(tsxF7), true);
+check("F7: the failed flag never reaches the API", !tsxF7.slice(tsxF7.indexOf("const buildMessagesForAPI"), tsxF7.indexOf("return apiMessages;")).includes("failed"), true);
+const retryRule = (() => { const at = scss.indexOf(".failedTurnRetry {"); return at < 0 ? "" : scss.slice(at, scss.indexOf("\n}\n", at)); })();
+check("F7: Try again is 44px on touch", /@media \(pointer: coarse\) \{\s*min-height:\s*44px/.test(retryRule), true);
 
 if (failures > 0) {
     console.log(`\n${failures} chatPhone check(s) FAILED`);
