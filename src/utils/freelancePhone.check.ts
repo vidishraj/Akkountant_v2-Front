@@ -87,6 +87,19 @@ eq("m2 company inside a longer word of the name is kept", customerLabel({name: "
 eq("m2 equality ignores case and spacing", customerLabel({name: "Placeholder  Studios", company: "placeholder studios"}).company, null);
 eq("m2 whole-word company in the name is dropped", customerLabel({name: "Jane Sample, Fictional Fintech", company: "Fictional Fintech"}).company, null);
 eq("m2 regex characters in a company are literal", customerLabel({name: "Example (Pty) Ltd", company: "(Pty)"}).company, null);
+// ak-8kb3 review n1: pin hasWholeWords' lookbehind and its escaping.
+eq("n1 lookbehind: a company glued to the end of a longer word is kept", customerLabel({name: "XAcme Labs", company: "Acme"}).company, "Acme");
+{
+    const label = (name: string, company: string): string | null => {
+        try {
+            return customerLabel({name, company}).company;
+        } catch {
+            return "threw";
+        }
+    };
+    eq("n1 escape: 'C++' never throws; a whole-word match drops it, otherwise it's kept",
+        [label("Studio C++ Labs", "C++"), label("Jane Sample", "C++")], [null, "C++"]);
+}
 eq("F6 blank name falls back", customerLabel({name: " ", company: null}).name, "Customer");
 
 const dd = src("src/components/InvoiceCreator/CustomerDropdown.tsx");
