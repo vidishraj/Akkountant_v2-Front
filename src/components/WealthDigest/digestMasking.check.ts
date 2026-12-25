@@ -6,6 +6,7 @@
 // All values are synthetic.
 import {readFileSync} from "node:fs";
 import {MONEY_MASK, maskAmountsInText} from "../../utils/maskAmounts.ts";
+import {formatCompact, formatCurrency, MONEY_DIGITS_MASK, setMoneyMasked, signedMoney} from "./formatters.ts";
 
 let failures = 0;
 const check = (label: string, actual: unknown, expected: unknown): void => {
@@ -42,6 +43,34 @@ const news = read("NewsCard.tsx");
 for (const s of ["{mask(item.headline)}", "{mask(item.detail)}"]) check(`NewsCard ${s}`, news.includes(s), true);
 for (const [name, src] of [["ActionCard", action], ["WatchItemCard", watch], ["NewsCard", news]] as const) {
     check(`${name}: no raw title/detail render`, /\{(action|item)\.(title|detail|headline)\}/.test(src), false);
+}
+
+// ak-beju review M1: the page's stat tiles and the allocation donut format
+// money through the shared formatters, which return the mask while Hide
+// amounts is on. Behaviour first, then the source sites (guards a switch to
+// the *Raw variants or a hand-rolled toFixed/toLocaleString).
+setMoneyMasked(true);
+check("formatCompact masked", formatCompact(1741000), MONEY_DIGITS_MASK);
+check("formatCurrency masked", formatCurrency(1740740.37), MONEY_DIGITS_MASK);
+check("signedMoney masked, no sign", signedMoney(-12964.5, {compact: true}), `₹${MONEY_DIGITS_MASK}`);
+setMoneyMasked(false);
+check("formatCompact shown when not hidden", formatCompact(1741000), "17.41L");
+
+const page = readFileSync("src/pages/WealthDigest/WealthDigest.tsx", "utf8");
+const donut = read("AllocationDonut.tsx");
+check("page: no Raw formatters", /format(Compact|Currency)Raw/.test(page), false);
+check("donut: no Raw formatters", /format(Compact|Currency)Raw/.test(donut), false);
+check("donut: imports the masking formatCompact", /import \{formatCompact\} from "\.\/formatters"/.test(donut), true);
+check("donut: no toLocaleString/toFixed on a rupee value", /₹\$?\{?[^}\n]*\.(value|currentValue)\.(toLocaleString|toFixed)/.test(donut), false);
+for (const site of [
+    "₹${formatCompact(totals.currentValue)}",
+    "At least ₹${formatCurrency(totals.currentValue)}",
+    "invested ₹${formatCurrency(totals.totalInvestment)}",
+    "Invested ₹{formatCompact(totals.totalInvestment)}",
+    "${formatCurrency(totals.currentValue)} rupees",
+]) check(`page tile site masked: ${site}`, page.includes(site), true);
+for (const site of ["{slice.label}: ₹{formatCompact(slice.value)}", "₹${formatCompact(s.value)}"]) {
+    check(`donut site masked: ${site}`, donut.includes(site), true);
 }
 
 if (failures) {

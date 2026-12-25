@@ -1141,7 +1141,15 @@ const InvestmentsLanding = () => {
                                     <div className={style.tradesEmpty}>—</div>
                                 ) : tradesState.data === null ? (
                                     <div className={style.tradesEmpty}>
-                                        Trades unavailable. Retry by closing and reopening this section.
+                                        Trades unavailable.{" "}
+                                        {/* ak-beju review n2: an explicit retry. */}
+                                        <button
+                                            type="button"
+                                            className="btn btn-ghost"
+                                            onClick={() => void refreshTrades(false)}
+                                        >
+                                            Retry
+                                        </button>
                                     </div>
                                 ) : trades.length === 0 ? (
                                     <div className={style.tradesEmpty}>No trades today.</div>
