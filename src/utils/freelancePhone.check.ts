@@ -42,6 +42,21 @@ check("F3: Range group carries rangeSegment (chart-type toggle untouched)",
 check("F3: phone Range presets are a full-width 3-column grid", /\.rangeSegment \{[^}]*flex-basis: 100%;[^}]*display: grid;[^}]*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/.test(f3));
 check("F3: phone Range labels centred in their cells", /\.rangeSegment \.segBtn \{[^}]*justify-content: center/.test(f3));
 
+// ── F1: the editor's sticky total is never cut ──
+const formCss = src("src/components/InvoiceCreator/InvoiceForm.module.scss");
+const formTsx = src("src/components/InvoiceCreator/InvoiceFormTab.tsx");
+const totalRule = (formCss.match(/\.stickyTotal \{[^}]*\}/) || [""])[0];
+const valueRule = (formCss.match(/\.stickyTotalValue \{[^}]*\}/) || [""])[0];
+check("F1: no ellipsis / overflow clip on the sticky total", !/text-overflow: ellipsis|overflow: hidden/.test(totalRule + valueRule));
+check("F1: amount stays on one line", /white-space: nowrap/.test(valueRule));
+const f1 = phoneBlock(formCss, ".stickySave {");
+check("F1: phone sticky bar = total row, then Preview | Save", /grid-template-areas: "total total" "preview save"/.test(f1));
+check("F1: Save spans the row when there's no Preview", /\.stickySave:not\(:has\(\.stickyPreview\)\) \.stickySaveBtn \{\s*grid-column: 1 \/ -1/.test(f1));
+check("F1: markup labels the total and wires the grid areas",
+    formTsx.includes("<span className={formStyles.stickyTotalLabel}>Total</span>")
+    && formTsx.includes("<span className={formStyles.stickyTotalValue}>{money(formData.total)}</span>")
+    && formTsx.includes("formStyles.stickyPreview") && formTsx.includes("formStyles.stickySaveBtn"));
+
 if (failures > 0) {
     console.log(`\n${failures} freelancePhone check(s) FAILED`);
     process.exit(1);

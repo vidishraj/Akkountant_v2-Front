@@ -733,15 +733,35 @@ $f-ok: oklch(0.80 0.13 155);
   display: none;
 }
 
+// ak-0299 F1: "Total" + the full amount on their own line; never truncated.
 .stickyTotal {
-  flex: 1;
+  grid-area: total;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
   min-width: 0;
-  text-align: right;
+}
+
+.stickyTotalLabel {
+  font-size: 12px;
+  color: var(--color-neutral-500);
+}
+
+.stickyTotalValue {
   font-size: 15px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+}
+
+.stickyPreview {
+  grid-area: preview;
+  justify-content: center;
+}
+
+.stickySaveBtn {
+  grid-area: save;
+  justify-content: center;
 }
 
 // ak-adlq (mobile S-C3): line items, custom fields and the breakdown on phones.
@@ -822,12 +842,20 @@ $f-ok: oklch(0.80 0.13 155);
     position: sticky;
     bottom: 0;
     z-index: 5;
-    display: flex;
+    // ak-0299 F1: total on the first row, Preview | Save on the second.
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "total total" "preview save";
     align-items: center;
-    gap: 10px;
+    gap: 6px 10px;
     padding: 10px 0 calc(10px + env(safe-area-inset-bottom, 0px));
     background: var(--color-bg);
     box-shadow: 0 -1px 0 var(--color-divider);
+  }
+
+  // No Preview (no handler): Save takes the whole second row.
+  .stickySave:not(:has(.stickyPreview)) .stickySaveBtn {
+    grid-column: 1 / -1;
   }
 }
 

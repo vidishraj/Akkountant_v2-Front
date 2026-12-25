@@ -1055,14 +1055,19 @@ const InvoiceFormTab = ({
             {/* ak-adlq: on phones the top-bar Save is a long scroll away; this bar
                 stays at the bottom of the screen (hidden above 600px). */}
             <div className={formStyles.stickySave}>
+                {/* ak-0299 F1: the total gets its own line, so a money value is
+                    never cut ("€2,720…" at 360); Preview / Save sit below it. */}
+                <span className={formStyles.stickyTotal}>
+                    <span className={formStyles.stickyTotalLabel}>Total</span>
+                    <span className={formStyles.stickyTotalValue}>{money(formData.total)}</span>
+                </span>
                 {onPreview && (
-                    <button type="button" className="btn btn-secondary" onClick={onPreview} disabled={loading}>
+                    <button type="button" className={`btn btn-secondary ${formStyles.stickyPreview}`} onClick={onPreview} disabled={loading}>
                         <i className="ph ph-eye" aria-hidden/>
                         Preview
                     </button>
                 )}
-                <span className={formStyles.stickyTotal}>{money(formData.total)}</span>
-                <button type="button" className="btn btn-primary" onClick={() => { setShowErrors(true); void handleCreateOrUpdateInvoice(); }} disabled={loading}>
+                <button type="button" className={`btn btn-primary ${formStyles.stickySaveBtn}`} onClick={() => { setShowErrors(true); void handleCreateOrUpdateInvoice(); }} disabled={loading}>
                     <i className="ph ph-floppy-disk" aria-hidden/>
                     {saveLabel}
                 </button>
