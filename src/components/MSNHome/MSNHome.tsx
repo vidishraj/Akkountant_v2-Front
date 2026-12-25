@@ -665,7 +665,8 @@ const MSNHome = () => {
                     ? `Stocks · ${hero.count} holding${hero.count === 1 ? "" : "s"}`
                     : assetTitle}
                 heroValue={hero.currentValue}
-                heroTitle={hero.currentValue === null ? unpricedNote(hero.unpricedCount) : `₹${formatCurrency(hero.currentValue)}`}
+                // ak-zzgf: the unpriced note is already shown under the value; no tooltip copy.
+                heroTitle={hero.currentValue === null ? undefined : `₹${formatCurrency(hero.currentValue)}`}
                 heroNote={hero.currentValue === null
                     ? unpricedNote(hero.unpricedCount)
                     : hero.staleCount > 0 ? staleNote(hero.priceAsOf) : undefined}
