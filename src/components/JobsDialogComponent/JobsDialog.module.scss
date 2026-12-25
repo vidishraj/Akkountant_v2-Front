@@ -290,8 +290,18 @@ button.stripDay {
 .stickyActionCol {
   position: sticky;
   right: 0;
+  width: 1%;
+  white-space: nowrap;
   background: var(--color-surface);
-  box-shadow: -1px 0 0 var(--color-divider);
+  /* A rule plus a soft shadow so the columns scrolling under it read as
+     "more to the left", not as cut off. */
+  box-shadow: -1px 0 0 var(--color-divider), -10px 0 10px -8px rgba(0, 0, 0, 0.6);
+}
+
+/* Phone: the "Actions" word made the sticky cell wide enough to cover
+   Failures/Result/Status; the header keeps it as an aria-label only. */
+.actionsLabel {
+  @media (max-width: 600px) { display: none; }
 }
 
 .pager {

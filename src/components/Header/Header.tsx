@@ -88,6 +88,15 @@ const ASSISTANT_LABEL: Record<AgentType, string> = {
     main: "Assistant",
 };
 
+// Between the phone layout and the nav collapse (601-1240px) both pills are
+// icon-only, so the page one keeps a short page name to tell them apart.
+const ASSISTANT_SHORT: Record<AgentType, string> = {
+    transaction: "Transactions",
+    investment: "Investments",
+    freelance: "Freelance",
+    main: "Assistant",
+};
+
 // ak-dsva (mobile S-B): at phone widths the header keeps the Ak chip, an
 // icon Menu, the main Assistant, the Kite chip, the inbox and the avatar.
 // The page assistant moves into the Menu dropdown and Hide amounts into the
@@ -208,6 +217,7 @@ const Header = () => {
         if (href === "/home") return location.pathname === "/home";
         return location.pathname.startsWith(href);
     };
+    const currentPage = NAV_ITEMS.find((n) => isActive(n.href));
 
     // ak-9i7a: the account name comes from the stored personal info
     // (first / last name) — Firebase displayName is empty for this account,
@@ -358,7 +368,8 @@ const Header = () => {
                         aria-expanded={mobileMenuOpen}
                     >
                         <i className="ph ph-list" aria-hidden="true"/>
-                        <span>Menu</span>
+                        {/* Design (11-24): the menu button names the current page. */}
+                        <span className={styles.menuLabel}>{currentPage?.label ?? "Menu"}</span>
                     </button>
                 </>
             )}
@@ -386,6 +397,8 @@ const Header = () => {
                 >
                     <i className="ph ph-sparkle" aria-hidden/>
                     <span>{ASSISTANT_LABEL[activeAgentType]}</span>
+                    {/* <small>, not <span>: the collapse rules hide spans. */}
+                    <small className={styles.pillShort} aria-hidden>{ASSISTANT_SHORT[activeAgentType]}</small>
                 </button>
             )}
             {/* ak-8yzz (Overseer 12-23): the main Assistant on every page —

@@ -628,3 +628,15 @@
     justify-content: center;
   }
 }
+
+/* A failed stats load: say so and offer a retry instead of a blank body. */
+.loadError {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 32px 20px;
+  color: var(--color-neutral-500);
+  text-align: center;
+}

@@ -103,7 +103,7 @@ const AccountsCard: React.FC<Props> = ({hidden = false, className}) => {
                 <span className={styles.rowMain}>
                     <span className={styles.rowName}>
                         {child && <i className="ph ph-arrow-elbow-down-right" aria-hidden="true"/>}
-                        {accountName(a)}
+                        <span className={styles.rowNameText} title={accountName(a)}>{accountName(a)}</span>
                         {failed && (
                             <span
                                 className={styles.warnBadge}

@@ -100,6 +100,10 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
     const [dailyHistory, setDailyHistory] = useState<DailyHistory>({});
     const [expanded, setExpanded] = useState<Record<string, ExpandedJobType>>({});
     const [loading, setLoading] = useState(false);
+    // A failed summary load used to leave the body blank (the toast was easy
+    // to miss on a phone); this drives the inline error + Retry.
+    const [loadError, setLoadError] = useState(false);
+    const [loaded, setLoaded] = useState(false);
     const [availableJobs, setAvailableJobs] = useState<Record<string, string>>({});
     const [selectedJob, setSelectedJob] = useState<string>("");
     const {setPayload} = useMessage();
@@ -117,11 +121,13 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
             ]);
             if (summaryRes.status === 'success') setJobsSummary(summaryRes.data);
             if (historyRes.status === 'success') setDailyHistory(historyRes.data);
+            setLoadError(summaryRes.status !== 'success');
         } catch (error) {
-            setPayload({type: "error", message: "Failed to load jobs summary. Please try again!"});
+            setLoadError(true);
             console.error("Error fetching jobs summary:", error);
         } finally {
             setLoading(false);
+            setLoaded(true);
         }
     };
 
@@ -435,7 +441,7 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
                                 <th>Failures</th>
                                 <th>Result</th>
                                 <th>Status</th>
-                                <th className={cardStyles.stickyActionCol}>Actions</th>
+                                <th className={cardStyles.stickyActionCol} aria-label="Actions"><span className={cardStyles.actionsLabel} aria-hidden>Actions</span></th>
                             </tr>
                         </thead>
                         <tbody>
@@ -591,6 +597,19 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
 
             {loading && jobsSummary.length === 0 && (
                 <div className={cardStyles.emptyNote}>Loading jobs…</div>
+            )}
+
+            {!loading && loadError && jobsSummary.length === 0 && (
+                <div className={cardStyles.emptyNote} role="alert">
+                    <span>Couldn't load the jobs.</span>{" "}
+                    <button type="button" className="btn btn-secondary" onClick={() => void loadJobsSummary(true)}>
+                        Retry
+                    </button>
+                </div>
+            )}
+
+            {loaded && !loading && !loadError && jobsSummary.length === 0 && (
+                <div className={cardStyles.emptyNote}>No jobs yet.</div>
             )}
 
             {jobsSummary.map((job) => {

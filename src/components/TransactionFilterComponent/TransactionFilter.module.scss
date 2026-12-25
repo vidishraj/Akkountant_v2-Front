@@ -158,6 +158,28 @@
     }
   }
 
+  /* Statements panel: account across, from | to | to, the sort select
+     across (a native select can't ellipsize "Sort: Upload date"), then the
+     sort direction and Clear on one row. */
+  .statementsAdvanced.advancedOpen {
+    .bankSelect,
+    .sortSelect {
+      grid-column: 1 / -1;
+      width: 100%;
+      min-width: 0;
+    }
+
+    .iconBtn {
+      grid-column: 1 / 2;
+      justify-self: start;
+    }
+
+    .clearBtn {
+      grid-column: 3 / 4;
+      justify-self: end;
+    }
+  }
+
   .searchWrap {
     min-width: 0;
   }

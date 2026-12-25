@@ -1,4 +1,4 @@
-import {useEffect, useCallback} from "react";
+import {useEffect, useCallback, useId, useState} from "react";
 import {debounce} from "lodash";
 import {useFileFilterContext} from "../../contexts/FileFilterContext.tsx";
 import {useUser} from "../../contexts/GlobalContext.tsx";
@@ -26,6 +26,11 @@ const FileFilterCompact = ({apply, isMobile, setDrawerState}: {
     const {state, dispatch} = useFileFilterContext();
     const {fileName, startDate, endDate, bank, sortBy} = state;
     const {optedBanks} = useUser();
+    // Phones: account, dates, sort and Clear sit behind a "Filters" toggle
+    // (same pattern as the ledger row, ak-mpps) instead of a 4-row wrap.
+    const [filtersOpen, setFiltersOpen] = useState(false);
+    const advancedId = useId();
+    const activeFilters = (startDate || endDate ? 1 : 0) + (bank ? 1 : 0);
 
     // eslint-disable-next-line react-hooks/exhaustive-deps
     const fetchData = useCallback(() => apply(), [startDate, endDate, bank, fileName]);
@@ -66,6 +71,19 @@ const FileFilterCompact = ({apply, isMobile, setDrawerState}: {
                 />
             </div>
 
+            {/* Phones only (hidden on wider screens by CSS). */}
+            <button
+                type="button"
+                className={`btn btn-secondary ${styles.filtersToggle}`}
+                aria-expanded={filtersOpen}
+                aria-controls={advancedId}
+                onClick={() => setFiltersOpen((o) => !o)}
+            >
+                <i className="ph ph-sliders-horizontal" aria-hidden="true"/>
+                Filters{activeFilters > 0 ? ` (${activeFilters})` : ""}
+            </button>
+
+            <div id={advancedId} className={`${styles.advanced} ${styles.statementsAdvanced} ${filtersOpen ? styles.advancedOpen : ""}`}>
             <select
                 value={bank}
                 aria-label="Account"
@@ -128,6 +146,7 @@ const FileFilterCompact = ({apply, isMobile, setDrawerState}: {
                 <i className="ph ph-funnel-x" aria-hidden="true"/>
                 Clear
             </button>
+            </div>
         </section>
     );
 };

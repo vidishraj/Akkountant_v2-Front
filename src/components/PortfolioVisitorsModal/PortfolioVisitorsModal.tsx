@@ -125,6 +125,10 @@ const PortfolioVisitorsModal: React.FC<PortfolioVisitorsModalProps> = ({open, on
     const [page, setPage] = useState(0);
     const [rowsPerPage, setRowsPerPage] = useState(25);
     const [totalCount, setTotalCount] = useState(0);
+    // A failed load used to leave the body blank (console only); these drive
+    // the inline "couldn't load" rows with a Try again button.
+    const [statsError, setStatsError] = useState(false);
+    const [visitorsError, setVisitorsError] = useState(false);
 
     // ak-pqcv §4 reveal state. revealedIds holds per-row ids the user has
     // explicitly asked to surface IP / city / ISP for; revealTimersRef
@@ -155,21 +159,25 @@ const PortfolioVisitorsModal: React.FC<PortfolioVisitorsModalProps> = ({open, on
 
     const loadStats = async (clearCache = false) => {
         try {
+            setStatsError(false);
             const data = await fetchVisitorStats(clearCache);
             setStats(data);
         } catch (e) {
             console.error('Failed to fetch visitor stats:', e);
+            setStatsError(true);
         }
     };
 
     const loadVisitors = async (clearCache = false) => {
         try {
             setLoading(true);
+            setVisitorsError(false);
             const data = await fetchVisitors(page + 1, rowsPerPage, clearCache);
             setVisitors(data.visitors);
             setTotalCount(data.pagination.total);
         } catch (e) {
             console.error('Failed to fetch visitors:', e);
+            setVisitorsError(true);
         } finally {
             setLoading(false);
         }
@@ -392,6 +400,15 @@ const PortfolioVisitorsModal: React.FC<PortfolioVisitorsModalProps> = ({open, on
                         ))}
                     </div>
 
+                    {statsError && !stats && tab !== "log" && (
+                        <div className={style.loadError} role="alert">
+                            <span>Couldn't load visitor stats.</span>
+                            <button type="button" className="btn btn-secondary" onClick={() => void loadStats(true)}>
+                                Try again
+                            </button>
+                        </div>
+                    )}
+
                     {/* Daily — date + counts only, no PII */}
                     {tab === "daily" && stats && (
                         <div className={style.overviewContainer}>
@@ -554,6 +571,15 @@ const PortfolioVisitorsModal: React.FC<PortfolioVisitorsModalProps> = ({open, on
                                             <tr>
                                                 <td colSpan={8} className={style.loadingCell}>
                                                     Loading…
+                                                </td>
+                                            </tr>
+                                        ) : visitorsError ? (
+                                            <tr>
+                                                <td colSpan={8} className={style.loadingCell} role="alert">
+                                                    <span>Couldn't load visitors.</span>{" "}
+                                                    <button type="button" className="btn btn-secondary" onClick={() => void loadVisitors(true)}>
+                                                        Try again
+                                                    </button>
                                                 </td>
                                             </tr>
                                         ) : visitors.length === 0 ? (

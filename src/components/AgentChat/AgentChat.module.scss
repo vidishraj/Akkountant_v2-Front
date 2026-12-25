@@ -1273,4 +1273,14 @@
     min-height: 44px;
     max-height: 72px;
   }
+
+  /* Typing with the keyboard up (landscape, ~220px left): the history row and
+   * prompt chips left ~0px for the conversation, so they step aside while
+   * the composer has focus. */
+  .drawer:has(.textInput:focus) {
+    .historyBar,
+    .promptChips {
+      display: none;
+    }
+  }
 }

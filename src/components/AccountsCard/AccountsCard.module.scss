@@ -99,6 +99,19 @@
     white-space: nowrap;
 }
 
+/* text-overflow can't reach the bare text node of a flex row, so the name
+   gets its own box; the icon and badges keep their size. */
+.rowNameText {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.rowName > :not(.rowNameText) {
+    flex: none;
+}
+
 .rowSub {
     font-size: max(10.5px, var(--touch-text-floor, 0px));
     color: var(--color-neutral-500);
