@@ -28,6 +28,8 @@ interface ToastItem {
     undoLabel: string;
     group?: string;
     groupLabels?: string[];
+    /** Bumped when a same-group toast merges in; restarts the timer. */
+    bump?: number;
 }
 
 const MAX_VISIBLE = 3;
@@ -46,10 +48,17 @@ const toneOf = (type: string): Tone =>
 
 const Toast: React.FC<{item: ToastItem; onDone: (id: number) => void}> = ({item, onDone}) => {
     const [paused, setPaused] = useState(false);
-    const remaining = useRef(item.tone === "error" || item.tone === "warning" || item.onUndo ? LONG_MS : SHORT_MS);
+    const fullMs = item.tone === "error" || item.tone === "warning" || item.onUndo ? LONG_MS : SHORT_MS;
+    const remaining = useRef(fullMs);
     const startedAt = useRef(0);
+    const seenBump = useRef(item.bump ?? 0);
 
     useEffect(() => {
+        // ak-woby review n2: a merged-in failure gets the full read time again.
+        if ((item.bump ?? 0) !== seenBump.current) {
+            seenBump.current = item.bump ?? 0;
+            remaining.current = fullMs;
+        }
         if (paused) return;
         startedAt.current = Date.now();
         const t = window.setTimeout(() => onDone(item.id), remaining.current);
@@ -57,7 +66,7 @@ const Toast: React.FC<{item: ToastItem; onDone: (id: number) => void}> = ({item,
             window.clearTimeout(t);
             remaining.current = Math.max(800, remaining.current - (Date.now() - startedAt.current));
         };
-    }, [paused, item.id, onDone]);
+    }, [paused, item.id, item.bump, fullMs, onDone]);
 
     const urgent = item.tone === "error";
     return (
@@ -116,7 +125,7 @@ const NotificationMessage: React.FC<{children?: React.ReactNode}> = ({children})
             const same = group && groupLabel ? prev.find((t) => t.group === group && t.tone === tone) : undefined;
             if (same && groupLabel) {
                 const groupLabels = addLabel(same.groupLabels ?? [], groupLabel);
-                return prev.map((t) => (t.id === same.id ? {...t, groupLabels, message: loadFailureMessage(groupLabels)} : t));
+                return prev.map((t) => (t.id === same.id ? {...t, groupLabels, message: loadFailureMessage(groupLabels), bump: (t.bump ?? 0) + 1} : t));
             }
             const groupLabels = group && groupLabel ? [groupLabel] : undefined;
             const item: ToastItem = {

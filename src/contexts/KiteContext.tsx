@@ -128,6 +128,7 @@ type KiteAction =
     | {type: 'SET_LAST_SYNC_TIME'; payload: string}
     | {type: 'SET_RECONNECT'; payload: ReconnectInfo}
     | {type: 'CLEAR_RECONNECT'}  // called after a successful reconnect handshake
+    | {type: 'MARK_RECONNECT_CHECKED'}  // /kite/status failed: answered, state unknown
     // ak-oc5s: /kite/margins actions
     | {type: 'SET_MARGINS_LOADING'; payload: boolean}
     | {type: 'SET_MARGINS'; payload: KiteMarginsResponse}
@@ -264,6 +265,13 @@ const kiteReducer = (state: KiteState, action: KiteAction): KiteState => {
             return {
                 ...state,
                 reconnect: action.payload,
+            };
+        case 'MARK_RECONNECT_CHECKED':
+            // ak-woby review m1: a failed /kite/status still counts as answered,
+            // so the rail stops saying "Checking…" and offers Reconnect.
+            return state.reconnect.checked ? state : {
+                ...state,
+                reconnect: {...state.reconnect, checked: true},
             };
         case 'CLEAR_RECONNECT':
             // Explicit clear after a successful OAuth handshake — flips the
@@ -523,7 +531,8 @@ export const KiteProvider: React.FC<{children: ReactNode}> = ({children}) => {
             await checkConnected(fresh === true);
         } catch {
             // Silent — reconnect state stays as last known. Bead rule:
-            // "do NOT show a red error banner".
+            // "do NOT show a red error banner". Mark it answered (unknown).
+            dispatch({type: 'MARK_RECONNECT_CHECKED'});
         }
     }, [checkConnected]);
 

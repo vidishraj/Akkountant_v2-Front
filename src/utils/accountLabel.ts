@@ -9,7 +9,7 @@ export interface AccountLabelParts {
 }
 
 // "••••3456", "•••• 3456", "xx3456", "XXXX3456", "****3456".
-const MASK_RE = /(?:•{2,}|[xX*]{2,})\s?\d{2,6}/;
+const MASK_RE = /(?<![\p{L}\p{N}])(?:•{2,}|[xX*]{2,})\s?\d{2,6}/u;
 
 export function splitAccountLabel(label: string): AccountLabelParts {
     const m = MASK_RE.exec(label);

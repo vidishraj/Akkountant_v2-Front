@@ -1,5 +1,7 @@
 import {useEffect, useMemo, useState} from "react";
 import {useKite} from "../../contexts/KiteContext.tsx";
+import {useAmountsHidden} from "../../contexts/PrivacyContext";
+import {maskAmountsInText} from "../../utils/maskAmounts.ts";
 import {fetchKiteMFOrders} from "../../services/investmentService.ts";
 import {formatCurrency} from "../WealthDigest/formatters.ts";
 import type {KiteMFOrder} from "../../utils/interfaces.ts";
@@ -63,6 +65,7 @@ function fmtDate(ts: string | undefined): string {
 
 const MFOrders = () => {
     const {state: kiteState} = useKite();
+    const {amountsHidden} = useAmountsHidden();
     const [data, setData] = useState<KiteMFOrder[] | null>(null);
     const [loading, setLoading] = useState(false);
     const [errored, setErrored] = useState(false);
@@ -187,7 +190,7 @@ const MFOrders = () => {
                                         )}
                                         {/* ak-woby (yr1w M2): why it was rejected / cancelled, visible (was hover-only). */}
                                         {o.status_message && status !== "COMPLETE" && (
-                                            <span className={style.mfReason}>{o.status_message}</span>
+                                            <span className={style.mfReason}>{amountsHidden ? maskAmountsInText(o.status_message) : o.status_message}</span>
                                         )}
                                     </td>
                                     <td>
