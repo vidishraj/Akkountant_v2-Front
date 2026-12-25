@@ -17,6 +17,16 @@ $bad: oklch(0.74 0.15 25);
   pointer-events: none;
 }
 
+// ak-t2ps (ak-yr1w #9): the invoice form's phone-only sticky Save bar
+// (InvoiceForm.module.scss .stickySave, under 600px, ~64px + safe area) was
+// covered by toasts. Stack them above it. The overlay assistant rule below
+// still wins when both apply, since it comes later in the cascade.
+@media (max-width: 600px) {
+  :global(body.invoice-sticky-save) .region {
+    bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+}
+
 /* ak-dsva: while the overlay (non-docked) assistant drawer is open, toasts
  * stack just above its composer (AgentChat sets --agent-composer-h) instead
  * of over the input + send button (the drawer is z 1100, toasts z 1300). */

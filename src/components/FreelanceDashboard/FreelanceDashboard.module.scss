@@ -741,6 +741,13 @@ $bad-text: oklch(0.85 0.09 25);
 // ak-adlq (mobile S-C3): under 600px each recent invoice is a two-line card
 // (the 520px table put Status off-screen). Cells: #, client, amount, status, date.
 @media (max-width: 600px) {
+  // ak-t2ps (ak-yr1w #14): stacked on phones, the amount column is narrower
+  // than the card, so flex-end pushed the currency note ~130px in. The 11-24
+  // design left-aligns it under the amount.
+  .overdueAmountCol {
+    align-items: flex-start;
+  }
+
   .tableWrap {
     overflow-x: visible;
   }

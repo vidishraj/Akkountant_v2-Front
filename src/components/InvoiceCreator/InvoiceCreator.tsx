@@ -19,6 +19,15 @@ interface InvoiceCreatorProps {
 const InvoiceCreator = ({ editingInvoiceId, duplicatingInvoiceData, onEditComplete, onInvoiceUpdated, onDuplicateComplete, initialSubTab }: InvoiceCreatorProps) => {
     const [activeSubTab, setActiveSubTab] = useState<InvoiceSubTab>(initialSubTab || 'creation');
 
+    // ak-t2ps (ak-yr1w #9): while the form (and its phone sticky Save bar) is
+    // on screen, toasts sit above the bar instead of covering Preview/Save.
+    // NotificationBanner.module.scss reads the class (phones only).
+    useEffect(() => {
+        if (activeSubTab !== 'creation') return;
+        document.body.classList.add('invoice-sticky-save');
+        return () => document.body.classList.remove('invoice-sticky-save');
+    }, [activeSubTab]);
+
     useEffect(() => {
         if (initialSubTab) setActiveSubTab(initialSubTab);
     }, [initialSubTab]);

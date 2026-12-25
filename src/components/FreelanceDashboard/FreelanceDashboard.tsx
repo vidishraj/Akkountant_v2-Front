@@ -60,6 +60,7 @@ import {formatPdfMoney} from "../../utils/currencySymbol";
 import {isMoneyMasked, MONEY_DIGITS_MASK} from "../WealthDigest/formatters.ts";
 import {useAmountsHidden} from "../../contexts/PrivacyContext";
 import {onReconnect} from "../../utils/connectivity.ts";
+import {useLoadWhenActive} from "../../hooks/useLoadWhenActive";
 
 interface FreelanceDashboardProps {
     refreshTrigger?: number;
@@ -276,13 +277,8 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
         }
     }, [setPayload, onData]);
 
-    useEffect(() => {
-        loadDashboardData();
-    }, [refreshTrigger, loadDashboardData]);
-
-    useEffect(() => {
-        if (isActive) loadDashboardData();
-    }, [isActive, loadDashboardData]);
+    // ak-t2ps: one load per change (was two effects: double fetch + double error toast).
+    useLoadWhenActive(loadDashboardData, isActive, refreshTrigger);
 
     // ak-eivx: a load that failed while offline re-runs when the server is back.
     useEffect(() => {
@@ -349,10 +345,11 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
     );
     const unpaidTotal = unpaidTotalInfo.total;
 
-    const avgInvoiceValue = useMemo(() => {
+    // ak-t2ps (ak-yr1w #15): no completed projects means no average, so a dash, not ₹0.00.
+    const avgInvoiceValue = useMemo((): number | null => {
         if (!dashboardData) return 0;
         const totalProjects = dashboardData.completedProjects;
-        if (totalProjects === 0) return 0;
+        if (!totalProjects) return null;
         return dashboardData.totalEarnings / totalProjects;
     }, [dashboardData]);
 
@@ -831,7 +828,7 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
                 </div>
                 <div className={ownStyles.kpi}>
                     <span className={ownStyles.cardLabel}>Avg Invoice Value</span>
-                    <span className={ownStyles.kpiValue}>{formatBaseCurrency(avgInvoiceValue)}</span>
+                    <span className={ownStyles.kpiValue}>{avgInvoiceValue === null ? "—" : formatBaseCurrency(avgInvoiceValue)}</span>
                 </div>
                 <div className={ownStyles.kpi}>
                     <span className={ownStyles.cardLabel}>Collection Rate</span>

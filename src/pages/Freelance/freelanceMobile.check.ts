@@ -116,6 +116,12 @@ check("manage: status select is a pill on touch", /\.statusSelect \{[^}]*border-
 check("dashboard: all-empty months show the empty message", read("src/components/FreelanceDashboard/FreelanceDashboard.tsx").includes("!bars.some((b) => b.value !== null && b.value > 0) ?"));
 check("PDF preview: one Download PDF button", (read("src/components/InvoiceCreator/InvoicePDFPreview.tsx").match(/Download PDF/g) || []).length === 1);
 
+// ak-t2ps leftovers (#9, #10, #14, #15)
+check("toasts sit above the invoice sticky Save bar on phones", read("src/components/InvoiceCreator/InvoiceCreator.tsx").includes("document.body.classList.add('invoice-sticky-save')") && /:global\(body\.invoice-sticky-save\) \.region \{\s*bottom: calc\(76px/.test(read("src/components/NotificationBanner/NotificationBanner.module.scss")));
+check("custom fields: name + value share row 1 on phones", /\.customGrid \{\s*grid-template-columns: minmax\(0, 2fr\) minmax\(0, 3fr\) auto 44px;[\s\S]*?> :nth-child\(2\) \{\s*grid-column: 2 \/ -1;\s*grid-row: 1;/.test(formPhone));
+check("overdue currency note left-aligned on phones", /\.overdueAmountCol \{\s*align-items: flex-start;/.test(mediaBlock(read("src/components/FreelanceDashboard/FreelanceDashboard.module.scss"), "max-width: 600px")));
+check("avg invoice value is a dash with no projects", read("src/components/FreelanceDashboard/FreelanceDashboard.tsx").includes('avgInvoiceValue === null ? "—"'));
+
 if (failures > 0) {
     console.log(`\n${failures} failure(s)`);
     process.exit(1);

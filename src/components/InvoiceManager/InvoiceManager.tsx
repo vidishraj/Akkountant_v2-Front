@@ -20,6 +20,7 @@ import InvoicePaymentsLedger from "./InvoicePaymentsLedger";
 import {sameInvoice, signedSeal} from "../../utils/invoiceSigned";
 import {visibleSelection} from "../../utils/invoiceSelection";
 import {signatureDataUrl} from "../../utils/signatureUrl";
+import {useLoadWhenActive} from "../../hooks/useLoadWhenActive";
 
 /**
  * ak-9aqn (ak-zyli N1 follow-up) InvoiceManager Nocturne rewrite + §4 PII.
@@ -229,16 +230,14 @@ const InvoiceManager = ({
         return () => clearTimeout(timer);
     }, [searchTerm]);
 
-    useEffect(() => {
-        loadInvoices();
-    }, [currentPage, refreshTrigger, statusFilter, sortBy, sortOrder, debouncedSearchTerm, loadInvoices]);
+    // ak-t2ps: one load per change. Two effects both fired on mount and on
+    // every filter change while active (double fetch + double error toast).
+    // loadInvoices already captures page/filters/sort/search.
+    useLoadWhenActive(loadInvoices, isActive, refreshTrigger);
 
     useEffect(() => {
-        if (isActive) {
-            loadInvoices();
-            loadDefaultSignature();
-        }
-    }, [isActive, loadInvoices]);
+        if (isActive) loadDefaultSignature();
+    }, [isActive]);
 
     useEffect(() => {
         setCurrentPage(1);

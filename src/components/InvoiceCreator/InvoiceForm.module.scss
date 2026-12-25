@@ -767,22 +767,36 @@ $f-ok: oklch(0.80 0.13 155);
     display: block;
   }
 
+  // ak-t2ps (ak-yr1w #10): name and value share row 1, and Hide plus the
+  // lock/remove button sit right-aligned on row 2. It was three rows
+  // (~230px a field, ~1,800px for the 8 profile fields).
   .customGrid {
-    grid-template-columns: minmax(0, 1fr) auto 44px;
-    padding-bottom: 10px;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto 44px;
+    row-gap: 2px;
+    padding-bottom: 6px;
     background: linear-gradient(var(--color-divider), var(--color-divider)) no-repeat bottom / 100% 1px;
 
-    > :nth-child(1),
+    > :nth-child(1) {
+      grid-column: 1;
+      grid-row: 1;
+    }
+
     > :nth-child(2) {
-      grid-column: 1 / -1;
+      grid-column: 2 / -1;
+      grid-row: 1;
     }
 
     > :nth-child(3) {
-      grid-column: 2;
+      grid-column: 3;
+      grid-row: 2;
     }
 
     > :nth-child(4) {
-      grid-column: 3;
+      grid-column: 4;
+      grid-row: 2;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
     }
   }
 
