@@ -81,6 +81,12 @@ eq("F6 name repeated as company → no company", customerLabel({name: "Synthetic
 eq("F6 company contained in name → no company", customerLabel({name: "Synthetic Widgets GmbH (Berlin)", company: "synthetic widgets gmbh"}).company, null);
 eq("F6 different company kept", customerLabel({name: "Jane Sample", company: "Fictional Fintech Pvt Ltd"}),
     {name: "Jane Sample", company: "Fictional Fintech Pvt Ltd", full: "Jane Sample · Fictional Fintech Pvt Ltd"});
+// ak-8kb3 m2: drop only on equality or when the NAME carries the company as whole words.
+eq("m2 company that contains the name is kept", customerLabel({name: "Jo", company: "Jo Studios"}).company, "Jo Studios");
+eq("m2 company inside a longer word of the name is kept", customerLabel({name: "Acmeco Labs", company: "Acme"}).company, "Acme");
+eq("m2 equality ignores case and spacing", customerLabel({name: "Placeholder  Studios", company: "placeholder studios"}).company, null);
+eq("m2 whole-word company in the name is dropped", customerLabel({name: "Jane Sample, Fictional Fintech", company: "Fictional Fintech"}).company, null);
+eq("m2 regex characters in a company are literal", customerLabel({name: "Example (Pty) Ltd", company: "(Pty)"}).company, null);
 eq("F6 blank name falls back", customerLabel({name: " ", company: null}).name, "Customer");
 
 const dd = src("src/components/InvoiceCreator/CustomerDropdown.tsx");
@@ -108,6 +114,23 @@ eq("F4 sticky Save block untouched", /<div className=\{formStyles\.stickySave\}>
 const fl = src("src/pages/Freelance/Freelance.tsx");
 eq("F4 header CTA flagged on Create", /invoiceSub === "create" \? styles\.onCreate : ""/.test(fl), true);
 const flCss = src("src/pages/Freelance/Freelance.module.scss");
+// ak-8kb3 n1: the flag hides the header "New invoice" CTA, on phones only.
+eq("n1 phone CSS hides the header CTA on Create", /\.onCreate \.newInvoiceBtn \{\s*display: none;/.test(phoneBlock(flCss, ".onCreate .newInvoiceBtn")), true);
+eq("n1 no hide rule outside the phone block", (flCss.match(/\.onCreate \.newInvoiceBtn/g) || []).length, 1);
+eq("n1 the CTA carries newInvoiceBtn inside the flagged head", /styles\.onCreate[\s\S]*className=\{[^}]*styles\.newInvoiceBtn/.test(fl), true);
+// ak-8kb3 m1: while F2 hides the sticky bar, the top Save shows (same selector).
+{
+    const formScss = src("src/components/InvoiceCreator/InvoiceForm.module.scss");
+    const sel = (target: string) => {
+        const m = new RegExp(`(\\.create:has\\([^\\n]*\\):focus\\)) \\.${target} \\{\\s*display: ([a-z-]+);`).exec(formScss);
+        return m ? {sel: m[1], display: m[2]} : null;
+    };
+    const bar = sel("stickySave");
+    const top = sel("topSave");
+    eq("m1 top Save rule exists and shows the button", top?.display, "inline-flex");
+    eq("m1 same focus selector as the F2 bar hide", top?.sel === bar?.sel && !!bar, true);
+    eq("m1 top Save rule comes after the phone hide (wins the cascade)", formScss.lastIndexOf(".topSave {") > formScss.indexOf(".editingLabelPlain,"), true);
+}
 eq("F4 sub-tabs one row on phones", /@media \(max-width: 600px\) \{\n\s+\.subTabBar \{\n\s+flex-wrap: nowrap;/.test(flCss), true);
 // F8 / F9
 eq("F8 touch text inputs 44px", /\.page input:not\(\[type="checkbox"\]\)[^{]*\{\n\s+min-height: 44px;/.test(flCss), true);

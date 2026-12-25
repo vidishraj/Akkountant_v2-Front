@@ -915,3 +915,12 @@ $f-ok: oklch(0.80 0.13 155);
     gap: 8px;
   }
 }
+
+// ak-8kb3 m1: while ak-0299 F2 hides the sticky bar (keyboard field focused),
+// the top Save comes back, so a phone user who is typing always has a Save.
+// Same selector as F2; when focus leaves, the bar returns and this hides again.
+@media (max-width: 600px) and (pointer: coarse) {
+  .create:has(:is(input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="reset"], [type="file"], [type="range"], [type="color"]), textarea, [contenteditable="true"]):focus) .topSave {
+    display: inline-flex;
+  }
+}
