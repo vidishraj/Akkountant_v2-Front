@@ -1,6 +1,6 @@
 import React, {useMemo} from "react";
 import {PortfolioTrendPoint} from "../../services/wealthDigestService";
-import {useAllAssetTrend} from "../../hooks/useAllAssetTrend";
+import {useAllAssetTrendData} from "../../hooks/useAllAssetTrend";
 import {formatCompact} from "./formatters";
 import {useAmountsHidden} from "../../contexts/PrivacyContext";
 import style from "./WealthDigest.module.scss";
@@ -126,8 +126,11 @@ function buildTrendPaths(points: PortfolioTrendPoint[]): TrendPaths | null {
 
 const PortfolioTrendChart: React.FC<PortfolioTrendChartProps> = ({days = 90}) => {
     // ak-52lq review M1: "held" from the live summaries (hooks/useAllAssetTrend).
-    const points: PortfolioTrendPoint[] | null = useAllAssetTrend(days);
+    const trend = useAllAssetTrendData(days);
+    const points: PortfolioTrendPoint[] | null = trend?.points ?? null;
     const loading = points === null;
+    // ak-alg5 W3: a failed load is not "Building your history".
+    const failed = trend?.failed === true;
 
     // ak-glom (M2): the axis labels are formatted money → re-run on the switch.
     const {amountsHidden} = useAmountsHidden();
@@ -144,6 +147,13 @@ const PortfolioTrendChart: React.FC<PortfolioTrendChartProps> = ({days = 90}) =>
             <div className={style.widgetBody}>
                 {loading ? (
                     <div className={style.widgetPlaceholder}>Loading…</div>
+                ) : failed ? (
+                    <div className={style.widgetPlaceholder} role="alert">
+                        Couldn't load your portfolio history{" "}
+                        <button type="button" className={`btn btn-ghost ${style.widgetRetry}`} onClick={trend?.retry}>
+                            Retry
+                        </button>
+                    </div>
                 ) : !paths ? (
                     <div className={style.widgetPlaceholder}>
                         Building your history

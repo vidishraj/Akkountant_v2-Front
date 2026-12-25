@@ -1383,3 +1383,10 @@ a.newsSource {
     justify-content: center;
   }
 }
+
+// ak-alg5 W3: retry after a failed trend load.
+.widgetRetry {
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: 13px;
+}

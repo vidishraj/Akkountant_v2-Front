@@ -1008,3 +1008,10 @@
     .ordersCards td:nth-child(7) { grid-column: 4; grid-row: 2; font-size: 12.5px; }
     .ordersCards td:nth-child(1) { grid-column: 1 / 4; grid-row: 3; color: var(--color-neutral-400); font-size: 12.5px; }
 }
+
+// ak-alg5 W3: retry after a failed trend load.
+.trendRetry {
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: 13px;
+}

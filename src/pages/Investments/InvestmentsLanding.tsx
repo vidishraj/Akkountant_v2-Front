@@ -890,7 +890,15 @@ const InvestmentsLanding = () => {
                         </>
                     ) : (
                         <div className={style.trendCold}>
-                            {trendCold ? (
+                            {trendData?.failed ? (
+                                // ak-alg5 W3: a failed load is not "Building your history".
+                                <span role="alert" className={style.trendColdTitle}>
+                                    Couldn't load your portfolio history{" "}
+                                    <button type="button" className={`btn btn-ghost ${style.trendRetry}`} onClick={trendData.retry}>
+                                        Retry
+                                    </button>
+                                </span>
+                            ) : trendCold ? (
                                 <>
                                     <span className={style.trendColdTitle}>Building your history</span>
                                     <span className={style.trendColdSub}>{TREND_EMPTY_HINT}</span>

@@ -13,6 +13,7 @@ import {
   WealthDigestError,
   fetchLatestDigest,
 } from "../services/wealthDigestService";
+import { digestKey, digestUnread } from "../utils/digestRead.ts";
 import { useAppResume } from "../hooks/useAppResume";
 
 /**
@@ -59,7 +60,8 @@ export const WealthDigestProvider: React.FC<WealthDigestProviderProps> = ({
   const [digest, setDigest] = useState<WealthDigest | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<WealthDigestError | null>(null);
-  const [locallyRead, setLocallyRead] = useState(false);
+  // ak-alg5 W2: the local mark-read is keyed to that digest, so a newer one shows unread again.
+  const [locallyReadKey, setLocallyReadKey] = useState<string | null>(null);
 
   // `soft` (ak-84mp resume refetch): keep the digest on screen while it
   // loads and if the refetch fails; a flaky resume mustn't blank the page.
@@ -87,18 +89,16 @@ export const WealthDigestProvider: React.FC<WealthDigestProviderProps> = ({
   }, []);
 
   const refresh = useCallback(async () => {
-    // Do NOT reset locallyRead before the fetch resolves — otherwise the
+    // Do NOT reset locallyReadKey before the fetch resolves — otherwise the
     // badge briefly re-appears while the request is in flight (nav-dot
-    // flicker after mark-read). We let the fetched digest's own read_at
-    // field carry the truth: if BE returns read_at populated, the
-    // computed hasUnread will already be false; if not, locallyRead's
-    // still-true value keeps the badge suppressed until the next full
-    // reset (sign-out, or an explicit second markReadLocal(false) — which
-    // we currently don't ship because there's no "mark unread" affordance).
+    // flicker after mark-read). The fetched digest's read_at carries the
+    // truth (utils/digestRead: read only when read_at >= generated_at); the
+    // local key only suppresses the dot for the digest it was set on, so a
+    // newer digest shows unread again (ak-alg5 W2).
     await load();
   }, [load]);
 
-  const markReadLocal = useCallback(() => setLocallyRead(true), []);
+  const markReadLocal = useCallback(() => setLocallyReadKey(digest ? digestKey(digest) : null), [digest]);
 
   // ak-84mp: a warm app refetches when it comes back (badge + page).
   useAppResume(() => {
@@ -113,14 +113,13 @@ export const WealthDigestProvider: React.FC<WealthDigestProviderProps> = ({
       } else {
         setDigest(null);
         setError(null);
-        setLocallyRead(false);
+        setLocallyReadKey(null);
       }
     });
     return unsubscribe;
   }, [load]);
 
-  const hasUnread =
-    !!digest && !digest.read_at && !locallyRead;
+  const hasUnread = digestUnread(digest, locallyReadKey);
 
   return (
     <WealthDigestContext.Provider

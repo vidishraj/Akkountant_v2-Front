@@ -53,6 +53,7 @@ import {
 import wdStyle from "../../components/WealthDigest/WealthDigest.module.scss";
 import {istDayKey, shiftDayKey} from "../../utils/istDate.ts";
 import {kiteAvailableFunds} from "../../utils/kiteMargins.ts";
+import { allocationNote, digestIsRead } from "../../utils/digestRead.ts";
 import {draftCommand} from "../../utils/agentDraft";
 
 const SNOOZE_LOCAL_KEY = "wealthDigestSnoozedUntil";
@@ -394,7 +395,7 @@ const WealthDigest = () => {
   // ── Auto mark-read on visit (unchanged from Wave 2) ───────────────────────
   useEffect(() => {
     if (!latestDigest) return;
-    if (latestDigest.read_at) return;
+    if (digestIsRead(latestDigest)) return;
     markReadLocal();
     void markDigestRead(latestDigest.date).catch(() => {
       /* swallow */
@@ -514,8 +515,8 @@ const WealthDigest = () => {
 
   const alreadyRead =
     !!displayed &&
-    (!!displayed.read_at ||
-      (displayed === latestDigest && !latestDigest?.read_at));
+    (digestIsRead(displayed) ||
+      (displayed === latestDigest && !digestIsRead(latestDigest)));
 
   const actions = displayed?.actions ?? [];
   const watchItems = displayed?.watch_items ?? [];
@@ -816,9 +817,11 @@ const WealthDigest = () => {
           <InsightsColumn
             allocationSlices={allocationSlices}
             totalCurrentValue={totals.currentValue}
-            allocationNote={portfolioTotals?.partial
-              ? `Allocation unknown: ${unpricedNote(portfolioTotals.unpricedHoldings)}.`
-              : undefined}
+            allocationNote={allocationNote(
+              portfolioReadiness,
+              !!portfolioTotals?.partial,
+              portfolioTotals ? unpricedNote(portfolioTotals.unpricedHoldings) : "",
+            )}
           />
         </aside>
       </div>

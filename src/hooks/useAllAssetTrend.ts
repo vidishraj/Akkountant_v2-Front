@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useState} from "react";
+import {useCallback, useEffect, useMemo, useState} from "react";
 import {useMSNContext} from "../contexts/MSNContext";
 import {fetchSnapshotRows} from "../services/wealthDigestService";
 import {hasSummaryData, type SummaryKey} from "../utils/portfolioTotals";
@@ -17,7 +17,8 @@ import {
  * a day makes that day a gap, never a lower total. Until all six summaries
  * have loaded, every asset seen is treated as held.
  *
- * Returns null while the rows are loading; [] when there's no history.
+ * Returns null while the rows are loading; [] when there's no history (or
+ * the load failed: use useAllAssetTrendData's `failed` to tell them apart).
  * ak-xaoh: `days` = TREND_ALL_DAYS (0) loads the whole recorded history.
  */
 export function useAllAssetTrend(days: number): AllAssetTrendPoint[] | null {
@@ -32,23 +33,36 @@ export function useAllAssetTrend(days: number): AllAssetTrendPoint[] | null {
  * ak-8f1u: `stale` is true while those previous rows (fetched for another
  * `days`) are shown and the new fetch is still in flight.
  */
-export function useAllAssetTrendData(days: number): (AllAssetTrend & {stale: boolean}) | null {
+export interface AllAssetTrendState extends AllAssetTrend {
+    stale: boolean;
+    /** ak-alg5 W3: the rows failed to load (points are [] but that is NOT "no history"). */
+    failed: boolean;
+    /** Re-fetch after a failure. */
+    retry: () => void;
+}
+
+export function useAllAssetTrendData(days: number): AllAssetTrendState | null {
     const {state} = useMSNContext();
-    const [data, setData] = useState<{days: number; rows: SnapshotRow[]; windowStart: string} | null>(null);
+    const [data, setData] = useState<{days: number; rows: SnapshotRow[]; windowStart: string; failed: boolean} | null>(null);
+    const [attempt, setAttempt] = useState(0);
+    const retry = useCallback(() => {
+        setData(null);
+        setAttempt((a) => a + 1);
+    }, []);
 
     useEffect(() => {
         let live = true;
         fetchSnapshotRows(days)
             .then((d) => {
-                if (live) setData({days, ...d});
+                if (live) setData({days, ...d, failed: false});
             })
             .catch(() => {
-                if (live) setData({days, rows: [], windowStart: ""});
+                if (live) setData({days, rows: [], windowStart: "", failed: true});
             });
         return () => {
             live = false;
         };
-    }, [days]);
+    }, [days, attempt]);
 
     const held = useMemo(
         () => heldSnapshotTypes(
@@ -62,5 +76,8 @@ export function useAllAssetTrendData(days: number): (AllAssetTrend & {stale: boo
         () => (data ? aggregateSnapshotTrend(data.rows, {held, windowStart: data.windowStart || undefined}) : null),
         [data, held],
     );
-    return useMemo(() => (agg && data ? {...agg, stale: data.days !== days} : null), [agg, data, days]);
+    return useMemo(
+        () => (agg && data ? {...agg, stale: data.days !== days, failed: data.failed, retry} : null),
+        [agg, data, days, retry],
+    );
 }
