@@ -114,9 +114,22 @@ export function formatPreviewField(f: ConfirmPreviewField): PreviewRow {
     }
     if (f.unparsed) {
         row.warn = true;
-        row.note = "This date can't be read, so the save will be rejected. Ask the assistant to fix it.";
+        row.note = UNPARSED_DATE_FIELD_NOTE;
     }
     return row;
+}
+
+/**
+ * ak-bs32 F12: the BE rejects an insert whose date its parser can't read
+ * (every insert_investment path parses before writing, and the preview uses
+ * the same parser), so Confirm would only fail. The card says why and Confirm
+ * stays off; Cancel still works and the assistant can re-propose.
+ */
+export const UNPARSED_DATE_FIELD_NOTE = "This date can't be read.";
+export const UNPARSED_DATE_NOTE = "This date can't be read, so it can't be saved. Cancel and ask the assistant to fix the date.";
+
+export function confirmBlockedReason(preview: ConfirmPreview | undefined): string | null {
+    return preview?.fields?.some((f) => f.unparsed === true) ? UNPARSED_DATE_NOTE : null;
 }
 
 /** Verb for the confirm button + "You confirmed …" line. */

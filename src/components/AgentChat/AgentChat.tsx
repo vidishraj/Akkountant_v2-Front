@@ -20,7 +20,7 @@ import {
   type ConfirmPreview,
 } from "../../services/agentService";
 import { optionalFileExtras } from "../../utils/fileCardMeta";
-import { confirmReasonNote, formatPreviewField, opVerb, OUTCOME_ICON } from "./confirmPreviewFormat";
+import { confirmBlockedReason, confirmReasonNote, formatPreviewField, opVerb, OUTCOME_ICON } from "./confirmPreviewFormat";
 import { confirmKey, enqueueConfirm, removeConfirm } from "./confirmQueue";
 import { assistantTurnContent } from "./turnContent";
 import { historyMessageForApi } from "./apiHistory";
@@ -34,6 +34,7 @@ import FileAttachmentCard from "./FileAttachmentCard";
 import { decisionLine, decisionTurn } from "./decisionTurn";
 import { composerHeightPx, readComposerMetrics } from "./composerSize";
 import { FAILED_TURN_TITLE, failedTurnDetail, retryTextFor, type FailedTurn } from "./failedTurn";
+import { STOPPED_NOTE, STOPPED_TURN_TEXT, stopAllowed } from "./stoppedTurn";
 import useModalA11y from "../../hooks/useModalA11y";
 import {appendDraft} from "../../utils/draftInput.ts";
 import {
@@ -126,6 +127,9 @@ interface ChatMessage {
   // ak-zwp0 F7: set on the error message of a failed turn (display only;
   // the content keeps the "Error: …" text the history always had).
   failed?: FailedTurn;
+  // ak-bs32 F8: the user stopped this reply (display only; content keeps
+  // what streamed, or STOPPED_TURN_TEXT when nothing had).
+  stopped?: boolean;
 }
 
 interface ConfirmState {
@@ -411,6 +415,9 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
   // ak-wzyv: set by handleConfirm; cleared on the first render with no reply
   // streaming (the send finished, or none started).
   const decisionInFlightRef = useRef(false);
+  // ak-bs32 F8: the in-flight turn's abort, and whether Stop is offered for it.
+  const turnAbortRef = useRef<AbortController | null>(null);
+  const [stoppable, setStoppable] = useState(false);
   useEffect(() => {
     if (!isLoading) decisionInFlightRef.current = false;
   });
@@ -881,6 +888,9 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
       setIsLoading(true);
       setStreamedText("");
       setActiveTool(null);
+      const turnAbort = new AbortController();
+      turnAbortRef.current = turnAbort;
+      setStoppable(stopAllowed(messageText, Boolean(overrides)));
       // A new user message supersedes any pending cards; an Apply/Cancel
       // (overrides) decides one card and leaves the others in place.
       if (!overrides) setConfirmQueue([]);
@@ -1129,6 +1139,26 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
               },
             ]);
           },
+          onStopped: () => {
+            setActiveTool(null);
+            setIsLoading(false);
+            setStreamedText("");
+            // Keep what already streamed (text and files), marked as stopped.
+            flushPendingText();
+            const partial = assistantTurnContent(turnBlocks, fullText);
+            setMessages((prev) => [
+              ...prev,
+              {
+                role: "assistant" as const,
+                content: partial ?? STOPPED_TURN_TEXT,
+                ...(turnSteps.length ? { steps: [...turnSteps] } : {}),
+                stopped: true,
+              },
+            ]);
+            if (conversationIdForTurn !== null) {
+              void refreshConversations(agentType);
+            }
+          },
           onFileAttachment: (attachment) => {
             // Flush any text that streamed before this event into its own
             // block, then append the file block. The next onText call starts
@@ -1149,6 +1179,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
           // the setState landing before this closure reads it.
           effectiveCalls.length > 0 ? effectiveCalls : undefined,
           cancelCalls,
+          turnAbort.signal,
         );
       } catch (err) {
         setIsLoading(false);
@@ -1161,6 +1192,8 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
             failed: failedTurn,
           },
         ]);
+      } finally {
+        if (turnAbortRef.current === turnAbort) turnAbortRef.current = null;
       }
     },
     [
@@ -1185,6 +1218,8 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
       // One decision per turn: the buttons are disabled while a reply
       // streams, and sendMessage would drop a send made now.
       if (isLoading) return;
+      // ak-bs32 F12: never send a confirm the BE would reject (unread date).
+      if (approved && confirmBlockedReason(confirmDialog.preview) !== null) return;
       // ak-wzyv: two clicks in the same tick (two cards) both see the old
       // isLoading; the ref lets only the first one through.
       if (decisionInFlightRef.current) return;
@@ -1637,7 +1672,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
                       </button>
                     )}
                   </div>
-                ) : typeof msg.content === "string" ? (
+                ) : msg.stopped && msg.content === STOPPED_TURN_TEXT ? null : typeof msg.content === "string" ? (
                   msg.role === "assistant" ? (
                     <ReactMarkdown remarkPlugins={[remarkGfm]} components={SAFE_MARKDOWN_COMPONENTS}>
                       {shown(msg.content)}
@@ -1662,6 +1697,12 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
                       <FileAttachmentCard key={bi} attachment={block} />
                     )
                   )
+                )}
+                {msg.stopped && (
+                  <span className={styles.stoppedNote}>
+                    <i className="ph ph-stop-circle" aria-hidden />
+                    {STOPPED_NOTE}
+                  </span>
                 )}
               </div>
               )}
@@ -1732,6 +1773,8 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
               const yesLabel = preview
                 ? `Confirm ${verb}`
                 : isDestructive ? "Confirm delete" : "Apply";
+              const blockedReason = confirmBlockedReason(preview);
+              const blockedId = `confirm-blocked-${qi}`;
               return (
                 <div
                   key={confirmKey(confirmDialog)}
@@ -1802,13 +1845,21 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
                       <span>This action can't be confirmed right now. Nothing was changed.</span>
                     </div>
                   )}
+                  {confirmDialog.confirmId && blockedReason && (
+                    /* ak-bs32 F12: the save would be rejected, so Confirm is off. */
+                    <div id={blockedId} className={styles.confirmChanged} role="status">
+                      <i className="ph ph-prohibit" aria-hidden />
+                      <span>{blockedReason}</span>
+                    </div>
+                  )}
                   <div className={styles.confirmActions}>
                     {confirmDialog.confirmId && (
                       <button
                         type="button"
                         className={`${styles.confirmBtn} ${yesClass}`}
                         onClick={() => handleConfirm(confirmDialog, true)}
-                        disabled={isLoading}
+                        disabled={isLoading || blockedReason !== null}
+                        aria-describedby={blockedReason ? blockedId : undefined}
                       >
                         {yesLabel}
                       </button>
@@ -1959,6 +2010,18 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
                 <i className={`ph ${isRecording ? "ph-stop" : "ph-microphone"}`} aria-hidden />
               </button>
             )}
+            {isLoading && stoppable ? (
+              /* ak-bs32 F8: stop a question that's taking too long. */
+              <button
+                type="button"
+                className={`btn btn-secondary btn-icon ${styles.sendBtn}`}
+                onClick={() => turnAbortRef.current?.abort()}
+                title="Stop"
+                aria-label="Stop the reply"
+              >
+                <i className="ph-fill ph-stop" aria-hidden />
+              </button>
+            ) : (
             <button
               type="button"
               className={`btn btn-primary btn-icon ${styles.sendBtn}`}
@@ -1973,6 +2036,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
             >
               <i className="ph ph-paper-plane-right" aria-hidden />
             </button>
+            )}
           </div>
         </div>
       )}

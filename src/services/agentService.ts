@@ -284,6 +284,9 @@ interface StreamCallbacks {
   onIngestNotice?: (notice: IngestNotice) => void;
   onDone: (mutations: string[]) => void;
   onError: (message: string) => void;
+  // ak-bs32 F8: the caller aborted the turn (Stop). Terminal, like onDone /
+  // onError; nothing else fires after it.
+  onStopped?: () => void;
   onPartialAssistant?: (content: object[]) => void;
   // Fires once per stream, BEFORE any other event, with the conversation id the
   // backend assigned (auto-create) or echoed (existing convo). FE uses this to
@@ -450,10 +453,17 @@ export async function streamAgentChat(
   // Callers must send each id at most once (revocation is best-effort
   // across workers until ak-erkm).
   cancelledCalls?: string[],
+  // ak-bs32 F8: aborting it closes the stream; the turn ends with onStopped.
+  // The server may still finish the reply on its side (it isn't told).
+  signal?: AbortSignal,
 ): Promise<void> {
   const authHeader = await getFirebaseAuth();
   // ak-ds0q: one terminal callback per turn; a silent close becomes an error.
-  const settle = createTurnSettler(callbacks.onDone, callbacks.onError);
+  const settle = createTurnSettler(callbacks.onDone, callbacks.onError, callbacks.onStopped);
+  if (signal?.aborted) {
+    settle.stop();
+    return;
+  }
 
   try {
     await fetchEventSource(`${API_BASE_URL}agent/chat`, {
@@ -483,6 +493,7 @@ export async function streamAgentChat(
       // chat turn is short-lived and pausing would look like a hang, so keep
       // the connection alive regardless of visibility.
       openWhenHidden: true,
+      signal,
       onopen: async (response) => {
         // Match the pre-polyfill response.ok check. Draining response.text()
         // lets the connection close cleanly instead of dangling.
@@ -500,7 +511,7 @@ export async function streamAgentChat(
         // `ev.data` — the string that used to sit after "data: ", minus the
         // trailing "\n\n". Empty data lines (SSE keepalive `:` comments) come
         // through with ev.data === "".
-        if (!ev.data) return;
+        if (!ev.data || signal?.aborted) return;
 
         let event: SSEEvent;
         try {
@@ -626,5 +637,6 @@ export async function streamAgentChat(
   }
   // The body ended without "done"/"error" (clean close, proxy idle timeout):
   // end the turn so the chat leaves its loading state.
-  settle.finish();
+  if (signal?.aborted) settle.stop();
+  else settle.finish();
 }

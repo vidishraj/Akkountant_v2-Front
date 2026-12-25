@@ -15,12 +15,15 @@ export interface TurnSettler {
     error: (message: string) => void;
     /** Call once the stream has ended; reports STREAM_CLOSED_EARLY if unsettled. */
     finish: () => void;
+    /** ak-bs32 F8: the user stopped the turn; reports onStopped (or finish's error without one). */
+    stop: () => void;
     readonly settled: boolean;
 }
 
 export function createTurnSettler(
     onDone: (mutations: string[]) => void,
     onError: (message: string) => void,
+    onStopped?: () => void,
 ): TurnSettler {
     let settled = false;
     return {
@@ -38,6 +41,12 @@ export function createTurnSettler(
             if (settled) return;
             settled = true;
             onError(STREAM_CLOSED_EARLY);
+        },
+        stop() {
+            if (settled) return;
+            settled = true;
+            if (onStopped) onStopped();
+            else onError(STREAM_CLOSED_EARLY);
         },
         get settled() {
             return settled;

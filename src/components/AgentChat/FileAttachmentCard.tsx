@@ -5,6 +5,7 @@ import { reportIfSessionUnauthorized } from "../../services/sessionExpiry.ts";
 import { useAmountsHidden } from "../../contexts/PrivacyContext";
 import {
   cardName,
+  middleSplit,
   expiryLabel,
   failureFor,
   fileCardMetaLine,
@@ -139,6 +140,19 @@ type CardState = "idle" | "downloading" | "opening" | "retry" | FileCardUnavaila
  * No amounts: the meta is type, size and a row count; under Hide amounts the
  * shown name is masked like the chat text. Nothing about the file is logged.
  */
+// ak-bs32 F9: middle truncation. The head ellipsizes and the tail (date range
+// + extension) stays, so two exports with the same prefix tell apart on a
+// phone, where there is no hover tooltip.
+const FileName = ({ name }: { name: string }) => {
+  const { head, tail } = middleSplit(name);
+  return (
+    <span className={styles.fileAttachmentName} title={name}>
+      <span className={styles.fileAttachmentNameHead}>{head}</span>
+      {tail && <span className={styles.fileAttachmentNameTail}>{tail}</span>}
+    </span>
+  );
+};
+
 const FileAttachmentCard: React.FC<FileAttachmentCardProps> = ({ attachment }) => {
   const { amountsHidden } = useAmountsHidden();
   const [state, setState] = useState<CardState>(() =>
@@ -181,7 +195,7 @@ const FileAttachmentCard: React.FC<FileAttachmentCardProps> = ({ attachment }) =
       >
         <i className={`ph ${kind.icon} ${styles.fileAttachmentIcon}`} aria-hidden />
         <span className={styles.fileAttachmentBody}>
-          <span className={styles.fileAttachmentName} title={name}>{name}</span>
+          <FileName name={name} />
           <span className={styles.fileAttachmentMeta}>{unavailableText(unavailable)}</span>
         </span>
       </div>
@@ -198,7 +212,7 @@ const FileAttachmentCard: React.FC<FileAttachmentCardProps> = ({ attachment }) =
     >
       <i className={`ph ${kind.icon} ${styles.fileAttachmentIcon}`} aria-hidden />
       <span className={styles.fileAttachmentBody}>
-        <span className={styles.fileAttachmentName} title={name}>{name}</span>
+        <FileName name={name} />
         <span className={styles.fileAttachmentMeta}>{meta}</span>
         {state === "retry" ? (
           <span className={styles.fileAttachmentError} role="status">{retryText(failedAction)}</span>

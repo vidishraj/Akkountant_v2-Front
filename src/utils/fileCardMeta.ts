@@ -150,6 +150,38 @@ export function cardName(name: string | null | undefined, amountsHidden: boolean
     return amountsHidden ? maskAmountsInText(n, 300) : n;
 }
 
+/** ak-bs32 F9: the tail a narrow card keeps visible (date range + extension). */
+export const NAME_TAIL_CHARS = 16;
+
+const ISO_DATE = /(19|20)\d{2}-\d{2}(-\d{2})?/;
+
+/**
+ * Split a name for middle truncation. The head gives way first (CSS), so the
+ * tail is what a narrow card keeps:
+ *  - a name with an ISO date keeps everything from the first date on, so a
+ *    range ("…2026-11-01_2026-11-30…") stays whole and exports tell apart;
+ *  - otherwise the last NAME_TAIL_CHARS (the extension and what precedes it),
+ *    starting just after an "_" or a space when one is near.
+ * Short names, and names that start with the date, are not split.
+ */
+export function middleSplit(name: string): {head: string; tail: string} {
+    const chars = Array.from(name);
+    if (chars.length <= NAME_TAIL_CHARS + 4) return {head: name, tail: ""};
+    const date = ISO_DATE.exec(name);
+    if (date) {
+        const at = Array.from(name.slice(0, date.index)).length;
+        return at >= 4 ? {head: chars.slice(0, at).join(""), tail: chars.slice(at).join("")} : {head: name, tail: ""};
+    }
+    let at = chars.length - NAME_TAIL_CHARS;
+    for (let i = at; i <= at + 6; i += 1) {
+        if (chars[i - 1] === "_" || chars[i - 1] === " ") {
+            at = i;
+            break;
+        }
+    }
+    return {head: chars.slice(0, at).join(""), tail: chars.slice(at).join("")};
+}
+
 /** The card's meta line: type · size · rows, each part only when known (never an amount). */
 export function fileCardMetaLine(
     kindLabel: string,
