@@ -61,7 +61,8 @@ check("accounts: name in its own ellipsis box", /\.rowNameText\s*{[^}]*text-over
 const header = read("src/components/Header/Header.tsx");
 const headerScss = noComments(read("src/components/Header/Header.module.scss"));
 check("header: page pill has a short label (not a span)", /<small className=\{styles\.pillShort\}/.test(header));
-check("header: short label only 601-1240px", /\.pillShort\s*{\s*display:\s*none;[\s\S]*?@media \(min-width: 601px\) and \(max-width: 1240px\)\s*{\s*display:\s*inline/.test(headerScss));
+// ak-wxzw: from 681px; beside the area icon it overflowed the row at 601-655px.
+check("header: short label only 681-1240px", /\.pillShort\s*{\s*display:\s*none;[\s\S]*?@media \(min-width: 681px\) and \(max-width: 1240px\)\s*{\s*display:\s*inline/.test(headerScss));
 check("header: menu button shows the current page", /styles\.menuLabel\}>\{currentPage\?\.label \?\? "Menu"\}/.test(header));
 const menuPhone = /\.menuBtn\s*{[\s\S]*?@media \(max-width: 600px\)\s*{([^}]*)/.exec(headerScss)?.[1] ?? "";
 check("header: menu button label stays on phone (no fixed 44px width)", menuPhone.length > 0 && !/(^|[^-])width:\s*44px/.test(menuPhone));

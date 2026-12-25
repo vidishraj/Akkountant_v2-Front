@@ -304,12 +304,15 @@
 }
 
 /* Short page name on the page-assistant pill, only where both pills would
- * otherwise be the same bare sparkle (601-1240px). */
+ * otherwise be the same bare sparkle (601-1240px).
+ * ak-wxzw: next to the area icon it overflowed the row by up to 55px at
+ * 601-655px (measured; worst with the Kite chip), so it shows from 681px.
+ * At 601-680px the area icon alone tells the two pills apart. */
 .pillShort {
     display: none;
     font-size: inherit;
 
-    @media (min-width: 601px) and (max-width: 1240px) {
+    @media (min-width: 681px) and (max-width: 1240px) {
         display: inline;
     }
 }
