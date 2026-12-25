@@ -1,5 +1,6 @@
 import {useState} from "react";
-import * as XLSX from "xlsx";
+// ak-7am7: xlsx (~560 KB) loads on Download, not with the Freelance chunk.
+import type {WorkSheet} from "xlsx";
 import {fetchAllInvoices} from "../../services/freelanceService";
 import {InvoiceData} from "../../utils/interfaces";
 import {useMessage} from "../../contexts/MessageContext";
@@ -57,7 +58,7 @@ const InvoiceExporter = () => {
                 setPayload({type: "info", message: "No invoices found in this date range"});
                 return;
             }
-            writeWorkbook(filtered, dateFrom, dateTo);
+            await writeWorkbook(filtered, dateFrom, dateTo);
             setPayload({type: "success", message: `Exported ${filtered.length} invoice${filtered.length === 1 ? "" : "s"}`});
         } catch {
             setPayload({type: "error", message: "Failed to export invoices"});
@@ -107,7 +108,8 @@ const InvoiceExporter = () => {
     );
 };
 
-function writeWorkbook(filteredInvoices: InvoiceData[], dateFrom: string, dateTo: string): void {
+async function writeWorkbook(filteredInvoices: InvoiceData[], dateFrom: string, dateTo: string): Promise<void> {
+    const XLSX = await import("xlsx");
     // Build summary rows — one row per invoice
     const summaryRows = filteredInvoices.map(inv => ({
         "Invoice #": inv.invoiceNumber,
@@ -200,7 +202,7 @@ function writeWorkbook(filteredInvoices: InvoiceData[], dateFrom: string, dateTo
     XLSX.writeFile(wb, filename);
 }
 
-function autoFitColumns(ws: XLSX.WorkSheet, data: Record<string, unknown>[]) {
+function autoFitColumns(ws: WorkSheet, data: Record<string, unknown>[]) {
     if (data.length === 0) return;
     const cols = Object.keys(data[0]);
     ws['!cols'] = cols.map(key => {

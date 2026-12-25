@@ -30,7 +30,8 @@ import {
     CustomerEmailLink,
     ProcessedEmail
 } from '../utils/interfaces';
-import {jsPDF} from 'jspdf';
+// ak-7am7: jsPDF (~340 KB) is loaded on first PDF use, not in the entry chunk.
+import type {jsPDF} from 'jspdf';
 import type {PaymentRequest} from '../utils/recordPayment';
 import {invoiceWirePayload} from '../utils/invoicePayload';
 import {readProfile, type ProfileKey, type SellerProfile} from '../utils/sellerProfile';
@@ -203,9 +204,9 @@ export class SignatureEmbedError extends Error {
     }
 }
 
-function generatePDFCore(invoiceData: InvoiceData, signatureData?: SignatureData): jsPDF {
+function generatePDFCore(JsPDF: typeof jsPDF, invoiceData: InvoiceData, signatureData?: SignatureData): jsPDF {
     // Create a new jsPDF instance with A4 format
-    const doc = new jsPDF({
+    const doc = new JsPDF({
         orientation: 'portrait',
         unit: 'mm',
         format: 'a4'
@@ -671,7 +672,8 @@ function generatePDFCore(invoiceData: InvoiceData, signatureData?: SignatureData
  * Generate local PDF fallback using jsPDF when backend is unavailable.
  */
 export async function generateInvoicePDFLocal(invoiceData: InvoiceData): Promise<Blob> {
-    const doc = generatePDFCore(invoiceData);
+    const {jsPDF: JsPDF} = await import('jspdf');
+    const doc = generatePDFCore(JsPDF, invoiceData);
     const pdfBlob = doc.output('blob');
     return Promise.resolve(pdfBlob);
 }
@@ -683,7 +685,8 @@ export async function signInvoicePDFLocal(
     invoiceData: InvoiceData,
     signatureData: SignatureData
 ): Promise<Blob> {
-    const doc = generatePDFCore(invoiceData, signatureData);
+    const {jsPDF: JsPDF} = await import('jspdf');
+    const doc = generatePDFCore(JsPDF, invoiceData, signatureData);
     const pdfBlob = doc.output('blob');
     return Promise.resolve(pdfBlob);
 }

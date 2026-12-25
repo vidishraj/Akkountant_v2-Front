@@ -1,12 +1,25 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { InvoiceData } from "../../utils/interfaces";
 import { generateInvoicePDFLocal } from "../../services/freelanceService";
-import * as pdfjsLib from "pdfjs-dist";
-import pdfjsWorker from "pdfjs-dist/build/pdf.worker.mjs?url";
 import placerStyles from "./SignaturePlacer.module.scss";
 import styles from "../../pages/Freelance/Freelance.module.scss";
 
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
+// ak-7am7: pdfjs (~770 KB) loads when a page is first rendered, not with
+// the Freelance chunk. The worker URL is set once, on that first load.
+let pdfjsReady: Promise<typeof import("pdfjs-dist")> | null = null;
+const loadPdfjs = (): Promise<typeof import("pdfjs-dist")> => {
+  pdfjsReady ??= Promise.all([
+    import("pdfjs-dist"),
+    import("pdfjs-dist/build/pdf.worker.mjs?url"),
+  ]).then(([lib, worker]) => {
+    lib.GlobalWorkerOptions.workerSrc = worker.default;
+    return lib;
+  }).catch((err) => {
+    pdfjsReady = null; // a failed chunk load can be retried
+    throw err;
+  });
+  return pdfjsReady;
+};
 
 interface SignaturePosition {
   x: number;
@@ -77,6 +90,7 @@ const SignaturePlacer = ({
   // Render a PDF page to a data URL image using pdfjs
   const renderPdfPage = useCallback(async (pdfData: ArrayBuffer | string, pageNum: number) => {
     try {
+      const pdfjsLib = await loadPdfjs();
       const loadingTask = typeof pdfData === "string"
         ? pdfjsLib.getDocument(pdfData)
         : pdfjsLib.getDocument({ data: pdfData });

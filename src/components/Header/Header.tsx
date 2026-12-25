@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useMemo, useRef, useState} from "react";
+import {lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {createPortal} from "react-dom";
 import {fetchPersonalName} from "../../services/transactionService";
 import {Link, useLocation, useNavigate} from "react-router-dom";
@@ -10,18 +10,21 @@ import {useKite} from "../../contexts/KiteContext";
 import AgentHeaderInput from "./AgentHeaderInput";
 import {AgentType} from "../../services/agentService";
 import ChangepasswordDialog from "../ChangePasswordDialog/ChangepasswordDialog";
-import JobsDialog from "../JobsDialogComponent/JobsDialogComponent";
 import {readOpenParam} from "../../utils/openParam.ts";
-import PortfolioVisitorsModal from "../PortfolioVisitorsModal/PortfolioVisitorsModal";
 import FileTimestampsDialog from "../FileTimestampsDialog/FileTimestampsDialog";
 import SignOutDialog from "../AccountDialog/SignOutDialog";
 import KiteConnectDialog from "./KiteConnectDialog";
-import NotificationsDialog from "../Push/NotificationsDialog";
 import {forgetPushHere} from "../../services/pushService";
 import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext";
 import {useAttentionItems} from "../../hooks/useAttentionItems";
 import {HOME_ATTENTION_ID, onPageInboxText} from "../../utils/attentionItems.ts";
 import styles from "./Header.module.scss";
+import {useEverOpened} from "../../hooks/useEverOpened";
+
+// ak-7am7: rarely opened dialogs load on first open (not in the entry chunk).
+const JobsDialog = lazy(() => import("../JobsDialogComponent/JobsDialogComponent"));
+const PortfolioVisitorsModal = lazy(() => import("../PortfolioVisitorsModal/PortfolioVisitorsModal"));
+const NotificationsDialog = lazy(() => import("../Push/NotificationsDialog"));
 import {useAmountsHidden} from "../../contexts/PrivacyContext";
 import useMenuKeyboard from "../../hooks/useMenuKeyboard";
 import useMediaQuery from "../../hooks/useMediaQuery";
@@ -139,6 +142,9 @@ const Header = () => {
     const [kiteDialogOpen, setKiteDialogOpen] = useState(false);
     // ak-w1o4: Settings › Notifications (push).
     const [notificationsOpen, setNotificationsOpen] = useState(false);
+    const jobsMounted = useEverOpened(jobsOpen);
+    const visitorsMounted = useEverOpened(visitorsOpen);
+    const notificationsMounted = useEverOpened(notificationsOpen);
     const headerRef = useRef<HTMLElement | null>(null);
     const compact = useMediaQuery(PHONE_QUERY);
 
@@ -764,28 +770,40 @@ const Header = () => {
                 Nocturne-native. All three mount outside headerRef so
                 their portals don't interact with the avatar-popover
                 click-outside listener. */}
-            <JobsDialog
-                open={jobsOpen}
-                onClose={() => setJobsOpen(false)}
-            />
+            {jobsMounted && (
+                <Suspense fallback={null}>
+                    <JobsDialog
+                        open={jobsOpen}
+                        onClose={() => setJobsOpen(false)}
+                    />
+                </Suspense>
+            )}
             <FileTimestampsDialog
                 open={timestampsOpen}
                 onClose={() => setTimestampsOpen(false)}
             />
-            <PortfolioVisitorsModal
-                open={visitorsOpen}
-                onClose={() => setVisitorsOpen(false)}
-            />
+            {visitorsMounted && (
+                <Suspense fallback={null}>
+                    <PortfolioVisitorsModal
+                        open={visitorsOpen}
+                        onClose={() => setVisitorsOpen(false)}
+                    />
+                </Suspense>
+            )}
             <KiteConnectDialog
                 open={kiteDialogOpen}
                 onClose={() => setKiteDialogOpen(false)}
                 onConnect={beginReconnect}
                 onOpen={prefetchLoginUrl}
             />
-            <NotificationsDialog
-                open={notificationsOpen}
-                onClose={() => setNotificationsOpen(false)}
-            />
+            {notificationsMounted && (
+                <Suspense fallback={null}>
+                    <NotificationsDialog
+                        open={notificationsOpen}
+                        onClose={() => setNotificationsOpen(false)}
+                    />
+                </Suspense>
+            )}
             <SignOutDialog
                 open={signOutOpen}
                 onClose={() => setSignOutOpen(false)}
