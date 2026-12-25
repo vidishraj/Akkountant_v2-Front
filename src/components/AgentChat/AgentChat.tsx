@@ -226,8 +226,10 @@ const AGENT_SUBTITLES: Record<AgentType, string> = {
   investment: "Records, reads and researches your portfolio — never places trades",
   transaction: "Searches, sums and explains your ledger",
   freelance: "Invoices, customers and earnings",
-  // ak-8yzz: S1 is read-only (BE MAIN_SYSTEM_PROMPT) and consults the three.
-  main: "Reads across transactions, invoices and investments — asks the specialist assistants for detail; makes no changes",
+  // ak-8yzz: consults the three. ak-86w4 (fkqi F11): main also carries the
+  // write tools (BE MAIN_WRITE_TOOL_NAMES: record, edit, delete), each run
+  // only after a confirm card, so it must not claim to make no changes.
+  main: "Reads across transactions, invoices and investments — asks the specialist assistants for detail; changes anything only after you confirm",
 };
 
 // ak-wzgi (I4): empty-state prompt groups. Every prompt maps to a real BE
