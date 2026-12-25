@@ -2,7 +2,7 @@
 //   npx esbuild src/utils/foPositions.check.ts --bundle --platform=node --format=esm \
 //     --outfile=node_modules/.cache/foPositions.check.mjs && node node_modules/.cache/foPositions.check.mjs
 import {readFileSync} from "node:fs";
-import {FO_PNL_LABEL, hasRealisedSplit, openContracts, openTotals, realisedContracts, realisedQty} from "./foPositions.ts";
+import {FO_EXPIRED_NOTE, FO_PNL_LABEL, hasExpired, hasRealisedSplit, showTotal, openContracts, openTotals, realisedContracts, realisedQty} from "./foPositions.ts";
 import type {FOContract, FOSummaryResponse} from "./interfaces.ts";
 
 let failures = 0;
@@ -67,6 +67,18 @@ check("FOSection open positions list", /openContracts\(data\)/.test(fo) && /at c
 check("FOSection open totals from BE", /openTotals\(data, open\)/.test(fo), true);
 check("MSNHome tile realised label", /label: FO_PNL_LABEL/.test(readFileSync("src/components/MSNHome/MSNHome.tsx", "utf8")), true);
 check("Landing card realised label", /\{FO_PNL_LABEL\}\{" "\}/.test(readFileSync("src/pages/Investments/InvestmentsLanding.tsx", "utf8")), true);
+
+// Review m1/n1: expired note and zero-side hiding.
+check("hasExpired: expired qty", hasExpired([base("EXP1", {closed_qty: 0, expired_qty: 50, open_qty: 0, status: "expired"})]), true);
+check("hasExpired: closed only", hasExpired([base("CLS1", {closed_qty: 50, expired_qty: 0, open_qty: 0, status: "closed"})]), false);
+check("hasExpired: older BE", hasExpired([base("OLD1", {})]), false);
+check("expired note text", FO_EXPIRED_NOTE, "Expired positions are settled at ₹0.");
+check("showTotal 0 hidden", showTotal(0), false);
+check("showTotal null hidden", showTotal(null), false);
+check("showTotal negative shown", showTotal(-1), true);
+check("showTotal value shown", showTotal(1250), true);
+check("FOSection expired note wired", /anyExpired && <span[^>]*>\{FO_EXPIRED_NOTE\}/.test(fo), true);
+check("FOSection footer hides zero sides", (fo.match(/showTotal\(totals\./g) || []).length >= 4, true);
 
 if (failures > 0) {
     console.log(`\n${failures} foPositions check(s) FAILED`);

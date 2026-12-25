@@ -2,7 +2,7 @@ import React, {useMemo, useState} from "react";
 import {FOContract} from "../../utils/interfaces";
 import {useMSNContext} from "../../contexts/MSNContext.tsx";
 import {formatCurrency, moneyColor, signedMoney} from "../WealthDigest/formatters.ts";
-import {FO_PNL_LABEL, openContracts, openTotals, realisedContracts, realisedQty} from "../../utils/foPositions.ts";
+import {FO_EXPIRED_NOTE, FO_PNL_LABEL, hasExpired, openContracts, openTotals, realisedContracts, realisedQty, showTotal} from "../../utils/foPositions.ts";
 import style from "./MSNHome.module.scss";
 
 type SortKey = "name" | "pnl" | "contracts";
@@ -51,6 +51,7 @@ const FOSection: React.FC = () => {
     }, [data]);
 
     const open = useMemo(() => openContracts(data), [data]);
+    const anyExpired = useMemo(() => hasExpired(realisedContracts(data?.contracts)), [data]);
     const totals = openTotals(data, open);
 
     const sortedGroups = useMemo(() => {
@@ -191,6 +192,8 @@ const FOSection: React.FC = () => {
                 </span>{" "}
                 across {data.tradeCount.toLocaleString("en-IN")} trade{data.tradeCount !== 1 ? "s" : ""}
             </span>
+            {/* ak-mawy review m1: say how expired legs entered the realised P&L. */}
+            {anyExpired && <span className={style.emptySub}>{FO_EXPIRED_NOTE}</span>}
 
             {/* ak-mawy: open positions at cost — not in the realised P&L above. */}
             {open.length > 0 && (
@@ -219,11 +222,11 @@ const FOSection: React.FC = () => {
                             </span>
                         </div>
                     ))}
-                    {(totals.longCost !== null || totals.shortPremium !== null) && (
+                    {(showTotal(totals.longCost) || showTotal(totals.shortPremium)) && (
                         <span className={style.historyFooter}>
-                            {totals.longCost !== null && <>Premium paid on open longs ₹{formatCurrency(totals.longCost)}</>}
-                            {totals.longCost !== null && totals.shortPremium !== null && " · "}
-                            {totals.shortPremium !== null && <>received on open shorts ₹{formatCurrency(totals.shortPremium)}</>}
+                            {showTotal(totals.longCost) && <>Premium paid on open longs ₹{formatCurrency(totals.longCost)}</>}
+                            {showTotal(totals.longCost) && showTotal(totals.shortPremium) && " · "}
+                            {showTotal(totals.shortPremium) && <>{showTotal(totals.longCost) ? "received" : "Premium received"} on open shorts ₹{formatCurrency(totals.shortPremium)}</>}
                         </span>
                     )}
                 </section>

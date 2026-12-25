@@ -58,4 +58,16 @@ export function openTotals(summary: FOSummaryResponse | null | undefined, open: 
     };
 }
 
+/** True when any listed contract has quantity that expired (ak-qo35 settles it at 0). */
+export function hasExpired(contracts: FOContract[]): boolean {
+    return contracts.some((c) => (n(c.expired_qty) ?? 0) > 0);
+}
+
+/** A footer side is shown only for a real, non-zero BE value. */
+export function showTotal(v: number | null): v is number {
+    return v !== null && v !== 0;
+}
+
+export const FO_EXPIRED_NOTE = "Expired positions are settled at ₹0.";
+
 export const FO_PNL_LABEL = "F&O realized P&L";
