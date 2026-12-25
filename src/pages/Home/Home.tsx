@@ -20,7 +20,7 @@ import {refreshStatementAttention, useStatementAttention} from "../../services/s
 import {fetchOptedBanks} from "../../services/transactionService.ts";
 import {listVaultFiles} from "../../services/fileStorageService.ts";
 import {activityDate, activityMemo, bankDisplayName, invoiceAmount, stripInlineMarkdown} from "../../utils/displayFormat.ts";
-import {currentFyMonths, fyToDateDelta, monthlyAverage, readBeUnpaidTotal, toMonth, unpaidTotalInINR, unpaidView} from "../../utils/freelanceMetrics.ts";
+import {currentFyMonths, monthlyAverage, readBeUnpaidTotal, readFyToDateYoy, toMonth, unpaidTotalInINR, unpaidView, yoyText, yoyTitle} from "../../utils/freelanceMetrics.ts";
 import {currencyService} from "../../services/currencyService.ts";
 import ReconciliationDialog from "../../components/ReconciliationDialog/ReconciliationDialog.tsx";
 import {formatCompact, formatCurrency, moneyColor, signedMoney} from "../../components/WealthDigest/formatters.ts";
@@ -338,10 +338,10 @@ const Home = () => {
             toMonth(freelance.fyEnd) ?? fy.end,
         );
     }, [freelance]);
-    // ak-nann: ▲/▼ % on the "Freelance paid · this FY" tile. Basis (see
-    // utils/freelanceMetrics.fyToDateDelta): this FY's completed months vs
-    // the same months last FY; hidden when there's no prior-year base.
-    const fyDelta = useMemo(() => fyToDateDelta(freelance?.earningsByMonth), [freelance]);
+    // ak-2bns: ▲/▼ % on the "Freelance paid · this FY" tile, verbatim from the
+    // BE's fyToDateYoy (received by today vs by the same day last FY). "—" when
+    // there's no prior base; hidden on an older BE. Never computed here.
+    const fyYoy = useMemo(() => readFyToDateYoy(freelance?.fyToDateYoy), [freelance]);
     const moneyOrUnknown = (v: number | null | undefined, compact = true): string =>
         v === null || v === undefined || !Number.isFinite(v) ? "—" : money(v, hide, compact);
 
@@ -839,18 +839,21 @@ const Home = () => {
                         </span>
                         <span className={style.kpiSub}>
                             Monthly avg {moneyOrUnknown(fyMonthlyAvg)} (incl. this month)
-                            {fyDelta && (
+                            {fyYoy && (
                                 <>
                                     {" · "}
                                     <span
-                                        style={{color: moneyColor(fyDelta.pct, CLR_GAIN, CLR_LOSS)}}
-                                        title={`Paid ${fyDelta.fromMonth} to ${fyDelta.toMonth} vs the same months last FY (completed months only)`}
+                                        style={fyYoy.pct === null ? undefined : {color: moneyColor(fyYoy.pct, CLR_GAIN, CLR_LOSS)}}
+                                        title={yoyTitle(fyYoy)}
                                     >
-                                        {fyDelta.pct >= 0 ? "▲" : "▼"} {Math.abs(Math.round(fyDelta.pct))}%
+                                        {yoyText(fyYoy.pct)} vs same days last FY
                                     </span>
                                 </>
                             )}
                         </span>
+                        {fyYoy?.note && (
+                            <span className={style.kpiSub}>{hide ? maskAmountsInText(fyYoy.note, 500) : fyYoy.note}</span>
+                        )}
                     </a>
 
                     <a

@@ -548,6 +548,9 @@ export interface FreelanceDashboard {
     fyEarnings?: number;
     fyStart?: string; // YYYY-MM-DD, Asia/Kolkata-canonical FY start
     fyEnd?: string;   // YYYY-MM-DD, Asia/Kolkata-canonical FY end
+    // ak-2bns (BE ak-qhtj v2): FY-to-date vs the same days last FY, received
+    // by each cut-off. Read only through utils/freelanceMetrics.readFyToDateYoy.
+    fyToDateYoy?: unknown;
     completedProjects: number;
     activeClients: number;
     earningsByMonth: { month: string; earnings: number }[]; // Paid earnings by month in INR

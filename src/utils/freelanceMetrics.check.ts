@@ -3,7 +3,8 @@
 //     --format=esm --outfile=node_modules/.cache/freelanceMetrics.check.mjs \
 //     && node node_modules/.cache/freelanceMetrics.check.mjs
 // Synthetic amounts only.
-import {currentFyMonths, fyToDateDelta, monthlyAverage, readBeUnpaidTotal, toMonth, unpaidTotalInINR, unpaidView} from "./freelanceMetrics.ts";
+import {readFileSync} from "node:fs";
+import {currentFyMonths, isoDayLabel, monthlyAverage, readBeUnpaidTotal, readFyToDateYoy, toMonth, unpaidTotalInINR, unpaidView, yoyText, yoyTitle} from "./freelanceMetrics.ts";
 
 let failures = 0;
 const check = (label: string, actual: unknown, expected: unknown): void => {
@@ -60,26 +61,32 @@ check("FY in November", currentFyMonths(new Date(2026, 10, 24)), {start: "2026-0
 check("FY in February belongs to previous April", currentFyMonths(new Date(2027, 1, 10)), {start: "2026-04", end: "2027-03"});
 check("FY on 1 April starts a new FY", currentFyMonths(new Date(2027, 3, 1)), {start: "2027-04", end: "2028-03"});
 
-// ak-nann: FY-to-date ▲/▼ basis — this FY's completed months vs the same
-// months last FY; the current (partial) month is excluded from both sides.
-const NOV24 = new Date(2026, 10, 24); // window Apr–Oct 2026 vs Apr–Oct 2025
-const hist = [
-    {month: "2025-04", earnings: 100}, {month: "2025-07", earnings: 100}, {month: "2025-10", earnings: 100},
-    {month: "2025-11", earnings: 999}, // prior-year Nov: outside the window
-    {month: "2026-04", earnings: 150}, {month: "2026-08", earnings: 192},
-    {month: "2026-11", earnings: 5000}, // current partial month: excluded
-];
-const d = fyToDateDelta(hist, NOV24);
-check("delta window = FY start .. last completed month", d && [d.fromMonth, d.toMonth], ["2026-04", "2026-10"]);
-check("delta sums the windows", d && [d.current, d.prior], [342, 300]);
-check("delta pct = (342-300)/300 = 14%", d && Math.round(d.pct), 14);
-check("negative delta", Math.round(fyToDateDelta([{month: "2025-05", earnings: 200}, {month: "2026-05", earnings: 150}], NOV24)?.pct ?? 0), -25);
-check("no prior-year rows → null (hidden)", fyToDateDelta([{month: "2026-05", earnings: 150}], NOV24), null);
-check("prior sums to 0 → null", fyToDateDelta([{month: "2025-05", earnings: 0}, {month: "2026-05", earnings: 150}], NOV24), null);
-check("in April (no completed FY month) → null", fyToDateDelta(hist, new Date(2027, 3, 15)), null);
-check("in May compares April only",
-    fyToDateDelta([{month: "2026-04", earnings: 100}, {month: "2027-04", earnings: 110}, {month: "2027-05", earnings: 9}], new Date(2027, 4, 2))?.prior, 100);
-check("no data → null", fyToDateDelta(undefined, NOV24), null);
+// ── ak-2bns (BE ak-qhtj v2): Home ▲/▼ reads fyToDateYoy verbatim ──
+const YOY = {fyStart: "2026-04-01", cutoff: "2026-12-25", earnings: 342000, priorFyStart: "2025-04-01", priorCutoff: "2025-12-25",
+    priorEarnings: 300000, changePct: 14, basis: "received_by_cutoff", undatedPayments: 0, priorUndatedPayments: 1, note: null};
+const y = readFyToDateYoy(YOY);
+check("yoy: changePct used verbatim (not recomputed from earnings)", readFyToDateYoy({...YOY, changePct: 99.99})?.pct, 99.99);
+check("yoy: window bounds kept", y && [y.fyStart, y.cutoff, y.priorFyStart, y.priorCutoff], ["2026-04-01", "2026-12-25", "2025-04-01", "2025-12-25"]);
+check("yoy: changePct null (prior 0) → pct null, still shown", readFyToDateYoy({...YOY, changePct: null})?.pct, null);
+check("yoy: absent (old BE / omitted on error) → hidden", readFyToDateYoy(undefined), null);
+check("yoy: malformed dates → hidden", readFyToDateYoy({...YOY, cutoff: "25/12/2026"}), null);
+check("yoy: string changePct → no comparison, not a parse", readFyToDateYoy({...YOY, changePct: "14"})?.pct, null);
+check("yoy: note kept when present", readFyToDateYoy({...YOY, note: " 2 payments have no date. "})?.note, "2 payments have no date.");
+check("yoy: blank note → null", readFyToDateYoy({...YOY, note: "  "})?.note, null);
+check("yoyText ▲ whole % from 10", yoyText(14.49), "▲ 14%");
+check("yoyText ▼ one decimal under 10", yoyText(-3.44), "▼ 3.4%");
+check("yoyText small change isn't 0%", yoyText(0.4), "▲ 0.4%");
+check("yoyText 0 → ▲ 0%", yoyText(0), "▲ 0%");
+check("yoyText null → —", yoyText(null), "—");
+check("isoDayLabel no timezone shift", isoDayLabel("2026-04-01"), "1 Apr 2026");
+check("yoyTitle names both windows + basis", y && yoyTitle(y), "Received 1 Apr 2026 to 25 Dec 2026 vs 1 Apr 2025 to 25 Dec 2025 (payments received by each cut-off, on invoices issued in that window)");
+check("yoyTitle explains no comparison", /No comparison/.test(yoyTitle(readFyToDateYoy({...YOY, changePct: null})!)), true);
+// Static: Home binds the BE field and never estimates from the 12-month list.
+const home = readFileSync("src/pages/Home/Home.tsx", "utf8");
+check("Home reads fyToDateYoy through readFyToDateYoy", /readFyToDateYoy\(freelance\?\.fyToDateYoy\)/.test(home), true);
+check("Home no longer computes a delta from earningsByMonth", /fyToDateDelta|earningsByMonth\)[^;]*pct/.test(home), false);
+check("Home shows the BE note (masked under Hide amounts)", /fyYoy\?\.note[\s\S]{0,200}maskAmountsInText\(fyYoy\.note/.test(home), true);
+check("fyToDateDelta removed from utils", /fyToDateDelta/.test(readFileSync("src/utils/freelanceMetrics.ts", "utf8")), false);
 
 // ── ak-0wny: backend-authoritative unpaid INR ──
 check("old payload (no unpaidTotalInr) → undefined", readBeUnpaidTotal(undefined), undefined);
@@ -97,9 +104,6 @@ check("fallback to FE when BE absent", unpaidView(undefined, {total: 8800, appro
 check("FE unknown → null", unpaidView(undefined, null).total, null);
 check("fallback: a null native amount → unknown, not 0", unpaidTotalInINR([{currency: "USD", amount: null}, {currency: "INR", amount: 100}], rate), null);
 check("BE total non-numeric → treated as absent (fallback)", readBeUnpaidTotal({total: "abc"}), undefined);
-
-check("delta: null month in this FY → no delta (no NaN %)",
-    fyToDateDelta([{month: "2025-04", earnings: 100}, {month: "2026-04", earnings: null as unknown as number}], new Date(2026, 10, 24)), null);
 
 if (failures > 0) {
     console.log(`\n${failures} freelanceMetrics check(s) FAILED`);

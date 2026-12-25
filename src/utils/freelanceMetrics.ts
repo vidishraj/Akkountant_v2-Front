@@ -113,65 +113,63 @@ export function unpaidTotalInINR(
     return {total, approx};
 }
 
-export interface FyDelta {
-    /** % change, e.g. 14.2 for ▲ 14% (null-free: the whole result is null when unknown). */
-    pct: number;
-    /** Paid in this FY's completed months (INR). */
-    current: number;
-    /** Paid in the same months of the previous FY (INR). */
-    prior: number;
-    /** "YYYY-MM" bounds of the compared window in THIS FY (inclusive). */
-    fromMonth: string;
-    toMonth: string;
+/**
+ * ak-2bns (BE ak-qhtj v2): the Home "Freelance paid · this FY" ▲/▼ comes from
+ * the server's fyToDateYoy, verbatim. Basis "received_by_cutoff": payments
+ * dated on or before each window's cut-off, on invoices issued in that window
+ * (this FY start..today vs prior FY start..same day last year). The FE never
+ * computes it (the 12-month earningsByMonth list can't reach last FY).
+ */
+export interface FyYoyView {
+    /** BE changePct (2dp), or null when there is no prior base → "—". */
+    pct: number | null;
+    /** ISO YYYY-MM-DD window bounds, as sent. */
+    fyStart: string;
+    cutoff: string;
+    priorFyStart: string;
+    priorCutoff: string;
+    /** BE footnote, shown when not null. */
+    note: string | null;
 }
 
-const shiftYear = (month: string, years: number): string => {
-    const [y, m] = month.split("-");
-    return `${Number(y) + years}-${m}`;
-};
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+const isoDay = (v: unknown): string | null => (typeof v === "string" && ISO_DAY.test(v) ? v : null);
 
 /**
- * ak-nann: basis for the Home "Freelance paid · this FY" ▲/▼ %.
- * Paid in THIS FY's COMPLETED months (FY start .. last month) vs paid in the
- * SAME months of the previous FY. The current, partial month is left out of
- * both sides so a half-finished month never reads as a drop.
- * null (hide the delta) when: no completed month yet (April), or the prior
- * window has no rows / sums to ≤ 0 (no base to compare against).
+ * Reads fyToDateYoy. null (hide the comparison) when it is absent or not the
+ * contract shape: an older BE, or the BE omitted it on error. Never falls back
+ * to a client-side estimate.
  */
-export function fyToDateDelta(
-    months: readonly MonthEarnings[] | null | undefined,
-    today: Date = new Date(),
-): FyDelta | null {
-    if (!months || months.length === 0) return null;
-    const fy = currentFyMonths(today);
-    const last = new Date(today.getFullYear(), today.getMonth() - 1, 1);
-    const toMonthStr = `${last.getFullYear()}-${String(last.getMonth() + 1).padStart(2, "0")}`;
-    if (toMonthStr < fy.start) return null; // first FY month: nothing completed yet
-    const sumIn = (from: string, to: string): {sum: number; rows: number} => {
-        let sum = 0;
-        let rows = 0;
-        for (const m of months) {
-            const key = toMonth(m?.month);
-            if (key !== null && key >= from && key <= to) {
-                const v = earningsOf(m);
-                if (v === null) return {sum: Number.NaN, rows: 0};
-                sum += v;
-                rows += 1;
-            }
-        }
-        return {sum, rows};
-    };
-    const cur = sumIn(fy.start, toMonthStr);
-    const prev = sumIn(shiftYear(fy.start, -1), shiftYear(toMonthStr, -1));
-    // A non-numeric month on either side → no delta (unknown, not a guess).
-    if (!Number.isFinite(cur.sum) || prev.rows === 0 || prev.sum <= 0) return null;
-    return {
-        pct: ((cur.sum - prev.sum) / prev.sum) * 100,
-        current: cur.sum,
-        prior: prev.sum,
-        fromMonth: fy.start,
-        toMonth: toMonthStr,
-    };
+export function readFyToDateYoy(raw: unknown): FyYoyView | null {
+    if (!raw || typeof raw !== "object") return null;
+    const r = raw as Record<string, unknown>;
+    const fyStart = isoDay(r.fyStart), cutoff = isoDay(r.cutoff);
+    const priorFyStart = isoDay(r.priorFyStart), priorCutoff = isoDay(r.priorCutoff);
+    if (!fyStart || !cutoff || !priorFyStart || !priorCutoff) return null;
+    const pct = typeof r.changePct === "number" && Number.isFinite(r.changePct) ? r.changePct : null;
+    const note = typeof r.note === "string" && r.note.trim() ? r.note.trim() : null;
+    return {pct, fyStart, cutoff, priorFyStart, priorCutoff, note};
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "2026-04-01" → "1 Apr 2026" (string math: no timezone shift). */
+export const isoDayLabel = (iso: string): string => {
+    const [y, m, d] = iso.split("-").map(Number);
+    return `${d} ${MONTHS[m - 1]} ${y}`;
+};
+
+/** "▲ 12%" / "▼ 3.4%" / "—". Whole % from 10 up, one decimal below (so 0.4% isn't "0%"). */
+export function yoyText(pct: number | null): string {
+    if (pct === null) return "—";
+    const a = Math.abs(pct);
+    const n = a >= 10 ? String(Math.round(a)) : String(Math.round(a * 10) / 10);
+    return `${pct >= 0 ? "▲" : "▼"} ${n}%`;
+}
+
+/** Tooltip: the exact windows and the basis. */
+export function yoyTitle(v: FyYoyView): string {
+    const base = `Received ${isoDayLabel(v.fyStart)} to ${isoDayLabel(v.cutoff)} vs ${isoDayLabel(v.priorFyStart)} to ${isoDayLabel(v.priorCutoff)} (payments received by each cut-off, on invoices issued in that window)`;
+    return v.pct === null ? `${base}. No comparison: nothing received in last FY's window.` : base;
 }
 
 // ── ak-0wny: backend-authoritative unpaid INR ──────────────────────────────
