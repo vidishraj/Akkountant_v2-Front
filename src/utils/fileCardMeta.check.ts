@@ -11,6 +11,8 @@ import {
     humanBytes,
     isPreviewable,
     retryText,
+    REVOKE_DELAY_MS,
+    saveBlobAs,
     expiryMs,
     fileCardMetaLine,
     isExpiredAt,
@@ -43,6 +45,10 @@ check("exactly now → expired", isExpiredAt("2026-12-25T12:00:00Z", NOW), true)
 check("future expires_at → not expired", isExpiredAt("2026-12-26T12:00:00Z", NOW), false);
 check("null / absent / junk → never expires", [isExpiredAt(null, NOW), isExpiredAt(undefined, NOW), isExpiredAt("soon", NOW), isExpiredAt(123, NOW)], [false, false, false, false]);
 check("expiryMs parses the BE Z form", expiryMs("2026-12-26T09:00:00Z"), Date.parse("2026-12-26T09:00:00Z"));
+check("no offset = UTC (not local)", [expiryMs("2026-12-26T09:00:00"), expiryMs("2026-12-26T09:00"), expiryMs("2026-12-26T09:00:00.250")], [Date.parse("2026-12-26T09:00:00Z"), Date.parse("2026-12-26T09:00Z"), Date.parse("2026-12-26T09:00:00.250Z")]);
+check("explicit offsets kept as sent", [expiryMs("2026-12-26T14:30:00+05:30"), expiryMs(" 2026-12-26T09:00:00Z ")], [Date.parse("2026-12-26T09:00:00Z"), Date.parse("2026-12-26T09:00:00Z")]);
+check("no-offset expiry label reads as UTC", expiryLabel("2026-12-26T09:00:00"), "Available until 26 Dec, 2:30 pm IST");
+check("no-offset expiry: past / future vs now", [isExpiredAt("2026-12-25T11:59:59", NOW), isExpiredAt("2026-12-25T12:00:01", NOW)], [true, false]);
 check("expiry shown in IST (09:00Z = 2:30 pm IST)", expiryLabel("2026-12-26T09:00:00Z"), "Available until 26 Dec, 2:30 pm IST");
 check("no expiry → no label", [expiryLabel(null), expiryLabel(undefined)], [null, null]);
 
@@ -86,6 +92,34 @@ check("extras: both well-typed", optionalFileExtras({expires_at: "2026-12-26T09:
 check("extras: nulls / absent dropped", [optionalFileExtras({expires_at: null, row_count: null}), optionalFileExtras({})], [{}, {}]);
 check("extras: wrong types dropped, card kept", optionalFileExtras({expires_at: 5, row_count: "7"}), {});
 
+// download: the object URL is revoked once, after the click, after the delay
+{
+    const log: string[] = [];
+    const timers: Array<{fn: () => void; ms: number}> = [];
+    const anchor = {href: "", download: "", click: () => log.push(`click ${anchor.href} ${anchor.download}`)};
+    const env = {
+        createObjectURL: () => { log.push("create"); return "blob:synthetic-1"; },
+        revokeObjectURL: (u: string) => log.push(`revoke ${u}`),
+        createAnchor: () => anchor,
+        attach: () => log.push("attach"),
+        detach: () => log.push("detach"),
+        later: (fn: () => void, ms: number) => { timers.push({fn, ms}); },
+    };
+    saveBlobAs(new Blob(["synthetic"]), "export.csv", env);
+    check("download: not revoked before the delay", log, ["create", "attach", "click blob:synthetic-1 export.csv", "detach"]);
+    check("download: one revoke scheduled at REVOKE_DELAY_MS (1000)", [timers.length, timers[0]?.ms, REVOKE_DELAY_MS], [1, 1000, 1000]);
+    timers.forEach((t) => t.fn());
+    check("download: revokes the same object URL, once", log.filter((l) => l.startsWith("revoke")), ["revoke blob:synthetic-1"]);
+    const log2: string[] = [];
+    const timers2: Array<() => void> = [];
+    try {
+        saveBlobAs(new Blob(["x"]), "", {...env, createObjectURL: () => "blob:synthetic-2", revokeObjectURL: (u: string) => log2.push(u),
+            createAnchor: () => ({href: "", download: "", click: () => { throw new Error("blocked"); }}), later: (fn: () => void) => { timers2.push(fn); }});
+    } catch { /* the caller shows retry */ }
+    timers2.forEach((fn) => fn());
+    check("download: revoked even when the click throws", log2, ["blob:synthetic-2"]);
+}
+
 // Wiring (static)
 const card = readFileSync("src/components/AgentChat/FileAttachmentCard.tsx", "utf8");
 const svc = readFileSync("src/services/agentService.ts", "utf8");
@@ -98,6 +132,7 @@ check("card: failure → failureFor(status, refused)", card.includes("setState(f
 check("card: meta line rendered", card.includes("fileCardMetaLine(kind.label, humanBytes(attachment.size_bytes), attachment.row_count)"), true);
 check("card: shown name masked, download keeps the real name", card.includes("cardName(attachment.name, amountsHidden)") && card.includes("downloadWithAuth(attachment.url, realName)"), true);
 check("card: not itself a button; Download is a real button", !card.includes('role="button"') && /<button[\s\S]{0,200}run\("download"\)/.test(card), true);
+check("card: download goes through saveBlobAs (revoke pinned above)", card.includes("saveBlobAs(blob, filename, {") && !card.includes("setTimeout(() => URL.revokeObjectURL"), true);
 check("card: no emoji icons", /[\u{1F300}-\u{1FAFF}]/u.test(card), false);
 const scss = readFileSync("src/components/AgentChat/AgentChat.module.scss", "utf8");
 check("phone: buttons get a full-width 44px row", /@media \(max-width: 600px\)[\s\S]{0,300}\.fileAttachmentActions \{\s*flex-basis: 100%;[\s\S]{0,120}min-height: 44px/.test(scss), true);

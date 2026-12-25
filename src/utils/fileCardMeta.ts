@@ -15,11 +15,48 @@ export type FileCardUnavailable = "gone" | "expired";
 /** What a failed download / open means: unavailable for good, or worth a retry. */
 export type FileCardFailure = FileCardUnavailable | "retry";
 
-/** Epoch ms of a valid `expires_at`, else null (never / missing / junk). */
+// A date-time with no Z / ±hh:mm offset. Date.parse reads that as LOCAL time,
+// but the BE's timestamps are UTC, so such a value gets a Z first.
+const NO_OFFSET_DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/;
+
+/** Epoch ms of a valid `expires_at`, else null (never / missing / junk). No offset = UTC. */
 export function expiryMs(expiresAt: unknown): number | null {
     if (typeof expiresAt !== "string" || !expiresAt.trim()) return null;
-    const ms = Date.parse(expiresAt);
+    const iso = expiresAt.trim();
+    const ms = Date.parse(NO_OFFSET_DATETIME.test(iso) ? `${iso}Z` : iso);
     return Number.isFinite(ms) ? ms : null;
+}
+
+/** What saveBlobAs needs from the browser (injected so it can be checked without one). */
+export interface BlobSaveEnv {
+    createObjectURL: (blob: Blob) => string;
+    revokeObjectURL: (url: string) => void;
+    createAnchor: () => {href: string; download: string; click: () => void};
+    attach: (a: unknown) => void;
+    detach: (a: unknown) => void;
+    later: (fn: () => void, ms: number) => void;
+}
+
+/** Delay before the object URL is revoked, so Safari has started the download. */
+export const REVOKE_DELAY_MS = 1000;
+
+/**
+ * Hands a fetched blob to the browser as a download via a synthesized `<a>`
+ * click, then revokes the object URL after REVOKE_DELAY_MS (never before the
+ * click, and exactly once, so the blob doesn't stay in memory).
+ */
+export function saveBlobAs(blob: Blob, filename: string, env: BlobSaveEnv): void {
+    const objectUrl = env.createObjectURL(blob);
+    const a = env.createAnchor();
+    a.href = objectUrl;
+    a.download = filename || "download";
+    env.attach(a);
+    try {
+        a.click();
+    } finally {
+        env.detach(a);
+        env.later(() => env.revokeObjectURL(objectUrl), REVOKE_DELAY_MS);
+    }
 }
 
 /** True once `expires_at` has passed (a card can show Expired before any request). */

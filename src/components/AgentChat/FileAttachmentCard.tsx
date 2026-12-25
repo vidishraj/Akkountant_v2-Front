@@ -13,6 +13,7 @@ import {
   isExpiredAt,
   isPreviewable,
   retryText,
+  saveBlobAs,
   unavailableText,
   type FileCardUnavailable,
 } from "../../utils/fileCardMeta.ts";
@@ -100,15 +101,14 @@ async function fetchBlob(url: string): Promise<Blob> {
  */
 async function downloadWithAuth(url: string, filename: string): Promise<void> {
   const blob = await fetchBlob(url);
-  const objectUrl = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = objectUrl;
-  a.download = filename || "download";
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  // Small delay before revoke so Safari has a chance to start the download.
-  setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+  saveBlobAs(blob, filename, {
+    createObjectURL: (b) => URL.createObjectURL(b),
+    revokeObjectURL: (u) => URL.revokeObjectURL(u),
+    createAnchor: () => document.createElement("a"),
+    attach: (a) => document.body.appendChild(a as HTMLAnchorElement),
+    detach: (a) => document.body.removeChild(a as HTMLAnchorElement),
+    later: (fn, ms) => { window.setTimeout(fn, ms); },
+  });
 }
 
 /**
