@@ -20,6 +20,8 @@ import {fillFromLastInvoice, latestInvoice, recalcInvoice} from '../../utils/inv
 import formStyles from './InvoiceForm.module.scss';
 import {INVOICE_CURRENCIES, currencyOptionLabel, formatMoney} from '../../utils/currencySymbol';
 import {invoiceSaveErrorText} from '../../utils/invoicePayload';
+import {blankPayment, draftFromTemplate, templateBody} from '../../utils/invoiceTemplate';
+import {istDayKey} from '../../utils/istDate';
 import {
     MAX_CUSTOM_FIELDS,
     applySellerProfile,
@@ -53,7 +55,7 @@ const generateInvoiceNumber = () => {
 const getDefaultFormData = (): InvoiceData => ({
     invoiceNumber: generateInvoiceNumber(),
     projectName: '',
-    issueDate: new Date().toISOString().split('T')[0],
+    issueDate: istDayKey(),
     dueDate: '',
     customerId: '',
     currency: 'USD',
@@ -138,9 +140,9 @@ const InvoiceFormTab = ({
             const duplicated = {
                 ...duplicatingInvoiceData,
                 invoiceNumber: generateInvoiceNumber(),
-                issueDate: new Date().toISOString().split('T')[0],
+                issueDate: istDayKey(),
                 status: 'draft' as const,
-                payment: {paymentMethod: '', amountReceived: 0, breakdown: {}, paymentDate: '', notes: ''}
+                payment: blankPayment()
             };
             updateFormData(duplicated);
             setIsEditMode(false);
@@ -389,12 +391,10 @@ const InvoiceFormTab = ({
 
             // Auto-load customer default template if available
             if (customer?.defaultTemplate) {
-                const tmpl = customer.defaultTemplate;
+                // ak-texp: draftFromTemplate drops any payment/status/dates a
+                // stored template may still hold, and blanks the payment.
                 const merged = {
-                    ...next,
-                    ...tmpl,
-                    invoiceNumber: next.invoiceNumber,
-                    issueDate: next.issueDate,
+                    ...draftFromTemplate(next, customer.defaultTemplate),
                     customerId,
                     to: {
                         name: customer.name || next.to.name,
@@ -402,7 +402,6 @@ const InvoiceFormTab = ({
                         address: customer.address || next.to.address,
                         company: customer.company || next.to.company
                     },
-                    status: 'draft' as const
                 };
                 updateFormData(merged);
                 return merged;
@@ -417,13 +416,8 @@ const InvoiceFormTab = ({
     const loadTemplate = (templateId: string) => {
         const template = templates.find(t => t.id === templateId);
         if (!template) return;
-        const merged: InvoiceData = {
-            ...getDefaultFormData(),
-            ...template.templateData,
-            invoiceNumber: generateInvoiceNumber(),
-            issueDate: new Date().toISOString().split('T')[0],
-            status: 'draft'
-        };
+        // ak-texp: fresh number/date, template body only, blank payment.
+        const merged: InvoiceData = draftFromTemplate(getDefaultFormData(), template.templateData);
         updateFormData(merged);
         setShowTemplateActions(true);
     };
@@ -445,26 +439,9 @@ const InvoiceFormTab = ({
 
         try {
             setLoading(true);
-            // Arc A / FE-3 — strip payment, status, and dueDate before
-            // persisting the template. A template is the reusable skeleton;
-            // payment history, status, and the invoice-specific dueDate
-            // belong to the individual invoice that used the template, not
-            // the template itself. Without this strip, a template saved
-            // from a paid invoice would seed every new draft with phantom
-            // payment metadata + a stale "paid" status.
-            const {
-                payment: _p,
-                status: _st,
-                dueDate: _dd,
-                ...templateBody
-            } = formData;
-            void _p; void _st; void _dd;
-            const templateData: InvoiceData = {
-                ...templateBody,
-                // dueDate is required by the InvoiceData type; leave it
-                // empty so the caller supplies a fresh one on next draft.
-                dueDate: "",
-            };
+            // Arc A / FE-3, ak-texp: a template never carries the invoice's
+            // payment, status, due date or server-owned fields (templateBody).
+            const templateData: InvoiceData = templateBody(formData);
             const result = await saveInvoiceTemplate(
                 templateName,
                 templateData,
@@ -538,7 +515,9 @@ const InvoiceFormTab = ({
             setLoading(true);
             const result = await updateInvoiceTemplate(editingTemplate.id, {
                 name: editTemplateName,
-                templateData: formData
+                // ak-texp (audit ak-38wg P0): same strip as Save; this path
+                // used to store the whole form, payment included.
+                templateData: templateBody(formData)
             });
             setEditingTemplate(null);
             setEditTemplateName('');

@@ -34,6 +34,7 @@ import type {PaymentRequest} from '../utils/recordPayment';
 import {invoiceWirePayload} from '../utils/invoicePayload';
 import {readProfile, type ProfileKey, type SellerProfile} from '../utils/sellerProfile';
 import {formatPdfMoney} from '../utils/currencySymbol';
+import {signatureImageFormat} from '../utils/signatureUrl';
 
 /**
  * Helper to add request ID for tracking or cache invalidation.
@@ -192,6 +193,15 @@ export async function generateInvoicePDF(invoiceData: InvoiceData): Promise<Blob
 /**
  * Core PDF generation function that both regular and signed PDFs use.
  */
+/** ak-texp: the signature image could not be put on the PDF. */
+export class SignatureEmbedError extends Error {
+    constructor(cause: unknown) {
+        super("The signature image couldn't be added to the PDF");
+        this.name = "SignatureEmbedError";
+        (this as {cause?: unknown}).cause = cause;
+    }
+}
+
 function generatePDFCore(invoiceData: InvoiceData, signatureData?: SignatureData): jsPDF {
     // Create a new jsPDF instance with A4 format
     const doc = new jsPDF({
@@ -636,12 +646,16 @@ function generatePDFCore(invoiceData: InvoiceData, signatureData?: SignatureData
             const signatureX = signatureData.x !== undefined ? signatureData.x : margin;
             const signatureY = usingCustomY ? signatureData.y! : yPosition + 5;
             const signatureWidth = signatureData.width || 50;
-            doc.addImage(signatureData.signatureUrl, 'PNG', signatureX, signatureY, signatureWidth, sigH);
+            const format = signatureImageFormat(signatureData.signatureUrl);
+            if (!format) throw new Error('unsupported signature image type');
+            doc.addImage(signatureData.signatureUrl, format, signatureX, signatureY, signatureWidth, sigH);
         } catch (error) {
-            console.warn('Failed to add signature image to PDF:', error);
-            doc.setDrawColor(textColor[0], textColor[1], textColor[2]);
-            doc.setLineWidth(0.5);
-            doc.line(margin, yPosition + 15, margin + 60, yPosition + 15);
+            // ak-texp (audit ak-38wg P1): a signed PDF without its signature
+            // must not be produced. This used to draw a blank line and carry
+            // on, so the "unsigned" PDF downloaded and the invoice was then
+            // marked Signed. Fail instead; callers show the error and never
+            // record the seal.
+            throw new SignatureEmbedError(error);
         }
     } else {
         doc.setDrawColor(textColor[0], textColor[1], textColor[2]);

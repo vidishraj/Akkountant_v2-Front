@@ -5,6 +5,7 @@ import {InvoiceData} from "../../utils/interfaces";
 import {useMessage} from "../../contexts/MessageContext";
 import {invoicesInRange, rangeForPreset, type RangePreset} from "../../utils/freelanceDashboardView";
 import ownStyles from "./InvoiceExporter.module.scss";
+import {paymentRows as recordedPaymentRows, receiptColumns} from "../../utils/invoiceExport";
 
 /**
  * ak-mm8r (design: Freelance.dc.html › Export): one card — subtitle, This FY /
@@ -127,10 +128,14 @@ function writeWorkbook(filteredInvoices: InvoiceData[], dateFrom: string, dateTo
         "Tax Rate (%)": inv.tax?.rate || 0,
         "Tax Amount": inv.tax?.amount || 0,
         "Total": inv.total,
-        "Payment Method": inv.payment?.paymentMethod || "",
-        "Amount Received": inv.payment?.amountReceived || "",
-        "Payment Date": inv.payment?.paymentDate || "",
-        "Payment Notes": inv.payment?.notes || "",
+        // ak-texp: every recorded payment (server totals), not just the first.
+        ...receiptColumns(inv),
+        // Legacy single-payment fields: the server fills these from the
+        // FIRST payment only, so they are labelled as such.
+        "First Payment Method": inv.payment?.paymentMethod || "",
+        "First Payment Amount": inv.payment?.amountReceived || "",
+        "First Payment Date": inv.payment?.paymentDate || "",
+        "First Payment Notes": inv.payment?.notes || "",
         "Notes": inv.notes || "",
         "Terms": inv.terms || "",
     }));
@@ -167,6 +172,8 @@ function writeWorkbook(filteredInvoices: InvoiceData[], dateFrom: string, dateTo
         }
     });
 
+    const receiptRows = filteredInvoices.flatMap(recordedPaymentRows);
+
     const wb = XLSX.utils.book_new();
 
     const wsSummary = XLSX.utils.json_to_sheet(summaryRows);
@@ -176,6 +183,12 @@ function writeWorkbook(filteredInvoices: InvoiceData[], dateFrom: string, dateTo
     const wsItems = XLSX.utils.json_to_sheet(itemRows);
     autoFitColumns(wsItems, itemRows);
     XLSX.utils.book_append_sheet(wb, wsItems, "Line Items");
+
+    if (receiptRows.length > 0) {
+        const wsReceipts = XLSX.utils.json_to_sheet(receiptRows);
+        autoFitColumns(wsReceipts, receiptRows);
+        XLSX.utils.book_append_sheet(wb, wsReceipts, "Payments");
+    }
 
     if (paymentRows.length > 0) {
         const wsPayments = XLSX.utils.json_to_sheet(paymentRows);

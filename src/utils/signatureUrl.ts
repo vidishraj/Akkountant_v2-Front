@@ -27,3 +27,18 @@ export const uploadedSignatureUrl = (
     const match = list.find((s) => String(s.id) === String(uploaded.id));
     return signatureDataUrl(match);
 };
+
+/**
+ * ak-texp (audit ak-38wg P1): the jsPDF image format of a signature data URL.
+ * The PDF builder forced 'PNG' for every signature (a JPEG one failed to
+ * embed). null when the URL isn't an image type jsPDF can embed.
+ */
+export const signatureImageFormat = (url: string | null | undefined): "PNG" | "JPEG" | "WEBP" | null => {
+    const m = /^data:image\/([a-z+.-]+)[;,]/i.exec(url ?? "");
+    if (!m) return null;
+    const t = m[1].toLowerCase();
+    if (t === "png") return "PNG";
+    if (t === "jpeg" || t === "jpg") return "JPEG";
+    if (t === "webp") return "WEBP";
+    return null;
+};

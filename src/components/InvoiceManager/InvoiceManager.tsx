@@ -8,6 +8,7 @@ import {
     signInvoicePDFLocal,
     markInvoiceSigned,
     fetchDefaultSignature,
+    SignatureEmbedError,
 } from "../../services/freelanceService";
 import {useMessage} from "../../contexts/MessageContext";
 import useModalA11y from "../../hooks/useModalA11y";
@@ -17,6 +18,8 @@ import {prefillAmount} from "../../utils/recordPayment";
 import {INVOICE_CURRENCIES, displayMoney} from "../../utils/currencySymbol";
 import InvoicePaymentsLedger from "./InvoicePaymentsLedger";
 import {sameInvoice, signedSeal} from "../../utils/invoiceSigned";
+import {visibleSelection} from "../../utils/invoiceSelection";
+import {signatureDataUrl} from "../../utils/signatureUrl";
 
 /**
  * ak-9aqn (ak-zyli N1 follow-up) InvoiceManager Nocturne rewrite + §4 PII.
@@ -272,8 +275,8 @@ const InvoiceManager = ({
     };
 
     const openDeleteConfirmBulk = () => {
-        if (selectedInvoices.size === 0) return;
-        setDeleteConfirm({kind: 'bulk', count: selectedInvoices.size});
+        if (bulkTargets.length === 0) return;
+        setDeleteConfirm({kind: 'bulk', count: bulkTargets.length});
     };
 
     const confirmDelete = async () => {
@@ -304,7 +307,7 @@ const InvoiceManager = ({
         setBulkLoading(true);
         let successCount = 0;
         let failCount = 0;
-        for (const invoiceNumber of selectedInvoices) {
+        for (const invoiceNumber of bulkTargets) {
             try {
                 await deleteInvoice(invoiceNumber);
                 successCount++;
@@ -377,10 +380,8 @@ const InvoiceManager = ({
         }
     };
 
-    const getSignatureDataUrl = (sig: Signature): string => {
-        if (sig.signature_data.startsWith('data:')) return sig.signature_data;
-        return `data:image/png;base64,${sig.signature_data}`;
-    };
+    // ak-texp: shared helper (detects JPEG data instead of always claiming PNG).
+    const getSignatureDataUrl = (sig: Signature): string => signatureDataUrl(sig);
 
     const handleDownloadSignedPDF = async (invoice: InvoiceData) => {
         if (!defaultSignature) {
@@ -402,7 +403,9 @@ const InvoiceManager = ({
             if (marked.invoice) applySealed([marked.invoice]);
             if (marked.warning) setPayload({type: "warning", message: marked.warning});
         } catch (error) {
-            setPayload({type: "error", message: "Failed to generate signed PDF"});
+            setPayload({type: "error", message: error instanceof SignatureEmbedError
+                ? `${error.message}; nothing was downloaded or marked signed.`
+                : "Failed to generate signed PDF"});
             console.error("Signed PDF generation error:", error);
         } finally {
             setDownloadingId(null);
@@ -415,7 +418,7 @@ const InvoiceManager = ({
         let failed = 0;
         let unmarked = 0;
         const sealed: InvoiceData[] = [];
-        for (const invoiceNumber of selectedInvoices) {
+        for (const invoiceNumber of bulkTargets) {
             const invoice = invoices.find(inv => inv.invoiceNumber === invoiceNumber);
             if (!invoice) {
                 failed++;
@@ -461,7 +464,7 @@ const InvoiceManager = ({
     };
 
     const toggleSelectAll = () => {
-        if (selectedInvoices.size === filteredInvoices.length) setSelectedInvoices(new Set());
+        if (allSelectedOnPage) setSelectedInvoices(new Set());
         else setSelectedInvoices(new Set(filteredInvoices.map(inv => inv.invoiceNumber)));
     };
 
@@ -470,7 +473,7 @@ const InvoiceManager = ({
         let successCount = 0;
         let failCount = 0;
         let skippedCount = 0;
-        for (const invoiceNumber of selectedInvoices) {
+        for (const invoiceNumber of bulkTargets) {
             const invoice = invoices.find(inv => inv.invoiceNumber === invoiceNumber);
             if (!invoice) continue;
             // ak-jd7i: bulk "Paid" never forces a part-paid invoice to paid.
@@ -507,6 +510,9 @@ const InvoiceManager = ({
         if (amountMax && inv.total > parseFloat(amountMax)) return false;
         return true;
     });
+
+    // ak-texp: bulk actions and the count use only the visible selection.
+    const bulkTargets = visibleSelection(selectedInvoices, filteredInvoices);
 
     const hasActiveFilters = dateFrom || dateTo || currencyFilter !== "all" || amountMin || amountMax || statusFilter !== "all" || searchTerm;
 
@@ -659,9 +665,9 @@ const InvoiceManager = ({
 
             {/* F24: bulk bar (behaviour unchanged; bulk Paid still skips
                 invoices without payment info). */}
-            {selectedInvoices.size > 0 && (
+            {bulkTargets.length > 0 && (
                 <div className={ownStyles.bulkBar}>
-                    <span className={ownStyles.bulkCount}>{selectedInvoices.size} selected</span>
+                    <span className={ownStyles.bulkCount}>{bulkTargets.length} selected</span>
                     <span className={ownStyles.bulkHint}>Set status:</span>
                     <button type="button" className={`btn btn-secondary ${ownStyles.btn12}`} onClick={() => handleBulkStatusChange('draft')} disabled={bulkLoading}>Draft</button>
                     <button type="button" className={`btn btn-secondary ${ownStyles.btn12}`} onClick={() => handleBulkStatusChange('sent')} disabled={bulkLoading}>Sent</button>
@@ -678,7 +684,7 @@ const InvoiceManager = ({
                         </button>
                     )}
                     <button type="button" className={`btn btn-secondary ${ownStyles.btn12} ${ownStyles.danger}`} onClick={openDeleteConfirmBulk} disabled={bulkLoading}>
-                        {bulkLoading ? 'Processing…' : `Delete (${selectedInvoices.size})`}
+                        {bulkLoading ? 'Processing…' : `Delete (${bulkTargets.length})`}
                     </button>
                     <span className={ownStyles.spacer}/>
                     <button type="button" className={`btn btn-ghost ${ownStyles.btn12}`} onClick={() => setSelectedInvoices(new Set())} disabled={bulkLoading}>Deselect</button>
