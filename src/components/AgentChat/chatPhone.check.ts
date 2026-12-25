@@ -87,7 +87,8 @@ check("F6: border-box height = content + padding + border", composerHeightPx({sc
 check("F6: content-box height = content only", composerHeightPx({scrollHeight: 120, borderY: 2, paddingY: 12, boxSizing: "content-box"}), 108);
 check("F6: fractional heights round up (no 1px scroll)", composerHeightPx({scrollHeight: 66.4, borderY: 2, paddingY: 12, boxSizing: "border-box"}), 69);
 const tsxF6 = readFileSync("src/components/AgentChat/AgentChat.tsx", "utf8");
-check("F6: height re-measured on every text change", /useLayoutEffect\(\(\) => \{\s*const el = inputRef\.current;\s*if \(!el\) return;\s*el\.style\.height = "auto";\s*el\.style\.height = `\$\{composerHeightPx\(readComposerMetrics\(el, getComputedStyle\(el\)\)\)\}px`;\s*\}, \[inputText, isOpen\]\)/.test(tsxF6), true);
+check("F6: height re-measured on every text change", /const fitComposer = useCallback\(\(\) => \{\s*const el = inputRef\.current;\s*if \(!el\) return;\s*el\.style\.height = "auto";\s*el\.style\.height = `\$\{composerHeightPx\(readComposerMetrics\(el, getComputedStyle\(el\)\)\)\}px`;\s*\}, \[\]\);\s*useLayoutEffect\(\(\) => \{\s*fitComposer\(\);\s*\}, \[inputText, isOpen, fitComposer\]\)/.test(tsxF6), true);
+check("F6 (review n3): refit on resize and orientationchange, listeners removed", ["resize", "orientationchange"].every((ev) => tsxF6.includes(`window.addEventListener("${ev}", fitComposer);`) && tsxF6.includes(`window.removeEventListener("${ev}", fitComposer);`)), true);
 const composerRule = (() => { const at = scss.indexOf(".inputArea .textInput {\n  resize"); return at < 0 ? "" : scss.slice(at, scss.indexOf("\n}\n", at)); })();
 check("F6: no resize grip (two-class selector beats textarea.input)", /resize:\s*none/.test(composerRule), true);
 check("F6: scrolls past its max-height", /overflow-y:\s*auto/.test(composerRule), true);
@@ -96,6 +97,7 @@ check("F6: still capped (140px; 72px when short)", /max-height:\s*140px/.test(sc
 
 // F7: a failed turn reads as an alert with Try again when a resend is safe.
 check("F7: plain question → resend it", retryTextFor("  Why did travel jump?  ", false, false), "Why did travel jump?");
+check("F7 (review n2): a decision turn's text is never retried, even when sent without overrides", [retryTextFor("No, cancel that operation.", false, false), retryTextFor("Yes, proceed with delete_transaction", false, false)], [null, null]);
 check("F7: no Try again with attachments / for a decision turn / for nothing", [retryTextFor("Read this PDF", true, false), retryTextFor("Yes, proceed with delete_transaction", false, true), retryTextFor("   ", false, false)], [null, null, null]);
 check("F7: detail drops the prefix", [failedTurnDetail("Error: Synthetic upstream error"), failedTurnDetail("Connection error: Failed to fetch"), failedTurnDetail("Error:"), failedTurnDetail(null)], ["Synthetic upstream error", "Failed to fetch", "", ""]);
 check("F7: title", FAILED_TURN_TITLE, "The reply stopped before it finished.");
@@ -104,6 +106,7 @@ check("F7: both failure paths mark the message", (tsxF7.match(/failed: (isConfir
 check("F7: no Try again after a confirm-token reject (a fresh card redoes it)", tsxF7.includes("failed: isConfirmTokenReject ? { retryText: null } : failedTurn,"), true);
 check("F7: the history text is unchanged (still Error: / Connection error:)", /content: `Error: \$\{message\}`,\s*failed: /.test(tsxF7) && tsxF7.includes("content: `Connection error: ${err instanceof Error ? err.message : \"Unknown error\"}`,"), true);
 check("F7: retry decided per turn (attachments, decision turn)", tsxF7.includes("retryText: retryTextFor(messageText, attachmentIds.length > 0, Boolean(overrides)),"), true);
+check("F7 (review n1, privacy): the failed-turn detail goes through the Hide amounts mask", tsxF7.includes("{shown(failedTurnDetail(msg.content))}") && !/>\{failedTurnDetail\(msg\.content\)\}</.test(tsxF7), true);
 check("F7: rendered as an alert", /className=\{styles\.failedTurn\} role="alert"/.test(tsxF7), true);
 check("F7: Try again only on the latest message, disabled while busy", /msg\.failed\.retryText && i === messages\.length - 1 && \(\s*<button[\s\S]{0,260}onClick=\{\(\) => void sendMessage\(msg\.failed\?\.retryText \?\? undefined\)\}\s*disabled=\{isLoading\}/.test(tsxF7), true);
 check("F7: the failed flag never reaches the API", !tsxF7.slice(tsxF7.indexOf("const buildMessagesForAPI"), tsxF7.indexOf("return apiMessages;")).includes("failed"), true);

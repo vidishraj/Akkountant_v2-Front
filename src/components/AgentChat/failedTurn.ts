@@ -3,6 +3,8 @@
 // is part of the history sent back to /agent/chat); the screen shows a short
 // alert, the detail, and Try again when resending the same text is safe.
 
+import {decisionTurn} from "./decisionTurn";
+
 export const FAILED_TURN_TITLE = "The reply stopped before it finished.";
 
 export interface FailedTurn {
@@ -13,11 +15,13 @@ export interface FailedTurn {
 /**
  * What Try again resends. Not offered for a turn with attachments (they are
  * not kept after sending, so a resend would drop them) or for an Apply /
- * Cancel decision turn (its server-signed token is single use).
+ * Cancel decision turn (its server-signed token is single use). A decision
+ * turn is recognised by its text too, so a no-token "No, cancel that
+ * operation." (sent without overrides) is never resent as a question.
  */
-export function retryTextFor(messageText: string, hadAttachments: boolean, isDecisionTurn: boolean): string | null {
+export function retryTextFor(messageText: string, hadAttachments: boolean, sentAsDecision: boolean): string | null {
     const text = messageText.trim();
-    if (!text || hadAttachments || isDecisionTurn) return null;
+    if (!text || hadAttachments || sentAsDecision || decisionTurn(text) !== null) return null;
     return text;
 }
 

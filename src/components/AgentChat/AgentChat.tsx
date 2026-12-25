@@ -441,12 +441,25 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   // ak-zwp0 F6: the composer grows with its text, within the CSS
   // min-height / max-height (it scrolls past the max).
-  useLayoutEffect(() => {
+  const fitComposer = useCallback(() => {
     const el = inputRef.current;
     if (!el) return;
     el.style.height = "auto";
     el.style.height = `${composerHeightPx(readComposerMetrics(el, getComputedStyle(el)))}px`;
-  }, [inputText, isOpen]);
+  }, []);
+  useLayoutEffect(() => {
+    fitComposer();
+  }, [inputText, isOpen, fitComposer]);
+  // The width (wrapping) and the max-height (short-viewport rule) change on
+  // rotate / resize, so refit then too.
+  useEffect(() => {
+    window.addEventListener("resize", fitComposer);
+    window.addEventListener("orientationchange", fitComposer);
+    return () => {
+      window.removeEventListener("resize", fitComposer);
+      window.removeEventListener("orientationchange", fitComposer);
+    };
+  }, [fitComposer]);
   const recognitionRef = useRef<SpeechRecognition | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   // FE-7 (ak-6lyp) a11y plumbing — drawer panel + initial-focus target
