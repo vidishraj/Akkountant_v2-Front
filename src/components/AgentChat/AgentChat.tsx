@@ -1,4 +1,4 @@
-import { Fragment, useState, useRef, useEffect, useCallback } from "react";
+import { Fragment, useState, useRef, useEffect, useLayoutEffect, useCallback } from "react";
 import { useAmountsHidden } from "../../contexts/PrivacyContext";
 import { maskAmountsInText } from "../../utils/maskAmounts";
 import ReactMarkdown from "react-markdown";
@@ -32,6 +32,7 @@ import { commandIsFor } from "../../utils/agentCommandTarget";
 import { useMessage } from "../../contexts/MessageContext";
 import FileAttachmentCard from "./FileAttachmentCard";
 import { decisionLine, decisionTurn } from "./decisionTurn";
+import { composerHeightPx, readComposerMetrics } from "./composerSize";
 import useModalA11y from "../../hooks/useModalA11y";
 import {appendDraft} from "../../utils/draftInput.ts";
 import {
@@ -437,16 +438,14 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
   const { setPayload } = useMessage();
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  // The composer grows with the draft up to its CSS max-height (72px in short
-  // viewports, 140px otherwise); a fixed one-row box showed ~1.3 lines of a
-  // two-line draft with the keyboard up.
-  useEffect(() => {
+  // ak-zwp0 F6: the composer grows with its text, within the CSS
+  // min-height / max-height (it scrolls past the max).
+  useLayoutEffect(() => {
     const el = inputRef.current;
     if (!el) return;
     el.style.height = "auto";
-    const border = el.offsetHeight - el.clientHeight;
-    el.style.height = `${el.scrollHeight + border}px`;
-  }, [inputText]);
+    el.style.height = `${composerHeightPx(readComposerMetrics(el, getComputedStyle(el)))}px`;
+  }, [inputText, isOpen]);
   const recognitionRef = useRef<SpeechRecognition | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   // FE-7 (ak-6lyp) a11y plumbing — drawer panel + initial-focus target

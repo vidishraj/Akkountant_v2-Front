@@ -5,6 +5,7 @@
 //   npx esbuild src/components/AgentChat/chatPhone.check.ts --bundle --platform=node --format=esm \
 //     --packages=external --outfile=node_modules/.cache/chatPhone.check.mjs && node node_modules/.cache/chatPhone.check.mjs
 import {readFileSync} from "node:fs";
+import {composerHeightPx} from "./composerSize.ts";
 import {CANCEL_TURN_TEXT, CONFIRM_TURN_PREFIX, decisionLine, decisionTurn, humanizeTool} from "./decisionTurn.ts";
 
 let failures = 0;
@@ -79,6 +80,18 @@ check("F5: the wire texts still match what handleConfirm sends", tsxF5.includes(
 check("F5: a decision turn renders no user bubble", /decision \? \(\s*proposals\.some\(\(p\) => p\.beforeIndex === i \+ 1\) \? null : \(/.test(tsxF5), true);
 check("F5: without a live record it reads as the decision line", tsxF5.includes("{decisionLine(decision)}"), true);
 check("F5: decision turns are still sent to the API (history unchanged)", /for \(const msg of messages\)|messages\.(map|forEach|filter)/.test(tsxF5.slice(tsxF5.indexOf("const buildMessagesForAPI"), tsxF5.indexOf("return apiMessages;"))) && !tsxF5.slice(tsxF5.indexOf("const buildMessagesForAPI"), tsxF5.indexOf("return apiMessages;")).includes("decisionTurn"), true);
+
+// F6: the composer grows with its text, within the CSS bounds.
+check("F6: border-box height = content + padding + border", composerHeightPx({scrollHeight: 120, borderY: 2, paddingY: 12, boxSizing: "border-box"}), 122);
+check("F6: content-box height = content only", composerHeightPx({scrollHeight: 120, borderY: 2, paddingY: 12, boxSizing: "content-box"}), 108);
+check("F6: fractional heights round up (no 1px scroll)", composerHeightPx({scrollHeight: 66.4, borderY: 2, paddingY: 12, boxSizing: "border-box"}), 69);
+const tsxF6 = readFileSync("src/components/AgentChat/AgentChat.tsx", "utf8");
+check("F6: height re-measured on every text change", /useLayoutEffect\(\(\) => \{\s*const el = inputRef\.current;\s*if \(!el\) return;\s*el\.style\.height = "auto";\s*el\.style\.height = `\$\{composerHeightPx\(readComposerMetrics\(el, getComputedStyle\(el\)\)\)\}px`;\s*\}, \[inputText, isOpen\]\)/.test(tsxF6), true);
+const composerRule = (() => { const at = scss.indexOf(".inputArea .textInput {\n  resize"); return at < 0 ? "" : scss.slice(at, scss.indexOf("\n}\n", at)); })();
+check("F6: no resize grip (two-class selector beats textarea.input)", /resize:\s*none/.test(composerRule), true);
+check("F6: scrolls past its max-height", /overflow-y:\s*auto/.test(composerRule), true);
+check("F6: starts as one 44px row on touch", /@media \(pointer: coarse\) \{\s*min-height:\s*44px/.test(composerRule), true);
+check("F6: still capped (140px; 72px when short)", /max-height:\s*140px/.test(scss.slice(scss.indexOf(".textInput {"), scss.indexOf("}", scss.indexOf(".textInput {")))) && /max-height:\s*72px/.test(media(scss, "(max-height: 500px)")), true);
 
 if (failures > 0) {
     console.log(`\n${failures} chatPhone check(s) FAILED`);

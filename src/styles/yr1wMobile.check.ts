@@ -70,7 +70,9 @@ check("header: menu button label stays on phone (no fixed 44px width)", menuPhon
 // P2-10 / P2-11: assistant composer with the keyboard up.
 const chat = read("src/components/AgentChat/AgentChat.tsx");
 const chatScss = noComments(read("src/components/AgentChat/AgentChat.module.scss"));
-check("assistant: composer autogrows with the draft", /el\.style\.height = `\$\{el\.scrollHeight \+ border\}px`/.test(chat));
+// ak-zwp0 F6 owns the sizing (composerSize.ts, box-sizing aware); one path only.
+check("assistant: composer autogrows with the draft", /el\.style\.height = `\$\{composerHeightPx\(readComposerMetrics\(el, getComputedStyle\(el\)\)\)\}px`/.test(chat)
+    && !/el\.scrollHeight \+ border/.test(chat));
 check("assistant: short viewport hides history + chips while typing", /@media \(max-height: 500px\)[\s\S]*\.drawer:has\(\.textInput:focus\)\s*{\s*\.historyBar,\s*\.promptChips\s*{\s*display:\s*none/.test(chatScss));
 
 // ── P3 (items 12-33) ──

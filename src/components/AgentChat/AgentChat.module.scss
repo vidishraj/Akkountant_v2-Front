@@ -1213,6 +1213,19 @@
   }
 }
 
+/* ak-zwp0 F6: the composer grows with its text (AgentChat sets the height),
+ * so no resize grip; it scrolls past max-height. Two classes beat nocturne's
+ * textarea.input (resize: vertical; min-height: 90px). On a touch screen it
+ * starts as one 44px row instead of 90px. */
+.inputArea .textInput {
+  resize: none;
+  overflow-y: auto;
+
+  @media (pointer: coarse) {
+    min-height: 44px;
+  }
+}
+
 .attachBtn,
 .micBtn,
 .sendBtn {
