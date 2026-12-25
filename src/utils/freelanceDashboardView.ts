@@ -227,6 +227,22 @@ export function invoiceStatusPill(status: string | null | undefined): {tone: Inv
     }
 }
 
+/**
+ * ak-alg5 H11: Home's recent-activity badge for an invoice: its own label per
+ * status (was PENDING for draft / partially paid). Colour by meaning: paid =
+ * gain, overdue = loss, awaiting money (sent / partial / pending) = warn,
+ * draft = neutral. Colours are passed in so the page keeps its tokens.
+ */
+export function homeInvoiceBadge(
+    status: string | null | undefined,
+    c: {gain: string; loss: string; warn: string; neutral: string},
+): {label: string; color: string} {
+    if (status === "pending") return {label: "PENDING", color: c.warn};
+    const pill = invoiceStatusPill(status);
+    const color = pill.tone === "paid" ? c.gain : pill.tone === "overdue" ? c.loss : pill.tone === "draft" ? c.neutral : c.warn;
+    return {label: pill.label, color};
+}
+
 // ── Data coverage (ak-jd7i, review MAJOR) ──────────────────────────────────
 // The BE dashboard sends paid earnings for the last DASHBOARD_MONTHS months
 // only (dashboardService months_back=12). A range that starts earlier would

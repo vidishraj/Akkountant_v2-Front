@@ -493,7 +493,8 @@ export interface FreelanceEarning {
     paidAmount?: number; // Amount paid in base currency (INR)
     currency?: string; // Original invoice currency
     invoiceNumber: string;
-    status: 'paid' | 'pending' | 'overdue';
+    /** ak-alg5 H11: the BE also sends draft / sent / partially_paid. */
+    status: 'paid' | 'pending' | 'overdue' | 'draft' | 'sent' | 'partially_paid' | string;
 }
 
 export interface UnpaidByCurrency {

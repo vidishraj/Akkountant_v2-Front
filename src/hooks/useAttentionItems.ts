@@ -56,6 +56,7 @@ export function useAttentionItems(enabled: boolean): {items: AttentionItem[]; re
                 digestStale: digest?.last_error != null,
                 digestStaleSinceLabel: digestStaleSinceLabel(digest?.last_error?.at),
                 kiteAuthenticated: kiteState.isAuthenticated,
+                kiteChecked: kiteState.reconnect.checked,
                 overdueInvoices: overdue,
                 overdueCount,
                 reconIssuesCount: reconCount,
@@ -65,7 +66,7 @@ export function useAttentionItems(enabled: boolean): {items: AttentionItem[]; re
             })
             : []),
         // amountsHidden (ak-glom M2): items carry formatted invoice amounts.
-        [enabled, digest, kiteState.isAuthenticated, overdue, overdueCount, reconCount, statementAttention, freshness, amountsHidden],
+        [enabled, digest, kiteState.isAuthenticated, kiteState.reconnect.checked, overdue, overdueCount, reconCount, statementAttention, freshness, amountsHidden],
     );
 
     return {items, refresh};

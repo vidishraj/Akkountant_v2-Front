@@ -8,6 +8,7 @@ import {useKite} from "../../contexts/KiteContext.tsx";
 import {useWealthDigest} from "../../contexts/WealthDigestContext.tsx";
 import {useMSNContext} from "../../contexts/MSNContext.tsx";
 import {DIGEST_AREA_SUB, homeDigestState} from "../../utils/homeDigestState.ts";
+import {homeInvoiceBadge} from "../../utils/freelanceDashboardView.ts";
 import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext.tsx";
 import {fetchFreelanceDashboard} from "../../services/freelanceService.ts";
 import {fetchTransactions} from "../../services/transactionService.ts";
@@ -55,9 +56,8 @@ import {readStatusCounts} from "../../utils/invoiceCounts";
  * `var(--...)` in Home.module.scss.
  *
  * Cross-cutting (§23) honored:
- * - day_change_known gate: Today line shows '—' unless ALL per-asset MSN
- *   summaries have `marketStatus: true` AND at least one has a non-zero
- *   changeAmount. Never displays '₹0 / 0%' ambiguous.
+ * - Today = the server summaries' day change (utils/dayChange.homeDayChange,
+ *   ak-alg5 H8); '—' whenever any of Stocks / MF / NPS is unknown.
  * - Hide toggle masks amount faces with '₹ ••••'; sparkline is kept because
  *   it carries no explicit rupee readout — only shape.
  * - ak-8yzz (Overseer 12-23, ak-oa6g decision 1 = drawer): the omni bar
@@ -92,8 +92,8 @@ function todayISTLabel(): string {
 
 /**
  * Builds an SVG path for a 200x50 viewBox sparkline over the given series.
- * Returns null when series has fewer than 2 points — caller renders a
- * design-matched placeholder (dashed 'Sample trend' chip) in that case.
+ * Returns null when series has fewer than 2 points — the caller then draws
+ * no sparkline (the 'Sample trend' chip is gone, ak-woby H3).
  */
 function sparklinePath(values: number[]): string | null {
     const clean = values.filter((v): v is number => Number.isFinite(v));
@@ -360,6 +360,7 @@ const Home = () => {
             digestStale,
             digestStaleSinceLabel,
             kiteAuthenticated: kiteState.isAuthenticated,
+            kiteChecked: kiteState.reconnect.checked,
             // ak-nann: amount on the overdue card, in the invoice's currency
             // (masked with the page's hide-amounts toggle).
             overdueInvoices: overdueInvoices.map((inv) => ({
@@ -372,7 +373,7 @@ const Home = () => {
             statementAttention,
             freshness,
         }),
-        [digestStale, digestStaleSinceLabel, kiteState.isAuthenticated, overdueInvoices, overdueCount, reconIssuesCount, hide, statementAttention, freshness],
+        [digestStale, digestStaleSinceLabel, kiteState.isAuthenticated, kiteState.reconnect.checked, overdueInvoices, overdueCount, reconIssuesCount, hide, statementAttention, freshness],
     );
 
     const attentionCount = alerts.filter((a) => !a.sample).length;
@@ -476,8 +477,8 @@ const Home = () => {
             });
         };
         const ingestInvoice = (inv: FreelanceEarning, idx: number) => {
-            const isOverdue = inv.status === "overdue";
-            const isPaid = inv.status === "paid";
+            // ak-alg5 H11: one badge per status (draft / partial were PENDING).
+            const badge = homeInvoiceBadge(inv.status, {gain: CLR_GAIN, loss: CLR_LOSS, warn: CLR_WARN, neutral: "var(--color-neutral-400)"});
             // ak-h5jk: original currency, locale-formatted ("$757.50", not
             // "USD757.50"); a missing amount is "—", not the privacy mask.
             const amt = hide ? MASK : invoiceAmount(inv.amount, inv.currency);
@@ -489,13 +490,9 @@ const Home = () => {
                 sub: "Invoice",
                 amt,
                 color: "var(--color-text)",
-                badge: isPaid ? "PAID" : isOverdue ? "OVERDUE" : "PENDING",
-                badgeFg: isPaid ? CLR_GAIN : isOverdue ? CLR_LOSS : CLR_WARN,
-                badgeBg: isPaid
-                    ? `color-mix(in srgb, ${CLR_GAIN} 14%, transparent)`
-                    : isOverdue
-                        ? `color-mix(in srgb, ${CLR_LOSS} 16%, transparent)`
-                        : `color-mix(in srgb, ${CLR_WARN} 14%, transparent)`,
+                badge: badge.label,
+                badgeFg: badge.color,
+                badgeBg: `color-mix(in srgb, ${badge.color} 14%, transparent)`,
                 href: "/freelance",
             });
         };

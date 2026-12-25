@@ -87,6 +87,13 @@ check("H7 on-page text, many", onPageInboxText(3), "3 items need you. They're on
         /inboxOnPage = location\.pathname === "\/home"/.test(header) && /: inboxOnPage \? \(/.test(header) && header.includes("onPageInboxText(inboxItems.length)"), true);
     check("H7 id is stable", HOME_ATTENTION_ID, "home-attention");
 }
+// ak-alg5 H4: no "Kite session expired" before /kite/status answers.
+const hasKite = (x: Partial<Parameters<typeof buildAttentionItems>[0]>) => buildAttentionItems({...none, ...x}).some((i) => i.key === "kite-session");
+check("H4: status not checked yet → no Kite alert", hasKite({kiteAuthenticated: false, kiteChecked: false}), false);
+check("H4: checked and not connected → Kite alert", hasKite({kiteAuthenticated: false, kiteChecked: true}), true);
+check("H4: connected → no Kite alert", hasKite({kiteAuthenticated: true, kiteChecked: true}), false);
+check("H4: both call sites pass kiteChecked",
+    ["src/pages/Home/Home.tsx", "src/hooks/useAttentionItems.ts"].every((f) => /kiteChecked: kiteState\.reconnect\.checked/.test(readFileSync(f, "utf8"))), true);
 
 if (failures > 0) {
     console.log(`\n${failures} attention check(s) FAILED`);

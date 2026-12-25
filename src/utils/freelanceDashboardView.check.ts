@@ -19,6 +19,7 @@ import {
     rangeLabel,
     shareOfPaid,
     statusPill,
+    homeInvoiceBadge,
 } from "./freelanceDashboardView.ts";
 
 let failures = 0;
@@ -109,6 +110,15 @@ check("Prev FY (Apr 2025, now Dec 2026) exceeds 12 months", rangeExceedsData("20
 check("exactly 12 months back (Jan 2026) is covered", rangeExceedsData("2026-01-01", new Date(2026, 11, 4)), false);
 check("13 months back (Dec 2025) exceeds", rangeExceedsData("2025-12-01", new Date(2026, 11, 4)), true);
 check("empty start (All time) → false", rangeExceedsData("", new Date(2026, 11, 4)), false);
+
+// ak-alg5 H11: Home badge per invoice status.
+const C = {gain: "G", loss: "L", warn: "W", neutral: "N"};
+check("H11 paid", homeInvoiceBadge("paid", C), {label: "PAID", color: "G"});
+check("H11 overdue", homeInvoiceBadge("overdue", C), {label: "OVERDUE", color: "L"});
+check("H11 draft is DRAFT, not PENDING", homeInvoiceBadge("draft", C), {label: "DRAFT", color: "N"});
+check("H11 partially_paid is PARTIAL, not PENDING", homeInvoiceBadge("partially_paid", C), {label: "PARTIAL", color: "W"});
+check("H11 sent", homeInvoiceBadge("sent", C), {label: "SENT", color: "W"});
+check("H11 legacy pending", homeInvoiceBadge("pending", C), {label: "PENDING", color: "W"});
 
 if (failures > 0) {
     console.log(`\n${failures} freelanceDashboardView check(s) FAILED`);

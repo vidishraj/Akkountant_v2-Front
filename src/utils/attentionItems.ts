@@ -28,6 +28,12 @@ export interface AttentionInputs {
     digestStaleSinceLabel: string;
     kiteAuthenticated: boolean;
     /**
+     * ak-alg5 H4: /kite/status has answered (KiteContext reconnect.checked).
+     * Until then "not authenticated" only means "not known yet", so no alert.
+     * Omitted = known (older callers / tests).
+     */
+    kiteChecked?: boolean;
+    /**
      * ak-nann: `amountLabel` is the first overdue invoice's amount, already
      * formatted (and masked when amounts are hidden) by the caller, e.g.
      * "$757.50". Omitted / "—" → no amount shown.
@@ -106,7 +112,7 @@ export function buildAttentionItems(input: AttentionInputs): AttentionItem[] {
             href: "/investments",
         });
     }
-    if (!input.kiteAuthenticated) {
+    if (!input.kiteAuthenticated && input.kiteChecked !== false) {
         out.push({
             key: "kite-session",
             icon: "ph-plugs",
