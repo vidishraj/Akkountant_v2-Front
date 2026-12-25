@@ -1078,8 +1078,11 @@ export async function fetchSplitSuggestion(
     customerId: string,
     amount: number,
     currency: string,
+    tdsRate?: string,
 ): Promise<{status: number; data: unknown}> {
-    const q = `customerId=${encodeURIComponent(customerId)}&amount=${encodeURIComponent(String(amount))}&currency=${encodeURIComponent(currency)}`;
+    // ak-kb2h (q2f6): tdsRate only when given (INR); the server never applies a default to the split.
+    const q = `customerId=${encodeURIComponent(customerId)}&amount=${encodeURIComponent(String(amount))}&currency=${encodeURIComponent(currency)}`
+        + (tdsRate ? `&tdsRate=${encodeURIComponent(tdsRate)}` : "");
     return queueRequest(() => rawAnswer(
         axios
             .get(`freelance/payments/split-suggestion?${q}`, withCacheCleared())

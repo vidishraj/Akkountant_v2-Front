@@ -73,9 +73,9 @@ check("skip reason text", skipReasonText("balance_approximate").startsWith("its 
 
 // ── what gets recorded: ticked lines with a positive suggestion, paise-exact ──
 const lines = [
-    {invoiceId: "a", invoiceNumber: "A", issueDate: null, dueDate: null, status: "sent", outstanding: 0.1, suggested: 0.1},
-    {invoiceId: "b", invoiceNumber: "B", issueDate: null, dueDate: null, status: "sent", outstanding: 0.2, suggested: 0.2},
-    {invoiceId: "c", invoiceNumber: "C", issueDate: null, dueDate: null, status: "sent", outstanding: 5, suggested: 0},
+    {invoiceId: "a", invoiceNumber: "A", issueDate: null, dueDate: null, status: "sent", outstanding: 0.1, suggested: 0.1, suggestedTds: 0},
+    {invoiceId: "b", invoiceNumber: "B", issueDate: null, dueDate: null, status: "sent", outstanding: 0.2, suggested: 0.2, suggestedTds: 0},
+    {invoiceId: "c", invoiceNumber: "C", issueDate: null, dueDate: null, status: "sent", outstanding: 5, suggested: 0, suggestedTds: 0},
 ];
 check("0.1 + 0.2 = 0.3 exactly (paise, no float drift)", keptTotal(lines, new Set(["a", "b"])), 0.3);
 check("unticked line not counted", keptTotal(lines, new Set(["a"])), 0.1);
@@ -126,7 +126,10 @@ check("PUT bank-reference endpoint", /payments\/\$\{encodeURIComponent\(paymentI
 const split = readFileSync("src/components/RecordPayment/SplitPaymentDialog.tsx", "utf8");
 check("split: each line uses its stored nonce", /lineNonce\(sessionStore\(\), ref\.value, line\.invoiceId, newNonce\)/.test(split), true);
 check("split: every line posts the same bank reference", /bankReference: ref\.value,/.test(split), true);
-check("split: posts the BE's suggested amount verbatim", /amount: line\.suggested,/.test(split), true);
+// ak-kb2h: lines are built by recordPayment.splitLineRequest (TDS lines post
+// bankCredit = suggested); the suggested figure is still sent as given (2dp).
+check("split: posts the BE's suggested amount verbatim", /splitLineRequest\(line, ctx,/.test(split)
+    && /amount: \(Math\.round\(line\.suggested \* 100\) \/ 100\)\.toFixed\(2\)/.test(readFileSync("src/utils/recordPayment.ts", "utf8")), true);
 check("split: a retry skips lines already recorded", /filter\(\(l\) => !\["recorded", "already"\]\.includes/.test(split), true);
 check("split: a conflict stops the batch", /=== "conflict"\) stop = true/.test(split), true);
 check("split: reference required", /if \(ref\.value === null\) return setError/.test(split), true);

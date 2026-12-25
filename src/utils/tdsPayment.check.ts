@@ -6,8 +6,9 @@
 //   npx esbuild src/utils/tdsPayment.check.ts --bundle --platform=node --format=esm \
 //     --outfile=node_modules/.cache/tdsPayment.check.mjs && node node_modules/.cache/tdsPayment.check.mjs
 import {readFileSync} from "node:fs";
-import {buildPaymentRequest, paymentOutcome, parseTdsRate, readPaymentTds, readTdsSuggestion, suggestionFieldText, tdsGrossPreview, tdsLineText, tdsSuggestionQuery, tdsSuggestionText, type PaymentDraft} from "./recordPayment.ts";
+import {buildPaymentRequest, paymentOutcome, parseTdsRate, readPaymentTds, readTdsSuggestion, splitLineRequest, suggestionFieldText, sumMoneyTexts, tdsGrossPreview, tdsLineText, tdsSuggestionQuery, tdsSuggestionText, type PaymentDraft} from "./recordPayment.ts";
 import {readLedgerSummary, paymentTdsText} from "./invoiceLedger.ts";
+import {readSplitSuggestion} from "./bankReference.ts";
 import {changedTdsBase, changedTdsDefaults, customerTdsDefaultsPayload, tdsBaseFormValue} from "./sellerProfile.ts";
 import {formPaymentOriginal, inrCreditedWire, invoiceSaveErrorText} from "./invoicePayload.ts";
 import {readFyIncome, FY_RECEIVED_ROWS, FY_INVOICED_ROWS} from "./fyIncome.ts";
@@ -176,6 +177,33 @@ check("FY: non-object → null", readFyIncome("x") === null);
 check("FY rows: gross / TDS / credited order", FY_RECEIVED_ROWS.map((r) => r[0]).slice(0, 3).join("|") === "Gross received|TDS deducted (claimable)|Credited to bank");
 check("FY rows: GST rows", FY_RECEIVED_ROWS.some((r) => r[1] === "taxReceivedInr") && FY_INVOICED_ROWS.some((r) => r[1] === "invoicedNetInr"));
 
+// ── TDS-aware split (q2f6; absorbs ak-xnqc) ──
+const plan = readSplitSuggestion({customerId: "c1", amount: 95000, currency: "INR", allocatedTotal: 95000, unallocated: 0, skipped: [],
+    tdsRate: 10, tdsBase: "taxable",
+    allocations: [
+        {invoiceId: 11, invoiceNumber: "A", outstanding: 59000, suggested: 54000, suggestedTds: 5000},
+        {invoiceId: 12, invoiceNumber: "B", outstanding: 41000, suggested: 41000, suggestedTds: "x"},
+    ]});
+check("split reader: per-line suggestedTds + plan rate/base", !!plan && plan.allocations[0].suggestedTds === 5000 && plan.tdsRate === 10 && plan.tdsBase === "taxable");
+check("split reader: junk suggestedTds → 0 (plain line)", plan?.allocations[1].suggestedTds === 0);
+check("split reader: older BE (no TDS keys) → plain plan", (() => {
+    const p0 = readSplitSuggestion({customerId: "c1", amount: 1, currency: "INR", allocatedTotal: 1, unallocated: 0, skipped: [], allocations: [{invoiceId: 1, outstanding: 1, suggested: 1}]});
+    return !!p0 && p0.tdsRate === null && p0.tdsBase === null && p0.allocations[0].suggestedTds === 0;
+})());
+check("split reader: rate 0 → null", readSplitSuggestion({customerId: "c", amount: 1, currency: "INR", allocatedTotal: 1, unallocated: 0, allocations: [], tdsRate: 0})?.tdsRate === null);
+const ctx = {currency: "INR", receivedDate: "2026-12-01", method: "bank_transfer", note: " n ", bankReference: "UTR123", tdsRate: 10};
+const sl = splitLineRequest({suggested: 54000}, ctx, "5000.00", NONCE, TODAY);
+check("split TDS line: bankCredit + tdsAmount + tdsRate, no amount", sl.ok && !("amount" in sl.body) && sl.body.bankCredit === 54000 && sl.body.tdsAmount === 5000 && sl.body.tdsRate === 10);
+check("split TDS line: keeps reference / method / note", sl.ok && sl.body.bankReference === "UTR123" && sl.body.method === "bank_transfer" && sl.body.note === "n");
+check("split TDS line: the EDITED TDS is what's sent", (() => { const r = splitLineRequest({suggested: 54000}, ctx, "4800", NONCE, TODAY); return r.ok && r.body.tdsAmount === 4800; })());
+check("split line with blank TDS → plain amount", (() => { const r = splitLineRequest({suggested: 41000}, ctx, "", NONCE, TODAY); return r.ok && r.body.amount === 41000 && !("bankCredit" in r.body) && !("tdsRate" in r.body); })());
+check("split line with TDS 0 → plain amount", (() => { const r = splitLineRequest({suggested: 41000}, ctx, "0", NONCE, TODAY); return r.ok && r.body.amount === 41000 && !("tdsAmount" in r.body); })());
+check("split without a rate → plain even if a TDS was typed", (() => { const r = splitLineRequest({suggested: 100}, {...ctx, tdsRate: null}, "10", NONCE, TODAY); return r.ok && r.body.amount === 100 && !("tdsAmount" in r.body); })());
+check("non-INR split → plain", (() => { const r = splitLineRequest({suggested: 100}, {...ctx, currency: "USD"}, "10", NONCE, TODAY); return r.ok && r.body.amount === 100 && r.body.currency === "USD" && !("tdsAmount" in r.body); })());
+check("split line: bad TDS rejected (same rules as the dialog)", !splitLineRequest({suggested: 100}, ctx, "1.005", NONCE, TODAY).ok && !splitLineRequest({suggested: 100}, ctx, "-1", NONCE, TODAY).ok);
+check("split line: credit paise-exact (0.1)", (() => { const r = splitLineRequest({suggested: 0.1}, ctx, "", NONCE, TODAY); return r.ok && r.body.amount === 0.1; })());
+check("TDS total exact in paise", sumMoneyTexts(["0.10", "0.20", ""]) === 0.3 && sumMoneyTexts(["1", "x"]) === null);
+
 // ── statics ──
 const src = (p: string) => readFileSync(p.replace("../", "src/"), "utf8");
 const dlg = src("../components/RecordPayment/RecordPaymentDialog.tsx");
@@ -187,6 +215,14 @@ check("dialog: suggestion comes from the server", dlg.includes("fetchTdsSuggesti
 check("dialog: suggestion never overwrites a hand-edited TDS", dlg.includes("tdsTouchedRef.current ? d.tdsAmount : text"));
 check("customer dialog: TDS base select", src("../components/CustomerManager/CustomerDialog.tsx").includes('id="cf-tds-base"'));
 check("customer manager: base on create, changed-only on update", (() => { const cm = src("../components/CustomerManager/CustomerManager.tsx"); return cm.includes("defaultTdsBase: formData.defaultTdsBase,") && cm.includes("...changedTdsBase(formData.defaultTdsBase, editingCustomer)"); })());
+check("n1: an untouched TDS pre-fill is cleared when the credit/rate key changes", /if \(!tdsTouchedRef\.current\) setDraft\(\(d\) => \(d\.tdsAmount \? \{\.\.\.d, tdsAmount: ""\} : d\)\);\s*if \(!target \|\| !suggestKey\) return;/.test(dlg));
+check("split opened from the dialog inherits its TDS rate", /tdsRate: draft\.tdsOn && draft\.currency\.toUpperCase\(\) === "INR"/.test(dlg));
+const split = src("../components/RecordPayment/SplitPaymentDialog.tsx");
+check("split: rate passed to split-suggestion (INR only)", split.includes("fetchSplitSuggestion(target.customerId, n, currency, rate)") && split.includes('if (currency === "INR" && tdsRate.trim())'));
+check("split: every line validated before any is sent", /for \(const line of todo\) \{\s*const v = splitLineRequest\(/.test(split));
+check("split: lines go through splitLineRequest (no hand-built body)", split.includes("const built = splitLineRequest(line, ctx,") && !split.includes("amount: line.suggested"));
+check("split: line TDS locked once recording starts (same body on retry)", split.includes("disabled={busy || settled || started}") && split.includes("sp-tds-${l.invoiceId}"));
+check("split: customer default only pre-fills an untouched rate", split.includes("!rateTouched.current && typeof c?.defaultTdsRate"));
 check("m1: leaving INR switches TDS off", /k === "currency" && v\.toUpperCase\(\) !== "INR"\) next\.tdsOn = false/.test(dlg));
 check("m2: customer default skipped once the draft is touched", dlg.includes("draftTouched.current ||") && (dlg.match(/draftTouched\.current = true/g) ?? []).length >= 2);
 check("n2: customer update uses changedTdsDefaults", src("../components/CustomerManager/CustomerManager.tsx").includes("...changedTdsDefaults(tdsDefaults.value, editingCustomer)"));

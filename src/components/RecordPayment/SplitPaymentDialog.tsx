@@ -2,7 +2,8 @@ import React, {useEffect, useRef, useState} from "react";
 import {createPortal} from "react-dom";
 import useModalA11y from "../../hooks/useModalA11y";
 import {useMessage} from "../../contexts/MessageContext";
-import {fetchPaymentsByReference, fetchSplitSuggestion, recordInvoicePayment} from "../../services/freelanceService";
+import {fetchCustomerById, fetchPaymentsByReference, fetchSplitSuggestion, recordInvoicePayment} from "../../services/freelanceService";
+import {parseTdsRate, splitLineRequest, sumMoneyTexts} from "../../utils/recordPayment";
 import {displayMoney} from "../../utils/currencySymbol";
 import {dayLabel} from "../../utils/freelanceDashboardView";
 import {
@@ -30,12 +31,20 @@ import styles from "./RecordPaymentDialog.module.scss";
  * sessionStorage, so retrying the batch (even after a reload) replays the
  * lines already recorded instead of recording them twice. No sum check:
  * unticked lines simply stay unrecorded.
+ *
+ * ak-kb2h (q2f6, absorbs ak-xnqc): for an INR credit with a TDS rate (the
+ * Record payment dialog's, else the customer's default; editable, blank = a
+ * plain split) the server's split leaves room for TDS on the customer's base
+ * and pre-fills each line's TDS. Each TDS figure is editable and is what gets
+ * stored: the line is recorded as {bankCredit, tdsAmount, tdsRate}.
  */
 
 export interface SplitTarget {
     customerId: string;
     customer?: string;
     currency?: string;
+    /** ak-kb2h: the Record payment dialog's TDS rate, when TDS was on there. */
+    tdsRate?: string;
 }
 
 interface Props {
@@ -82,6 +91,24 @@ const SplitPaymentDialog: React.FC<Props> = ({target, onClose, onRecorded}) => {
     const [results, setResults] = useState<Record<string, LineResult>>({});
     // Payments that already carry this reference (a re-opened, part-recorded credit).
     const [existing, setExisting] = useState<RefGroup | null>(null);
+    const [tdsRate, setTdsRate] = useState(target.tdsRate ?? "");
+    const rateTouched = useRef(!!target.tdsRate);
+    // Per-line TDS as typed (pre-filled from the plan's suggestedTds).
+    const [lineTds, setLineTds] = useState<Record<string, string>>({});
+
+    // The customer's default rate pre-fills the (editable) rate for an INR credit.
+    useEffect(() => {
+        if (rateTouched.current) return;
+        let live = true;
+        fetchCustomerById(target.customerId)
+            .then((c) => {
+                if (live && !rateTouched.current && typeof c?.defaultTdsRate === "number" && c.defaultTdsRate > 0) setTdsRate(String(c.defaultTdsRate));
+            })
+            .catch(() => undefined);
+        return () => {
+            live = false;
+        };
+    }, [target.customerId]);
 
     useModalA11y({
         open: true,
@@ -106,11 +133,17 @@ const SplitPaymentDialog: React.FC<Props> = ({target, onClose, onRecorded}) => {
         // retry replay safely), so it is required here.
         if (ref.value === null) return setError("Enter the bank reference of the credit (UTR or similar)");
         if (!/^\d{4}-\d{2}-\d{2}$/.test(receivedDate) || receivedDate > todayLocal()) return setError("Pick the date it was received (not in the future)");
+        let rate: string | undefined;
+        if (currency === "INR" && tdsRate.trim()) {
+            const r = parseTdsRate(tdsRate);
+            if (!r.ok) return setError(r.error);
+            rate = String(r.value);
+        }
         setBusy(true);
         setError(null);
         try {
             const [res, prior] = await Promise.all([
-                fetchSplitSuggestion(target.customerId, n, currency),
+                fetchSplitSuggestion(target.customerId, n, currency, rate),
                 fetchPaymentsByReference(ref.value).catch(() => null),
             ]);
             const group = prior && prior.status === 200 ? readRefGroup(prior.data) : null;
@@ -125,6 +158,7 @@ const SplitPaymentDialog: React.FC<Props> = ({target, onClose, onRecorded}) => {
                 return;
             }
             setPlan(s);
+            setLineTds(Object.fromEntries(s.allocations.filter((l) => l.suggestedTds > 0).map((l) => [l.invoiceId, l.suggestedTds.toFixed(2)])));
             setKept(new Set(s.allocations.filter((l) => l.suggested > 0).map((l) => l.invoiceId)));
             setResults({});
             setStep("review");
@@ -142,6 +176,12 @@ const SplitPaymentDialog: React.FC<Props> = ({target, onClose, onRecorded}) => {
         // Only lines not yet recorded (a retry skips what already went through).
         const todo = linesToRecord(plan.allocations, kept).filter((l) => !["recorded", "already"].includes(results[l.invoiceId] ?? ""));
         if (todo.length === 0) return;
+        const ctx = {currency: plan.currency, receivedDate, method, note, bankReference: ref.value, tdsRate: plan.tdsRate};
+        // Validate every line before sending any, so a bad TDS can't leave a half-recorded batch.
+        for (const line of todo) {
+            const v = splitLineRequest(line, ctx, lineTds[line.invoiceId] ?? "", "validate-only", todayLocal());
+            if (!v.ok) return setError(`${line.invoiceNumber}: ${v.error}`);
+        }
         setBusy(true);
         setError(null);
         const next: Record<string, LineResult> = {...results};
@@ -150,15 +190,9 @@ const SplitPaymentDialog: React.FC<Props> = ({target, onClose, onRecorded}) => {
             if (stop) break;
             const nonce = lineNonce(sessionStore(), ref.value, line.invoiceId, newNonce);
             try {
-                const res = await recordInvoicePayment(line.invoiceId, {
-                    nonce,
-                    amount: line.suggested,
-                    currency: plan.currency,
-                    receivedDate,
-                    method,
-                    ...(note.trim() ? {note: note.trim().slice(0, 2000)} : {}),
-                    bankReference: ref.value,
-                });
+                const built = splitLineRequest(line, ctx, lineTds[line.invoiceId] ?? "", nonce, todayLocal());
+                if (!built.ok) throw new Error(built.error);
+                const res = await recordInvoicePayment(line.invoiceId, built.body);
                 next[line.invoiceId] = lineResult(res.status, res.data);
             } catch {
                 next[line.invoiceId] = "failed";
@@ -194,6 +228,8 @@ const SplitPaymentDialog: React.FC<Props> = ({target, onClose, onRecorded}) => {
     const started = Object.keys(results).length > 0;
     const toRecord = plan ? linesToRecord(plan.allocations, kept) : [];
     const recordingTotal = plan ? keptTotal(plan.allocations, kept) : 0;
+    const tdsPlan = !!plan && plan.tdsRate !== null && plan.currency === "INR";
+    const recordingTds = tdsPlan ? sumMoneyTexts(toRecord.map((l) => lineTds[l.invoiceId] ?? "")) : null;
 
     return createPortal(
         <div className={`dialog-backdrop ${styles.backdrop}`} onMouseDown={() => !busy && onClose()} role="presentation">
@@ -255,6 +291,25 @@ const SplitPaymentDialog: React.FC<Props> = ({target, onClose, onRecorded}) => {
                             <label htmlFor="sp-note">Note</label>
                             <input id="sp-note" className="input" maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional, added to each payment"/>
                         </div>
+                        {currency === "INR" && (
+                            <div className="field">
+                                <label htmlFor="sp-tds-rate">TDS rate (%)</label>
+                                <input
+                                    id="sp-tds-rate"
+                                    className="input"
+                                    inputMode="decimal"
+                                    value={tdsRate}
+                                    onChange={(e) => {
+                                        rateTouched.current = true;
+                                        setTdsRate(e.target.value);
+                                    }}
+                                    placeholder="Blank if no TDS was deducted"
+                                />
+                                <span className={styles.hint}>
+                                    With a rate, each invoice's TDS is suggested on the client's TDS base; you can edit each one before recording.
+                                </span>
+                            </div>
+                        )}
                         {currency !== "INR" && (
                             <span className={styles.hint}>
                                 The server converts each line to INR at the day's rate. Record lines separately if you need the exact INR the bank credited for each.
@@ -299,6 +354,21 @@ const SplitPaymentDialog: React.FC<Props> = ({target, onClose, onRecorded}) => {
                                             </label>
                                             <span className={styles.splitAmount}>
                                                 {l.suggested > 0 ? displayMoney(l.suggested, plan.currency) : "—"}
+                                                {tdsPlan && l.suggested > 0 && kept.has(l.invoiceId) && (
+                                                    <label className={styles.splitTds}>
+                                                        <span>+ TDS ₹</span>
+                                                        <input
+                                                            id={`sp-tds-${l.invoiceId}`}
+                                                            className="input"
+                                                            inputMode="decimal"
+                                                            aria-label={`TDS deducted on ${l.invoiceNumber}`}
+                                                            value={lineTds[l.invoiceId] ?? ""}
+                                                            placeholder="0"
+                                                            disabled={busy || settled || started}
+                                                            onChange={(e) => setLineTds((prev) => ({...prev, [l.invoiceId]: e.target.value}))}
+                                                        />
+                                                    </label>
+                                                )}
                                                 {res && <span className={res === "failed" || res === "conflict" ? styles.error : styles.hint}>{RESULT_TEXT[res]}</span>}
                                             </span>
                                         </li>
@@ -319,6 +389,7 @@ const SplitPaymentDialog: React.FC<Props> = ({target, onClose, onRecorded}) => {
                         )}
                         <span className={styles.sub} role="status">
                             Recording {displayMoney(recordingTotal, plan.currency)} of {displayMoney(plan.amount, plan.currency)}
+                            {tdsPlan ? ` credited${recordingTds !== null && recordingTds > 0 ? ` + ${displayMoney(recordingTds, "INR")} TDS at ${plan.tdsRate}% (${plan.tdsBase === "gross" ? "incl. GST" : "before GST"})` : ""}` : ""}
                             {plan.unallocated > 0 ? ` · ${displayMoney(plan.unallocated, plan.currency)} doesn't fit any open invoice and stays unrecorded` : ""}.
                         </span>
                         {error && <span className={styles.error} role="alert">{error}</span>}

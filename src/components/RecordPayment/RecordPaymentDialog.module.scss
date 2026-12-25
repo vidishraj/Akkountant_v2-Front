@@ -185,3 +185,21 @@
     flex-wrap: wrap;
   }
 }
+
+/* ak-kb2h: a split line's editable TDS (INR splits with a rate). */
+.splitTds {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+
+  input {
+    width: 96px;
+    padding: 4px 8px;
+    text-align: right;
+  }
+
+  @media (pointer: coarse) {
+    min-height: 44px;
+  }
+}

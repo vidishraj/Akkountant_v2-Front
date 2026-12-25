@@ -109,7 +109,10 @@ export interface SplitLine {
     dueDate: string | null;
     status: string;
     outstanding: number;
+    /** The BANK CREDIT share for this invoice. */
     suggested: number;
+    /** ak-kb2h (q2f6): TDS pre-fill at the plan's rate on the customer's base (0 without a rate). */
+    suggestedTds: number;
 }
 
 export interface SplitSuggestion {
@@ -120,6 +123,9 @@ export interface SplitSuggestion {
     allocatedTotal: number;
     unallocated: number;
     skipped: {invoiceId: string; invoiceNumber: string; reason: string}[];
+    /** ak-kb2h: the rate the TDS pre-fills use; null = a plain split. */
+    tdsRate: number | null;
+    tdsBase: "taxable" | "gross" | null;
 }
 
 /** null on a malformed payload (the dialog shows an error, never a guessed split). */
@@ -146,6 +152,8 @@ export function readSplitSuggestion(raw: unknown): SplitSuggestion | null {
             status: str(x.status) ?? "",
             outstanding,
             suggested,
+            // Absent (older BE / no rate) or junk → 0: the line is recorded plain.
+            suggestedTds: (() => { const t = num(x.suggestedTds); return t !== null && t > 0 ? t : 0; })(),
         });
     }
     const skipped = Array.isArray(o.skipped)
@@ -155,7 +163,10 @@ export function readSplitSuggestion(raw: unknown): SplitSuggestion | null {
             reason: str(s.reason) ?? "",
         }))
         : [];
-    return {customerId: id(o.customerId) ?? "", amount, currency, allocations, allocatedTotal, unallocated, skipped};
+    const tdsRate = num(o.tdsRate);
+    const tdsBase = o.tdsBase === "taxable" || o.tdsBase === "gross" ? o.tdsBase : null;
+    return {customerId: id(o.customerId) ?? "", amount, currency, allocations, allocatedTotal, unallocated, skipped,
+        tdsRate: tdsRate !== null && tdsRate > 0 ? tdsRate : null, tdsBase};
 }
 
 export const SKIP_REASON: Record<string, string> = {

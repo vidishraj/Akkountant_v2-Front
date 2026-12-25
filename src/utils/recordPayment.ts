@@ -2,7 +2,7 @@
 // Pure request building + response mapping for the Record payment dialog.
 // The server converts to INR and recomputes the invoice status; the FE
 // never computes either.
-import {readBankRefInput} from "./bankReference";
+import {readBankRefInput, type SplitLine} from "./bankReference";
 //
 // ak-kb2h (BE ak-q2f6, amended): TDS on INR payments. With TDS, the FE sends
 // what the bank credited (`bankCredit`) and the TDS actually deducted
@@ -294,4 +294,45 @@ export function prefillAmount(src: PrefillSource): number | undefined {
     if (!pos(src.totalPaidINR) && !pos(src.legacyAmountReceived) && pos(src.total)) return src.total;
     // Partly paid in a foreign currency: the native remainder isn't known here.
     return undefined;
+}
+
+/**
+ * ak-kb2h (q2f6, absorbs ak-xnqc): one split line's POST body. A line with a
+ * TDS (the user-confirmed figure, pre-filled from the line's suggestedTds) is
+ * recorded as {bankCredit: suggested, tdsAmount, tdsRate}; any other line,
+ * or a non-INR split, stays a plain {amount}. Same validation as the dialog
+ * (buildPaymentRequest / readTdsFields), so the two paths can't drift.
+ */
+export function splitLineRequest(
+    line: Pick<SplitLine, "suggested">,
+    ctx: {currency: string; receivedDate: string; method: string; note: string; bankReference: string; tdsRate: number | null},
+    tdsText: string,
+    nonce: string,
+    today: string,
+): {ok: true; body: PaymentRequest} | {ok: false; error: string} {
+    const tdsOn = ctx.currency.toUpperCase() === "INR" && ctx.tdsRate !== null && tdsText.trim() !== "";
+    return buildPaymentRequest({
+        amount: (Math.round(line.suggested * 100) / 100).toFixed(2),
+        currency: ctx.currency,
+        receivedDate: ctx.receivedDate,
+        inrAmount: "",
+        method: ctx.method,
+        note: ctx.note,
+        bankReference: ctx.bankReference,
+        tdsOn,
+        tdsAmount: tdsText,
+        tdsRate: tdsOn && ctx.tdsRate !== null ? String(ctx.tdsRate) : "",
+    }, nonce, today);
+}
+
+/** Sum of typed INR amounts ("1000.50", …) exact in paise; blanks count 0; null if any is malformed. */
+export function sumMoneyTexts(texts: readonly string[]): number | null {
+    let paise = 0;
+    for (const t of texts) {
+        if (!t.trim()) continue;
+        const p = toPaise(t);
+        if (p === null) return null;
+        paise += p;
+    }
+    return paise / 100;
 }

@@ -137,6 +137,10 @@ const RecordPaymentDialog: React.FC<Props> = ({target, onClose, onRecorded}) => 
     const suggestKey = suggestQuery ? `${suggestQuery.bankCredit}|${suggestQuery.tdsRate ?? ""}` : "";
     useEffect(() => {
         setSuggestion(null);
+        // Review n1: a pre-fill for the old credit/rate is stale the moment the
+        // key changes, so an untouched field is cleared (never left showing a
+        // figure for different inputs if the new request fails or has none).
+        if (!tdsTouchedRef.current) setDraft((d) => (d.tdsAmount ? {...d, tdsAmount: ""} : d));
         if (!target || !suggestKey) return;
         const [bankCredit, rate] = suggestKey.split("|");
         let live = true;
@@ -170,7 +174,8 @@ const RecordPaymentDialog: React.FC<Props> = ({target, onClose, onRecorded}) => 
     if (splitting && target.customerId) {
         return (
             <SplitPaymentDialog
-                target={{customerId: target.customerId, customer: target.customer, currency: target.currency}}
+                target={{customerId: target.customerId, customer: target.customer, currency: target.currency,
+                    tdsRate: draft.tdsOn && draft.currency.toUpperCase() === "INR" && (draft.tdsRate ?? "").trim() ? draft.tdsRate : undefined}}
                 onClose={onClose}
                 onRecorded={onRecorded}
             />
