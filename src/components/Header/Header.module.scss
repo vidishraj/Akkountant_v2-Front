@@ -255,6 +255,40 @@
         }
     }
 
+    /* ak-95hg: the Kite reconnect chip ("Kite session expired Reconnect",
+     * ~238px) is only in the row when Kite needs a reconnect. With it, two
+     * labelled pills overflowed the row by up to 185px at 1241-1425px
+     * (Transactions, Freelance), so pills go icon-only up to 1440px. */
+    @media (max-width: 1440px) {
+        .header:has(.kiteReconnectPill) & span {
+            display: none;
+        }
+
+        .header:has(.kiteReconnectPill) & .pillIconWide {
+            display: none;
+        }
+
+        .header:has(.kiteReconnectPill) & .pillIconNarrow {
+            display: inline;
+        }
+    }
+
+    /* ak-95hg: with the chip AND the Ask input (Investments), labelled pills
+     * leave the input under its 160px floor until ~1600px. */
+    @media (max-width: 1600px) {
+        .header:has(.kiteReconnectPill):has(.agentInputHost) & span {
+            display: none;
+        }
+
+        .header:has(.kiteReconnectPill):has(.agentInputHost) & .pillIconWide {
+            display: none;
+        }
+
+        .header:has(.kiteReconnectPill):has(.agentInputHost) & .pillIconNarrow {
+            display: inline;
+        }
+    }
+
     @media (max-width: 600px) {
         width: 44px;
         height: 44px;
@@ -282,7 +316,9 @@
 .agentInputHost {
     flex: 0 1 280px;
     max-width: 100%;
-    min-width: 0;
+    /* ak-95hg (design: Ask wrapper flex 0 1 280px, min-width 160px). It was
+     * min-width 0 and shrank to 0-58px at 1241-1300 beside the Kite chip. */
+    min-width: 160px;
 
     /* ak-dxx5: the old ≤1200px 180px basis is gone — the input is hidden at
      * ≤1240px, and above that it shrinks from 280px (min-width: 0). */
@@ -292,6 +328,21 @@
          * in-page omni / agent surface takes over. Prevents the header from
          * overflowing on small widths. */
         display: none;
+    }
+
+    /* ak-95hg: the design shows the header Ask only from 1320px (askWide);
+     * below that the Investments assistant pill opens the same drawer. */
+    @media (max-width: 1319px) {
+        display: none;
+    }
+
+    /* ak-95hg: with the Kite reconnect chip in the row, 160px of input only
+     * fits from ~1384px (measured: the rest of the row takes ~1224px), so it
+     * shows from 1391px with a few px to spare. */
+    @media (max-width: 1390px) {
+        .header:has(.kiteReconnectPill) & {
+            display: none;
+        }
     }
 }
 
