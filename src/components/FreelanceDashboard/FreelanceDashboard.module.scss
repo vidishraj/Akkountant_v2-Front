@@ -50,6 +50,10 @@ $bad-text: oklch(0.85 0.09 25);
 .segBtn {
   all: unset;
   cursor: pointer;
+  /* ak-t2ps: never shrink below the label. The coarse-pointer min-width
+     (44px) replaced the min-content floor, so at 360 the labels overlapped;
+     the .segment scrolls sideways instead. */
+  flex: none;
   padding: 5px 11px;
   font-size: 12.5px;
   white-space: nowrap;

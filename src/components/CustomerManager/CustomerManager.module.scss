@@ -1271,6 +1271,34 @@ $cm-warn: oklch(0.82 0.12 75);
   gap: 10px;
 }
 
+// ak-t2ps (ak-yr1w P2): on phones Edit/Delete/close took half the row, so the
+// name wrapped ("Acme Client / 4") and a long company ran 5 lines. Row 1 is
+// monogram, name and close; Edit and Delete wrap to row 2 under the name.
+@media (max-width: 480px) {
+  .cdHead {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
+  .cdHead .cdName {
+    order: 1;
+    flex: 1 1 calc(100% - 110px);
+    min-width: 0;
+  }
+
+  .cdHead .cdClose {
+    order: 2;
+  }
+
+  .cdHead .btn125 {
+    order: 3;
+  }
+
+  .cdHead .btn125:first-of-type {
+    margin-left: 40px; /* under the name: 40px monogram; the 10px gap adds the rest */
+  }
+}
+
 .cdMono {
   width: 40px;
   height: 40px;
@@ -1497,6 +1525,45 @@ $cm-warn: oklch(0.82 0.12 75);
 // content at 360, and 100vh didn't shrink for the keyboard), with the action
 // row pinned to the bottom above the home bar.
 @media (max-width: 600px) {
+  // ak-t2ps (ak-yr1w P1): at phone width the 5-column table clipped Status
+  // (read "OVERD" at 430) and broke Invoice # over 3 lines. Under 600px each
+  // invoice is a 2-column card: number / project / date left, amount / status
+  // right (the dashboard Recent invoices pattern).
+
+  .cdTable {
+    display: block;
+    min-width: 0;
+
+    thead {
+      display: none;
+    }
+
+    tbody {
+      display: block;
+    }
+
+    tr {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 2px 12px;
+      padding: 10px 2px;
+      border-bottom: 1px solid var(--color-divider);
+    }
+
+    td {
+      display: block;
+      padding: 0;
+      border: 0;
+      min-width: 0;
+    }
+
+    td:nth-child(1) { grid-column: 1; grid-row: 1; overflow-wrap: anywhere; }
+    td:nth-child(2) { grid-column: 1; grid-row: 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    td:nth-child(3) { grid-column: 1; grid-row: 3; font-size: 12px; color: var(--color-neutral-400); }
+    td:nth-child(4) { grid-column: 2; grid-row: 1; text-align: right; white-space: nowrap; }
+    td:nth-child(5) { grid-column: 2; grid-row: 2 / span 2; text-align: right; align-self: start; }
+  }
+
   .dlgBackdrop {
     padding: 0;
   }

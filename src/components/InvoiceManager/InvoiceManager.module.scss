@@ -829,6 +829,11 @@ $m-bad: oklch(0.74 0.15 25);
 }
 
 .bulkBar {
+  /* ak-t2ps (ak-yr1w part 2): stays on screen while rows further down are
+     ticked; below the app header on touch (--app-sticky-top). */
+  position: sticky;
+  top: var(--app-sticky-top, 0px);
+  z-index: 5;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1128,7 +1133,7 @@ $m-bad: oklch(0.74 0.15 25);
     grid-area: actions;
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 2px;
     white-space: normal;
 
     > :last-child {
@@ -1161,14 +1166,18 @@ $m-bad: oklch(0.74 0.15 25);
 @media (pointer: coarse) {
   .rowBtn {
     min-height: 44px;
-    padding: 0 12px;
+    /* ak-t2ps: 8px sides keep Preview/Edit/Duplicate/Delete on one row at
+       360-430 (12px pushed Delete onto its own line, +75px per card). */
+    padding: 0 8px;
     font-size: 13px;
   }
 
   .statusSelect {
     min-height: 44px;
-    padding: 0 10px;
+    padding: 0 14px;
     font-size: 16px;
+    /* ak-t2ps: a pill, not a 44px square block (the hit area stays 44px). */
+    border-radius: 999px;
   }
 
   /* ak-cgxj P1-2: the drawer's status select too; under 16px iOS zooms on focus. */

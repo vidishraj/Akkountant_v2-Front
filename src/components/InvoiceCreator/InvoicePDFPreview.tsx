@@ -161,10 +161,7 @@ const InvoicePDFPreview = ({invoiceData, onBackToEditing}: InvoicePDFPreviewProp
                                 Open PDF
                             </a>
                         )}
-                        <button type="button" className={`btn btn-secondary ${styles.btn125}`} onClick={handleDownloadPDF} disabled={loading}>
-                            <i className="ph ph-download-simple" aria-hidden/>
-                            Download PDF
-                        </button>
+                        {/* ak-t2ps: no second download button here; PDF Controls has one. */}
                     </div>
                 ) : (
                     <span className={styles.subLabel}>{loading ? 'Rendering preview…' : 'Preview unavailable.'}</span>

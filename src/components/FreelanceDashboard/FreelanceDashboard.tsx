@@ -883,7 +883,9 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
                         );
                     })()}
                     {chartMode === "bar" ? (
-                        bars.length === 0 ? (
+                        // ak-t2ps: months with nothing paid still make bars, so an
+                        // empty range showed a blank chart; say so instead.
+                        !bars.some((b) => b.value !== null && b.value > 0) ? (
                             <div className={ownStyles.chartEmpty}>No paid earnings in this range.</div>
                         ) : (
                             <>

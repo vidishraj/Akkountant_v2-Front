@@ -97,6 +97,25 @@ check("signature row is not a button holding buttons", !read("src/components/Sig
 const svc = read("src/services/freelanceService.ts");
 check("PDF: item rows break onto a new page", /tablePageBottom[\s\S]*doc\.addPage\(\)[\s\S]*drawTableHeader\(\)/.test(svc));
 
+// ak-t2ps (ak-yr1w findings)
+const placer = read("src/components/InvoiceSigner/SignaturePlacer.tsx");
+check("placer: re-measures when the preview wrapper resizes", /new ResizeObserver\([\s\S]*setMeasureTick/.test(placer) && placer.includes("ref={setContainerRef}"));
+check("placer: re-measures when the preview image loads", /onLoad=\{\(\) => setMeasureTick/.test(placer));
+const dashCss = read("src/components/FreelanceDashboard/FreelanceDashboard.module.scss");
+check("range chips never shrink below their label", /\.segBtn \{[^}]*flex: none;/.test(dashCss));
+const shellCss = read("src/pages/Freelance/Freelance.module.scss");
+check("invoice sub-tabs: one scrolling row", /\.subTabBar \{[^}]*flex-wrap: nowrap;/.test(shellCss) && /\.subTab \{[^}]*flex: none;/.test(shellCss));
+const custCss = read("src/components/CustomerManager/CustomerManager.module.scss");
+const custPhone = mediaBlock(custCss, "max-width: 600px");
+check("customer detail invoices: stacked cards under 600px (status visible)", custPhone.includes(".cdTable") && /td:nth-child\(5\) \{ grid-column: 2;/.test(custPhone) && /thead \{\s*display: none;/.test(custPhone));
+check("customer detail header: actions wrap to row 2 under 480px", /@media \(max-width: 480px\) \{\s*\.cdHead \{\s*flex-wrap: wrap;[\s\S]*?\.cdHead \.btn125 \{\s*order: 3;/.test(custCss));
+const mgrCss = read("src/components/InvoiceManager/InvoiceManager.module.scss");
+check("manage: bulk bar sticks below the header", /\.bulkBar \{[^}]*position: sticky;[^}]*top: var\(--app-sticky-top, 0px\);/.test(mgrCss));
+check("manage: touch row buttons fit one row (8px sides)", /\.rowBtn \{\s*min-height: 44px;[^}]*padding: 0 8px;/.test(mediaBlock(mgrCss, "pointer: coarse")));
+check("manage: status select is a pill on touch", /\.statusSelect \{[^}]*border-radius: 999px;/.test(mediaBlock(mgrCss, "pointer: coarse")));
+check("dashboard: all-empty months show the empty message", read("src/components/FreelanceDashboard/FreelanceDashboard.tsx").includes("!bars.some((b) => b.value !== null && b.value > 0) ?"));
+check("PDF preview: one Download PDF button", (read("src/components/InvoiceCreator/InvoicePDFPreview.tsx").match(/Download PDF/g) || []).length === 1);
+
 if (failures > 0) {
     console.log(`\n${failures} failure(s)`);
     process.exit(1);

@@ -44,7 +44,24 @@ const SignaturePlacer = ({
   textBoxes = [],
   onTextBoxChange,
 }: SignaturePlacerProps) => {
-  const containerRef = useRef<HTMLDivElement>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  // ak-t2ps (ak-yr1w P1): the overlay's pixel box is computed from the
+  // wrapper's size during render. The wrapper grows when the PDF preview
+  // image loads, which used to leave the box at its pre-load size/place
+  // (measured: top 20px / 4px tall instead of 390px / 31px at 390 wide).
+  // Re-render whenever the wrapper is resized.
+  const [, setMeasureTick] = useState(0);
+  const roRef = useRef<ResizeObserver | null>(null);
+  const setContainerRef = useCallback((el: HTMLDivElement | null) => {
+    roRef.current?.disconnect();
+    roRef.current = null;
+    containerRef.current = el;
+    if (el && typeof ResizeObserver !== "undefined") {
+      roRef.current = new ResizeObserver(() => setMeasureTick((n) => n + 1));
+      roRef.current.observe(el);
+    }
+  }, []);
+  useEffect(() => () => roRef.current?.disconnect(), []);
   const [previewImgUrl, setPreviewImgUrl] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isResizing, setIsResizing] = useState(false);
@@ -324,11 +341,12 @@ const SignaturePlacer = ({
 
   return (
     <div className={placerStyles.placerContainer}>
-      <div className={placerStyles.pdfPreviewWrapper} ref={containerRef}>
+      <div className={placerStyles.pdfPreviewWrapper} ref={setContainerRef}>
         {previewImgUrl ? (
           <img
             src={previewImgUrl}
             className={placerStyles.pdfPreview}
+            onLoad={() => setMeasureTick((n) => n + 1)}
             alt="PDF Preview"
             draggable={false}
           />

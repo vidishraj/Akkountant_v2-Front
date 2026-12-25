@@ -171,7 +171,8 @@
   /* ak-0und F10 (design: underline sub-tabs over a faded divider). */
   display: flex;
   gap: 4px;
-  flex-wrap: wrap;
+  /* ak-t2ps: one scrolling row, as in the 11-24 design ("Sign doc" wrapped at 390). */
+  flex-wrap: nowrap;
   padding: 0;
   margin: 0 0 16px;
   background: linear-gradient(to right, transparent, var(--color-divider) 48px, var(--color-divider) calc(100% - 48px), transparent) no-repeat bottom / 100% 1px;
@@ -183,6 +184,7 @@
 .subTab {
   all: unset;
   cursor: pointer;
+  flex: none;
   display: inline-flex;
   align-items: center;
   gap: 6px;
