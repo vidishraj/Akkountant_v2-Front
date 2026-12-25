@@ -165,6 +165,15 @@ check("EPF with no deposits ({}) is empty, not unknown", [readEpgSummary({}, "ep
 check("empty EPF does not make totals partial", computePortfolioTotals({...loadedSummaries, epf: {}}).partial, false);
 check("priced gold unchanged (net − netProfit)", [readEpgSummary({net: "200.00", netProfit: "20.00", unpricedCount: 0, rateMissing: false, invested: "180.00"}, "gold").invested,
     readEpgSummary({net: "200.00", netProfit: "20.00"}, "gold").currentValue], [180, 200]);
+// ak-zzgf: at a loss the BE rounds net and netProfit down separately, so
+// net − netProfit is 0.01 off the real cost. Priced gold uses BE invested.
+// (synthetic: cost 180.00, profit -10.005; ROUND_DOWN truncates toward zero:
+// net 169.995 → 169.99, netProfit → -10.00, so net − netProfit = 179.99)
+const lossGold = {net: "169.99", netProfit: "-10.00", unpricedCount: 0, rateMissing: false, invested: "180.00"};
+check("zzgf: priced gold cost = BE invested, not net − netProfit", readEpgSummary(lossGold, "gold").invested, 180);
+check("zzgf: hero uses the same BE cost", deriveHero("gold", lossGold as unknown as EPGResponse).invested, 180);
+check("zzgf: payload without invested falls back to net − netProfit", readEpgSummary({net: "200.00", netProfit: "20.00"}, "gold").invested, 180);
+check("zzgf: EPF still net − netProfit (BE invested ignored)", readEpgSummary({net: "200.00", netProfit: "20.00", invested: "999"}, "epf").invested, 180);
 check("PPF keeps unaccounted interest", [readEpgSummary(loadedSummaries.ppf, "ppf").currentValue, readEpgSummary(loadedSummaries.ppf, "ppf").invested], [404, 364]);
 check("older unpriced payload without invested → cost 0, still partial", [readEpgSummary({net: null, netProfit: null, unpricedCount: 1}, "gold").invested,
     computePortfolioTotals({...loadedSummaries, gold: {net: null, netProfit: null, unpricedCount: 1}}).partial], [0, true]);

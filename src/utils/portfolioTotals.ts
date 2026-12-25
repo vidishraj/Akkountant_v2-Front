@@ -171,6 +171,16 @@ export interface EpgSummaryView {
     empty: boolean;
 }
 
+/**
+ * ak-zzgf: priced gold's cost = the BE `invested` (cost of all holdings,
+ * never null). net and netProfit are each rounded down by the BE, so
+ * net − netProfit is only a fallback for a payload without `invested`.
+ */
+export function goldInvested(raw: unknown, net: number, netProfit: number): number {
+    const s = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    return numOrNull(s.invested) ?? net - netProfit;
+}
+
 export function readEpgSummary(raw: unknown, key: string): EpgSummaryView {
     const s = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
     const net = numOrNull(s.net);
@@ -198,7 +208,8 @@ export function readEpgSummary(raw: unknown, key: string): EpgSummaryView {
         };
     }
     const isPpf = key === "ppf";
-    const invested = isPpf ? net - (netProfit - unaccounted) : net - netProfit;
+    const invested = isPpf ? net - (netProfit - unaccounted)
+        : key === "gold" ? goldInvested(s, net, netProfit) : net - netProfit;
     const currentValue = isPpf ? net + unaccounted : net;
     return {
         invested,

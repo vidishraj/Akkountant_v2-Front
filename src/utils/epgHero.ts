@@ -2,7 +2,7 @@
 // from components/EPGHomeComponent/EPGHome.tsx (FE-5 ak-20zo) so the asset
 // page and the Investments landing cards share ONE formula.
 import type {EPGResponse} from "./interfaces.ts";
-import {readEpgSummary} from "./portfolioTotals.ts";
+import {goldInvested, readEpgSummary} from "./portfolioTotals.ts";
 
 export type EpgAssetKey = "epf" | "ppf" | "gold";
 type AssetKey = EpgAssetKey;
@@ -24,7 +24,7 @@ export function getAccountAge(deposits: {date: string}[]): string {
  * byte-for-byte so numbers stay stable under reviewer scrutiny.
  *
  * - EPF  : net=net; invested=net-netProfit; current=net; CAGR on account age.
- * - Gold : net=net; invested=net-netProfit; current=net; non-annualized % if age<1yr,
+ * - Gold : net=net; invested=BE invested (net-netProfit only if absent); current=net; non-annualized % if age<1yr,
  *          CAGR otherwise (same as pre-FE-5).
  * - PPF  : net=net; invested=net-(netProfit-unaccounted); current=net+unaccounted;
  *          CAGR on account age using `current`.
@@ -73,7 +73,10 @@ export function deriveHero(
     }
 
     if (assetKey === "gold") {
-        const invested = net - netProfit;
+        // ak-zzgf: the BE sends the cost basis (`invested`, never null). It
+        // rounds net and netProfit down separately, so net − netProfit can be
+        // 0.01 off; only an older payload without it falls back to that.
+        const invested = goldInvested(summary, net, netProfit);
         const currentValue = net;
         const changePercent = invested !== 0 ? (netProfit / invested) * 100 : 0;
         return {currentValue, invested, profit: netProfit, changePercent, hasData: net !== 0, unpricedCount: 0};

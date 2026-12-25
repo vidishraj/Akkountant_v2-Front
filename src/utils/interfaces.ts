@@ -340,6 +340,8 @@ export interface EPGResponse {
     netProfit: any;
     transactions: TransactionEPG[];
     unAccountedProfit: any;
+    /** Gold (BE ak-z5md): cost basis of all holdings, never null. */
+    invested?: number | string | null;
 }
 
 

@@ -89,6 +89,7 @@ check("EPGHome: no Number(summary.netProfit) || 0", !/Number\(summary\.netProfit
 check("EPGHome: no Number(summary.unAccountedProfit) || 0", !/Number\(summary\.unAccountedProfit\)\s*\|\|\s*0/.test(epg));
 check("EPGHome: accrual footer can show '—'", /accrualInterestTotal === null \? "—"/.test(epg));
 check("EPGHome: no hard-coded 'Gold rate unavailable' row title", !/title="Gold rate unavailable"/.test(epg));
+check("zzgf: unknown note shown once (no tooltip copy of heroNote)", /heroTitle=\{hero\.currentValue === null \? undefined :/.test(epg) && !/heroTitle=\{hero\.currentValue === null \? unknownNote/.test(epg));
 check("EPGHome: row amount mapped through amountOrNull", /amount: amountOrNull\(item\.amount\)/.test(epg));
 check("EPGHome: no raw formatCurrency(item.amount) (null would throw)", !/formatCurrency\(item\.amount\)/.test(epg));
 check("EPGHome: rows footer is null-aware (sumRowsOrNull on amount)", /mainRowsTotal = sumRowsOrNull\(listState, \(r\) => r\.amount\)/.test(epg));

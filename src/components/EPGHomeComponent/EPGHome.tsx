@@ -364,7 +364,8 @@ const EPGHome = () => {
                 onHeroRetry={retry}
                 kicker={label}
                 heroValue={hero.currentValue}
-                heroTitle={hero.currentValue === null ? unknownNote : `₹${formatCurrency(hero.currentValue)}`}
+                // ak-zzgf: the unknown note is already shown under the value; no tooltip copy.
+                heroTitle={hero.currentValue === null ? undefined : `₹${formatCurrency(hero.currentValue)}`}
                 heroNote={hero.currentValue === null ? unknownNote : undefined}
                 metrics={metrics}
                 actions={actions}
