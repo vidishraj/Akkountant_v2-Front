@@ -48,6 +48,10 @@ check("label xx + tail", splitAccountLabel("Sample Savings xx9876 (joint)"), {na
 check("label spaced bullets", splitAccountLabel("Card •••• 4321"), {name: "Card", mask: "•••• 4321", tail: ""});
 check("label no mask", splitAccountLabel("Cash wallet"), {name: "Cash wallet", mask: null, tail: ""});
 check("label single x not a mask", splitAccountLabel("Box 12"), {name: "Box 12", mask: null, tail: ""});
+{
+    const mf = code("src/components/MSNHome/MFOrders.tsx");
+    check("MF reason masked in text and tooltip", /amountsHidden \? maskAmountsInText\(o\.status_message\)/.test(mf) && !/[>{(]\s*o\.status_message\b(?! \?)/.test(mf.replace(/const reason = [^\n]*/, "")), true);
+}
 check("label word ending xx not a mask", splitAccountLabel("Maxx 12 Card"), {name: "Maxx 12 Card", mask: null, tail: ""});
 check("label XX after space", splitAccountLabel("Maxx Card XX1234"), {name: "Maxx Card", mask: "XX1234", tail: ""});
 

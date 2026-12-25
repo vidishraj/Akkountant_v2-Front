@@ -181,6 +181,7 @@ const MFOrders = () => {
                             const amount = num(o.amount);
                             const quantity = num(o.quantity);
                             const nav = num(o.average_price) ?? num(o.last_price);
+                            const reason = o.status_message ? (amountsHidden ? maskAmountsInText(o.status_message) : o.status_message) : "";
                             return (
                                 <tr key={key}>
                                     <td>
@@ -189,8 +190,8 @@ const MFOrders = () => {
                                             <span className={style.mfFundSymbol}>{" · "}{tsym}</span>
                                         )}
                                         {/* ak-woby (yr1w M2): why it was rejected / cancelled, visible (was hover-only). */}
-                                        {o.status_message && status !== "COMPLETE" && (
-                                            <span className={style.mfReason}>{amountsHidden ? maskAmountsInText(o.status_message) : o.status_message}</span>
+                                        {reason && status !== "COMPLETE" && (
+                                            <span className={style.mfReason}>{reason}</span>
                                         )}
                                     </td>
                                     <td>
@@ -205,7 +206,7 @@ const MFOrders = () => {
                                                 color: sColor,
                                                 boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${sColor} 35%, transparent)`,
                                             }}
-                                            title={o.status_message || undefined}
+                                            title={reason || undefined}
                                         >
                                             {status}
                                         </span>
