@@ -873,6 +873,16 @@ $m-bad: oklch(0.74 0.15 25);
 
 /* ak-7fre: the row/select-all checkbox sits in a label, so the whole label
    toggles it; on touch the label is the 44px target (the box stays 22px). */
+.phoneDot {
+  display: none;
+}
+
+/* ak-8kb3 (cgxj F5): a themed checkbox (was the UA grey square). */
+.table input[type="checkbox"] {
+  accent-color: var(--color-accent);
+  color-scheme: dark;
+}
+
 .selHit {
   display: inline-flex;
   align-items: center;
@@ -1090,11 +1100,14 @@ $m-bad: oklch(0.74 0.15 25);
       display: grid;
       // ak-7fre: 44px, room for the checkbox's touch label (.selHit).
       grid-template-columns: 44px minmax(0, 1fr) auto;
+      // ak-8kb3 (cgxj F5): the client gets the full row (was cut beside the
+      // status chip at 360); the chip sits beside the two dates.
       grid-template-areas:
         "sel num amount"
-        ". client status"
+        ". client client"
         ". project project"
-        ". issue due"
+        ". issue status"
+        ". due status"
         ". actions actions";
       gap: 6px 8px;
       align-items: center;
@@ -1124,7 +1137,7 @@ $m-bad: oklch(0.74 0.15 25);
   .table td.cStatus { grid-area: status; text-align: right; }
   .cProject { grid-area: project; font-size: 12.5px; overflow-wrap: anywhere; }
   .cIssue { grid-area: issue; font-size: 12px; }
-  .table td.cDue { grid-area: due; font-size: 12px; text-align: right; }
+  .table td.cDue { grid-area: due; font-size: 12px; }
 
   .cIssue::before { content: "Issued "; color: var(--color-neutral-500); }
   .cDue::before { content: "Due "; color: var(--color-neutral-500); }
@@ -1140,6 +1153,15 @@ $m-bad: oklch(0.74 0.15 25);
       margin-left: auto;
     }
   }
+
+  /* Sort / Currency fold under More filters on phones. */
+  .filters:not(.filtersOpen) .fSort,
+  .filters:not(.filtersOpen) .fCur {
+    display: none;
+  }
+
+  .fSearch { flex-basis: 100%; }
+  .phoneDot { display: inline; }
 
   .pager {
     justify-content: space-between;

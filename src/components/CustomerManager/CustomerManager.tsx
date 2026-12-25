@@ -428,7 +428,7 @@ const CustomerManager = () => {
                                 <div className={ownStyles.cardTop}>
                                     <span className={ownStyles.mono} aria-hidden>{initials(customer.name)}</span>
                                     <span className={ownStyles.who}>
-                                        <span className={ownStyles.name}>{customer.name}</span>
+                                        <span className={ownStyles.name} title={customer.name}>{customer.name}</span>
                                         {SHOW_EMAIL_ON_CARD && (
                                             <span className={ownStyles.email}>{customer.email || "Email not on record"}</span>
                                         )}

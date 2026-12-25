@@ -277,11 +277,13 @@ const Freelance = () => {
 
     return (
         <div className={styles.page}>
-            <div className={styles.shellContent}>
+            {/* ak-8kb3 (cgxj F9): the page's main landmark (the assistant sits outside it). */}
+            <main className={styles.shellContent}>
                 {/* ak-35q5 (design: Freelance.dc.html header): title +
                     segmented section tabs (Invoices carries the overdue
                     count) + "New invoice" CTA. */}
-                <div className={styles.shellHead}>
+                {/* ak-8kb3 (cgxj F4): on Create the header CTA repeats the open form; phones drop it. */}
+                <div className={`${styles.shellHead} ${activeTopTab === "invoices" && invoiceSub === "create" ? styles.onCreate : ""}`}>
                     <h3 className={styles.shellTitle}>Freelance</h3>
                     <nav className={styles.segTabs} role="tablist" aria-label="Freelance sections">
                         {TOP_TABS.map((tab) => (
@@ -314,7 +316,7 @@ const Freelance = () => {
                     </button>
                 </div>
                 {renderTopTabContent()}
-            </div>
+            </main>
 
             <AgentChat agentType="freelance" onMutation={handleAgentMutation}/>
         </div>

@@ -3,6 +3,7 @@
 //   npx esbuild src/utils/freelancePhone.check.ts --bundle --platform=node --format=esm --packages=external \
 //     --outfile=node_modules/.cache/freelancePhone.check.mjs && node node_modules/.cache/freelancePhone.check.mjs
 import {readFileSync} from "node:fs";
+import {customerLabel} from "./customerLabel.ts";
 
 let failures = 0;
 const check = (label: string, ok: boolean): void => {
@@ -14,6 +15,11 @@ const check = (label: string, ok: boolean): void => {
     console.log(`FAIL ${label}`);
 };
 const src = (p: string): string => readFileSync(p, "utf8");
+/** Value form for the ak-8kb3 checks. */
+const eq = (label: string, actual: unknown, expected: unknown): void => {
+    const ok = JSON.stringify(actual) === JSON.stringify(expected);
+    check(ok ? label : `${label}: got ${JSON.stringify(actual)}, want ${JSON.stringify(expected)}`, ok);
+};
 /** The body of the first `@media (max-width: 600px)` block that contains `needle`. */
 const phoneBlock = (css: string, needle: string): string => {
     let i = css.indexOf("@media (max-width: 600px)");
@@ -67,6 +73,45 @@ check("F2: on touch phones the bar hides while a keyboard field is focused",
 check("F2: checkbox / radio / buttons don't hide it (no keyboard)", /\[type="radio"\], \[type="button"\], \[type="submit"\]/.test(f2));
 check("F2: the bar lives inside .create (so :has can see the focus)",
     /<div className=\{formStyles\.create\}>[\s\S]*<div className=\{formStyles\.stickySave\}>/.test(formTsx));
+
+// ── ak-8kb3 (cgxj freelance phone P2/P3). Synthetic data only. ──
+// F6: company only when it adds something.
+eq("F6 name repeated as company → no company", customerLabel({name: "Synthetic Widgets GmbH", company: "Synthetic Widgets GmbH"}),
+    {name: "Synthetic Widgets GmbH", company: null, full: "Synthetic Widgets GmbH"});
+eq("F6 company contained in name → no company", customerLabel({name: "Synthetic Widgets GmbH (Berlin)", company: "synthetic widgets gmbh"}).company, null);
+eq("F6 different company kept", customerLabel({name: "Jane Sample", company: "Fictional Fintech Pvt Ltd"}),
+    {name: "Jane Sample", company: "Fictional Fintech Pvt Ltd", full: "Jane Sample · Fictional Fintech Pvt Ltd"});
+eq("F6 blank name falls back", customerLabel({name: " ", company: null}).name, "Customer");
+
+const dd = src("src/components/InvoiceCreator/CustomerDropdown.tsx");
+eq("F6 trigger has no literal '(company)'", /\(\{selectedCustomer\.company\}\)/.test(dd), false);
+eq("F6/F10 trigger title + aria-label use the full label", /title=\{selectedCustomer \? customerLabel\(selectedCustomer\)\.full : undefined\}/.test(dd), true);
+eq("F10 option title", /title=\{customerLabel\(customer\)\.full\}/.test(dd), true);
+const ddCss = src("src/components/InvoiceCreator/CustomerDropdown.module.scss");
+eq("F7 option lines capped at the row", /\.customerName,\n\s+\.customerCompany,\n\s+\.customerEmail \{\n\s+max-width: 100%;/.test(ddCss), true);
+eq("F6 phone stacks the company", /@media \(max-width: 600px\) \{\n\s+\.triggerInfo \{\n\s+flex-direction: column;/.test(ddCss), true);
+
+// F5
+const mCss = src("src/components/InvoiceManager/InvoiceManager.module.scss");
+eq("F5 client spans the row", /"\. client client"/.test(mCss) && !/"\. client status"/.test(mCss), true);
+// F5 actions: ak-t2ps's flex row (2px gap, 8px touch padding) keeps the four on one row; no grid here.
+eq("F5 actions stay one flex row (ak-t2ps)", /\.table td\.cActions \{\s*grid-area: actions;\s*display: flex;\s*flex-wrap: wrap;\s*gap: 2px;/.test(mCss) && /\.rowBtn \{\s*min-height: 44px;[\s\S]{0,200}padding: 0 8px;/.test(mCss), true);
+eq("F5 Sort/Currency fold on phones", /\.filters:not\(\.filtersOpen\) \.fSort,/.test(mCss), true);
+eq("F5 themed checkbox", /accent-color: var\(--color-accent\);/.test(mCss), true);
+const m = src("src/components/InvoiceManager/InvoiceManager.tsx");
+eq("F5 folded filters flagged when non-default", /phoneFoldedActive = currencyFilter !== "all" \|\| `\$\{sortBy\}-\$\{sortOrder\}` !== "created_at-desc"/.test(m), true);
+
+// F4
+const form = src("src/components/InvoiceCreator/InvoiceFormTab.tsx");
+eq("F4 top Save hidden on phones (sticky saves)", /formStyles\.topSave/.test(form) && /\.topSave \{\n\s+display: none;|\.editingLabelPlain,\n\s+\.topSave \{\n\s+display: none;/.test(src("src/components/InvoiceCreator/InvoiceForm.module.scss")), true);
+eq("F4 sticky Save block untouched", /<div className=\{formStyles\.stickySave\}>/.test(form), true);
+const fl = src("src/pages/Freelance/Freelance.tsx");
+eq("F4 header CTA flagged on Create", /invoiceSub === "create" \? styles\.onCreate : ""/.test(fl), true);
+const flCss = src("src/pages/Freelance/Freelance.module.scss");
+eq("F4 sub-tabs one row on phones", /@media \(max-width: 600px\) \{\n\s+\.subTabBar \{\n\s+flex-wrap: nowrap;/.test(flCss), true);
+// F8 / F9
+eq("F8 touch text inputs 44px", /\.page input:not\(\[type="checkbox"\]\)[^{]*\{\n\s+min-height: 44px;/.test(flCss), true);
+eq("F9 main landmark", /<main className=\{styles\.shellContent\}>/.test(fl) && /<\/main>/.test(fl), true);
 
 if (failures > 0) {
     console.log(`\n${failures} freelancePhone check(s) FAILED`);

@@ -283,3 +283,30 @@
     overflow-x: clip;
   }
 }
+
+// ak-8kb3 (cgxj F4): the editor's first screen was all chrome on phones. The
+// invoice sub-tabs stay on one scrolling row (Sign doc wrapped to its own),
+// and on Create the header "New invoice" CTA (the form is already open) goes.
+@media (max-width: 600px) {
+  .subTabBar {
+    flex-wrap: nowrap;
+    margin-bottom: 10px;
+  }
+
+  .subTab {
+    padding-inline: 10px;
+  }
+
+  .onCreate .newInvoiceBtn {
+    display: none;
+  }
+}
+
+// ak-8kb3 (cgxj F8): text inputs were 39-41px on touch (editor, settings,
+// export dates); only selects had the 44px rule. Textareas keep their rows.
+@media (pointer: coarse) {
+  .page input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not([type="hidden"]) {
+    min-height: 44px;
+    box-sizing: border-box;
+  }
+}

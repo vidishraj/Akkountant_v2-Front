@@ -62,7 +62,7 @@ export const SignatureLibraryPanel: React.FC<LibraryProps> = ({
                                     <img src={url} alt="" className={styles.thumbImg}/>
                                 </span>
                                 <span className={styles.sigInfo}>
-                                    <span className={styles.sigName}>{sig.name}</span>
+                                    <span className={styles.sigName} title={sig.name}>{sig.name}</span>
                                     {sig.is_default && <span className={styles.defaultChip}>Default</span>}
                                 </span>
                             </button>

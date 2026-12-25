@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback, useId } from 'react';
 import { Customer } from '../../utils/interfaces';
 import { fetchCustomers } from '../../services/freelanceService';
 import styles from './CustomerDropdown.module.scss';
+import { customerLabel } from '../../utils/customerLabel';
 
 // Debounce hook
 const useDebounce = (value: string, delay: number) => {
@@ -216,7 +217,8 @@ const CustomerDropdown: React.FC<CustomerDropdownProps> = ({
                     aria-haspopup="listbox"
                     aria-expanded={isOpen}
                     aria-controls={isOpen ? listId : undefined}
-                    aria-label={selectedCustomer ? `Customer: ${selectedCustomer.name}. Change customer` : 'Select a customer'}
+                    aria-label={selectedCustomer ? `Customer: ${customerLabel(selectedCustomer).full}. Change customer` : 'Select a customer'}
+                    title={selectedCustomer ? customerLabel(selectedCustomer).full : undefined}
                     onKeyDown={(e) => {
                         if (e.key === 'ArrowDown' && !isOpen) {
                             e.preventDefault();
@@ -230,10 +232,12 @@ const CustomerDropdown: React.FC<CustomerDropdownProps> = ({
                 >
                     <span className={styles.selectedValue}>
                         {selectedCustomer ? (
-                            <span className={styles.customerInfo}>
-                                <span className={styles.customerName}>{selectedCustomer.name}</span>
-                                {selectedCustomer.company && (
-                                    <span className={styles.customerCompany}>({selectedCustomer.company})</span>
+                            // ak-8kb3 (cgxj F6): the company only when it adds something; on
+                            // phones it drops to its own line instead of "(…)" beside a cut name.
+                            <span className={`${styles.customerInfo} ${styles.triggerInfo}`}>
+                                <span className={styles.customerName}>{customerLabel(selectedCustomer).name}</span>
+                                {customerLabel(selectedCustomer).company && (
+                                    <span className={styles.customerCompany}>{customerLabel(selectedCustomer).company}</span>
                                 )}
                             </span>
                         ) : (
@@ -298,10 +302,10 @@ const CustomerDropdown: React.FC<CustomerDropdownProps> = ({
                                     onClick={() => handleCustomerSelect(customer)}
                                     ref={index === customers.length - 1 ? lastCustomerElementRef : null}
                                 >
-                                    <div className={styles.customerInfo}>
-                                        <div className={styles.customerName}>{customer.name}</div>
-                                        {customer.company && (
-                                            <div className={styles.customerCompany}>{customer.company}</div>
+                                    <div className={styles.customerInfo} title={customerLabel(customer).full}>
+                                        <div className={styles.customerName}>{customerLabel(customer).name}</div>
+                                        {customerLabel(customer).company && (
+                                            <div className={styles.customerCompany}>{customerLabel(customer).company}</div>
                                         )}
                                         <div className={styles.customerEmail}>{customer.email}</div>
                                     </div>

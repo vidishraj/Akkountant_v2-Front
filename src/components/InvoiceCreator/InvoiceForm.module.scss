@@ -889,3 +889,29 @@ $f-ok: oklch(0.80 0.13 155);
   box-sizing: border-box;
   }
 }
+
+// ak-8kb3 (cgxj F4): less chrome above the first field on phones. The plain
+// "New invoice" label and the top Save (the sticky bar saves) go; "Save as
+// template" shortens to "Template". (.stickySave itself is untouched.)
+.shortLabel {
+  display: none;
+}
+
+@media (max-width: 600px) {
+  .editingLabelPlain,
+  .topSave {
+    display: none;
+  }
+
+  .longLabel {
+    display: none;
+  }
+
+  .shortLabel {
+    display: inline;
+  }
+
+  .topBar {
+    gap: 8px;
+  }
+}

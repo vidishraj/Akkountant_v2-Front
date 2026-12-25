@@ -577,13 +577,16 @@ const InvoiceManager = ({
         return Number.isNaN(d.getTime()) ? v : d.toLocaleDateString('en-IN', {day: 'numeric', month: 'short', year: 'numeric'});
     };
     const moreActive = !!(dateFrom || dateTo || amountMin || amountMax);
+    // ak-8kb3 (cgxj F5): Sort / Currency are folded on phones; flag a non-default one there.
+    const phoneFoldedActive = currencyFilter !== "all" || `${sortBy}-${sortOrder}` !== "created_at-desc";
     // ak-adlq (5pas): these filters run in the browser over the loaded page only.
     const pageOnlyFilters = !!(moreActive || currencyFilter !== "all");
 
     return (
         <div className={ownStyles.manage} data-screen-label="Manage invoices">
             {/* ak-0und F23: Search / Status / Sort / Currency + More filters. */}
-            <div className={ownStyles.filters}>
+            {/* ak-8kb3 (cgxj F5): on phones Sort / Currency fold under More filters. */}
+            <div className={`${ownStyles.filters} ${moreFilters ? ownStyles.filtersOpen : ''}`}>
                 <div className={`field ${ownStyles.fSearch}`}>
                     <label htmlFor="mi-search">Search</label>
                     <input id="mi-search" className="input" type="text" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Invoice #, project, client…"/>
@@ -633,6 +636,7 @@ const InvoiceManager = ({
                 <button type="button" className={`btn btn-ghost ${ownStyles.btn125}`} onClick={() => setMoreFilters((v) => !v)} aria-expanded={moreFilters}>
                     <i className="ph ph-sliders-horizontal" aria-hidden/>
                     {moreFilters ? 'Fewer filters' : moreActive ? 'More filters •' : 'More filters'}
+                    {!moreFilters && !moreActive && phoneFoldedActive && <span className={ownStyles.phoneDot}> •</span>}
                 </button>
                 {hasActiveFilters && (
                     <button type="button" className={`btn btn-ghost ${ownStyles.btn125}`} onClick={clearAllFilters}>Clear</button>
@@ -742,7 +746,7 @@ const InvoiceManager = ({
                                             {renderSignedSeal(invoice)}
                                         </td>
                                         <td className={`${ownStyles.muted400} ${ownStyles.cProject}`}>{invoice.projectName || '—'}</td>
-                                        <td className={ownStyles.cClient}>{invoice.to?.name || '—'}</td>
+                                        <td className={ownStyles.cClient} title={invoice.to?.name || undefined}>{invoice.to?.name || '—'}</td>
                                         <td className={`${ownStyles.right} ${ownStyles.nowrap} ${ownStyles.cAmount}`}>
                                             {displayMoney(invoice.total, invoice.currency)}
                                         </td>

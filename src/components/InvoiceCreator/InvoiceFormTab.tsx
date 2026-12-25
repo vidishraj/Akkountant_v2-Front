@@ -667,7 +667,8 @@ const InvoiceFormTab = ({
             {/* ak-0und F11: mode switch + editing label + Save as template / Save. */}
             <div className={formStyles.topBar}>
                 {modeSwitch}
-                <span className={formStyles.editingLabel}>{editingLabel}</span>
+                {/* ak-8kb3 (cgxj F4): "New invoice" repeats the Create tab; phones hide it (Editing / Duplicating stay). */}
+                <span className={`${formStyles.editingLabel} ${!isEditMode && !duplicatingInvoiceData ? formStyles.editingLabelPlain : ''}`}>{editingLabel}</span>
                 <span className={formStyles.spacer}/>
                 {isEditMode && (
                     <button type="button" className={`btn btn-ghost ${formStyles.btn125}`} onClick={() => {setIsEditMode(false); onEditComplete?.();}} disabled={loading}>
@@ -683,11 +684,13 @@ const InvoiceFormTab = ({
                     <i className="ph ph-arrow-counter-clockwise" aria-hidden/>
                     Reset
                 </button>
-                <button type="button" className={`btn btn-secondary ${formStyles.btn125}`} onClick={() => setShowSaveTemplate(!showSaveTemplate)}>
+                <button type="button" className={`btn btn-secondary ${formStyles.btn125}`} onClick={() => setShowSaveTemplate(!showSaveTemplate)} aria-label="Save as template" title="Save as template">
                     <i className="ph ph-bookmark-simple" aria-hidden/>
-                    Save as template
+                    <span className={formStyles.longLabel}>Save as template</span>
+                    <span className={formStyles.shortLabel} aria-hidden>Template</span>
                 </button>
-                <button type="button" className={`btn btn-primary ${formStyles.btn13}`} onClick={() => { setShowErrors(true); void handleCreateOrUpdateInvoice(); }} disabled={loading}>
+                {/* ak-8kb3 (cgxj F4): phones save from the sticky bar; this one was a second "Save invoice". */}
+                <button type="button" className={`btn btn-primary ${formStyles.btn13} ${formStyles.topSave}`} onClick={() => { setShowErrors(true); void handleCreateOrUpdateInvoice(); }} disabled={loading}>
                     <i className="ph ph-floppy-disk" aria-hidden/>
                     {saveLabel}
                 </button>

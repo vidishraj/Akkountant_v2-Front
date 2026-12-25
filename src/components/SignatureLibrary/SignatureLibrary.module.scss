@@ -294,3 +294,16 @@ $warn-text: oklch(0.80 0.12 25);
   justify-content: center;
   }
 }
+
+// ak-8kb3 (cgxj F10): a long name was cut with no way to read it (a title
+// doesn't show on tap). Phones wrap it to two lines before ellipsizing.
+@media (max-width: 600px) {
+  .sigName {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+}
