@@ -3,7 +3,7 @@
 //     --outfile=node_modules/.cache/unknownCostSells.check.mjs && node node_modules/.cache/unknownCostSells.check.mjs
 import {readFileSync} from "node:fs";
 import type {RealizedPnLResponse} from "./interfaces";
-import {costSaveError, noRealizedSales, parseCost, unknownCostCount, unknownCostNote, unknownCostTrades} from "./unknownCostSells";
+import {costSaveError, knownRealizedPnL, noRealizedSales, parseCost, unknownCostCount, unknownCostNote, unknownCostTrades} from "./unknownCostSells";
 
 let failures = 0;
 const check = (label: string, ok: boolean): void => {
@@ -48,6 +48,21 @@ check("section: save disabled while saving (no double submit)", /disabled=\{savi
 const svc = read("src/services/investmentService.ts");
 check("service: PUT stocks/sells/<id>/cost {buyPrice}", /axios\.put\(`stocks\/sells\/\$\{encodeURIComponent\(String\(sellID\)\)\}\/cost`, \{buyPrice\}\)/.test(svc));
 check("hero tile notes excluded sales", /title: unknownCostNote\(unknown\)/.test(read("src/components/MSNHome/MSNHome.tsx")));
+
+// review m1-m3
+check("string numbers are coerced, not dropped", (() => { const r = unknownCostTrades({...base, unknownCostTrades: [{...sale, sellID: "9", quantity: "10.5", sellPrice: "120.25"}]} as unknown as RealizedPnLResponse); return r.length === 1 && r[0].sellID === 9 && r[0].quantity === 10.5 && r[0].sellPrice === 120.25; })());
+check("non-numeric strings still drop the row", unknownCostTrades({...base, unknownCostTrades: [{...sale, quantity: "abc"}, {...sale, sellPrice: ""}]} as unknown as RealizedPnLResponse).length === 0);
+check("string server count is coerced", unknownCostCount({...base, unknownCostTrades: [sale], unknownCostCount: "4"} as unknown as RealizedPnLResponse) === 4);
+check("all-unknown landing total is null (dash), not 0", knownRealizedPnL({...allUnknown, netRealizedPnL: 0} as RealizedPnLResponse) === null);
+check("mixed landing total is the known total", knownRealizedPnL({...allUnknown, tradeCount: 2, netRealizedPnL: 255} as RealizedPnLResponse) === 255);
+check("no sales at all keeps the server total", knownRealizedPnL({...base, netRealizedPnL: 0} as RealizedPnLResponse) === 0);
+check("not loaded is undefined (dash)", knownRealizedPnL(null) === undefined);
+{
+    const src = readFileSync("src/components/MSNHome/UnknownCostSells.tsx", "utf8");
+    check("409/404 message is also toasted before reload", /setPayload\(\{type: "error", message\}\);\s*await onSaved\(\)/.test(src));
+    const land = readFileSync("src/pages/Investments/InvestmentsLanding.tsx", "utf8");
+    check("landing tile uses knownRealizedPnL", (land.match(/knownRealizedPnL\(realized\)/g) || []).length === 2);
+}
 
 if (failures > 0) {
     console.log(`\n${failures} failure(s)`);

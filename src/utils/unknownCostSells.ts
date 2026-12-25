@@ -3,8 +3,13 @@
 // of a sell beyond the shares held). Overseer 12-25: they are listed for him
 // to fill in, and an unknown cost is NEVER shown as a 0 cost or 0 P&L.
 import type {RealizedPnLResponse, UnknownCostTrade} from "./interfaces";
+import {toUnits} from "./holdings.ts";
 
-const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+// Numbers may arrive as strings (Decimal columns); coerce, don't drop the row.
+const num = (v: unknown): number | null => {
+    const n = toUnits(v);
+    return Number.isFinite(n) ? n : null;
+};
 
 /** The unknown-cost sales of a realized-P&L read; malformed rows are skipped. */
 export function unknownCostTrades(data: RealizedPnLResponse | null | undefined): UnknownCostTrade[] {
@@ -36,6 +41,16 @@ export function unknownCostTrades(data: RealizedPnLResponse | null | undefined):
 export function unknownCostCount(data: RealizedPnLResponse | null | undefined): number {
     const n = num((data as {unknownCostCount?: unknown} | null | undefined)?.unknownCostCount);
     return n !== null && n >= 0 ? n : unknownCostTrades(data).length;
+}
+
+/**
+ * The realized total to show, or null for a dash: when every sale has an
+ * unknown cost there is no known total, and a 0 would be fake.
+ */
+export function knownRealizedPnL(data: RealizedPnLResponse | null | undefined): number | null | undefined {
+    if (!data) return undefined;
+    if (data.tradeCount === 0 && unknownCostCount(data) > 0) return null;
+    return data.netRealizedPnL;
 }
 
 /** True when there is nothing at all to show: no known AND no unknown-cost sale. */

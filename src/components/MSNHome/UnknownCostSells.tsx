@@ -45,8 +45,13 @@ const UnknownCostSells: React.FC<{sells: UnknownCostTrade[]; count: number; onSa
             const resp = (e as {response?: {status?: number; data?: {code?: string; error?: string}}}).response;
             const message = costSaveError(resp?.status, resp?.data?.code ?? resp?.data?.error);
             setError(message);
-            // A stale row (409 already known / 404 gone): reload so the list is current.
-            if (resp?.status === 409 || resp?.status === 404) await onSaved();
+            // A stale row (409 already known / 404 gone): reload so the list is
+            // current. The reload unmounts the row and its inline error, so
+            // the message is also shown as a toast.
+            if (resp?.status === 409 || resp?.status === 404) {
+                setPayload({type: "error", message});
+                await onSaved();
+            }
         } finally {
             setSaving(false);
         }

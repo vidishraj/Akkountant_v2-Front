@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useMemo, useState} from "react";
 import {FO_PNL_LABEL} from "../../utils/foPositions.ts";
-import {unknownCostCount, unknownCostNote} from "../../utils/unknownCostSells";
+import {knownRealizedPnL, unknownCostCount, unknownCostNote} from "../../utils/unknownCostSells";
 import {useAmountsHidden} from "../../contexts/PrivacyContext.tsx";
 import {useNavigate} from "react-router-dom";
 import {useMSNContext} from "../../contexts/MSNContext.tsx";
@@ -1110,8 +1110,9 @@ const InvestmentsLanding = () => {
                         </span>
                         {/* ak-71dv slice 3 (L10): "—" until loaded (was a green
                             +₹0.00), and a zero reads neutral with no sign. */}
-                        <span style={{color: moneyColorOrNeutral(realized?.netRealizedPnL, CLR_GAIN, CLR_LOSS)}}>
-                            {signedMoneyOrDash(realized?.netRealizedPnL)}
+                        <span style={{color: moneyColorOrNeutral(knownRealizedPnL(realized), CLR_GAIN, CLR_LOSS)}}>
+                            {/* ak-gatr: all sales cost-unknown means no known total, so a dash, not 0. */}
+                            {signedMoneyOrDash(knownRealizedPnL(realized))}
                         </span>
                     </div>
                     <div className={style.statusLine}>
