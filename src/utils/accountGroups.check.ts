@@ -100,6 +100,12 @@ check("unknown → unknown", amountView(null, true).unknown, true);
 // (3) null balance → the BE reason.
 check("reasons", ["no_statement", "no_total_due", "no_balance", "unexpected_sign", "no_convention", "non_inr", undefined].map(balanceReasonText),
     ["No statement yet", "Statement has no total due", "No balance on the statement", "Balance sign looks wrong", "Sign convention unknown", "Not in INR", "Balance unknown"]);
+// ak-kcfd: an account with only unverified statements comes with a null balance and this reason.
+check("unverified_statement reason", balanceReasonText("unverified_statement"), "Statement not verified yet");
+check("unverified-only row: not known, reason shown", [
+    groupAccounts({accounts: [acct({account_id: 60, balance: null, reason: "unverified_statement", verified: false, unverified_balance: -500})], total_balance: null, total_liabilities: 0, total_complete: false}).total.known,
+    accountStatusText(acct({account_id: 60, balance: null, reason: "unverified_statement", verified: false}), fmtDay),
+], [0, "Statement not verified yet"]);
 check("row with a reason shows it", accountStatusText(acct({account_id: 40, is_liability: true, kind: "credit_card", balance: null, reason: "no_total_due"}), fmtDay), "Statement has no total due");
 check("card total due wording", accountStatusText(acct({account_id: 41, is_liability: true, kind: "credit_card", balance: 900, as_of: "2026-11-20", basis: "card_total_due"}), fmtDay), "total due · statement 2026-11-20");
 

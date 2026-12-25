@@ -60,6 +60,7 @@ function reasonText(part: "accounts" | "liabilities", r: NetWorthReason, missing
         case "unexpected_sign": return `${what} with an unexpected sign`;
         case "no_convention": return `${what} with an unknown sign convention`;
         case "non_inr": return `${what} not in INR`;
+        case "unverified_statement": return `${what} with only unverified statements`;
         default: return `${what} incomplete`;
     }
 }

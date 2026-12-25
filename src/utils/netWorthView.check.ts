@@ -53,6 +53,10 @@ check("v1.2 reasons → plain words",
         liabilities: {...full.liabilities, total: null, complete: false, missing: 1, reasons: ["no_statement"]},
         accounts: {...full.accounts, total: null, complete: false, missing: 1, reasons: ["no_balance", "non_inr"]}})!.missing,
     ["1 account without a balance", "1 account not in INR", "1 card / loan without a statement yet"]);
+check("ak-kcfd: unverified_statement → plain words",
+    netWorthView({...full, net_worth: null, complete: false, oldest_as_of: null,
+        accounts: {...full.accounts, total: null, complete: false, missing: 1, reasons: ["unverified_statement"]}})!.missing,
+    ["1 account with only unverified statements"]);
 const credit = netWorthView({...full, net_worth: 1300000.5, liabilities: {total: -50000, complete: true, as_of: "2026-11-15", count: 1, missing: 0}})!;
 check("negative owed → 'In credit ₹X', a magnitude, never 'Owed −₹X'", [credit.parts[2].label, credit.parts[2].value], ["In credit (cards)", 50000]);
 check("card statement date shown next to Owed (m3: ledger format)", v.parts[2].note, "1 account · statement Sun, Nov 15, 2026");

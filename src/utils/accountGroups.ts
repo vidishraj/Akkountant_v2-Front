@@ -135,6 +135,7 @@ export function balanceReasonText(reason: string | null | undefined): string {
         case "unexpected_sign": return "Balance sign looks wrong";
         case "no_convention": return "Sign convention unknown";
         case "non_inr": return "Not in INR";
+        case "unverified_statement": return "Statement not verified yet";
         default: return "Balance unknown";
     }
 }

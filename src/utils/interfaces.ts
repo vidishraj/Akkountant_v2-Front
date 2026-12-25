@@ -93,8 +93,14 @@ export interface AccountBalance {
     balance: number | null;           // null = no evidence yet (see `reason`)
     as_of: string | null;             // ISO date (null for never_used)
     basis: "statement_closing" | "derived_sweeps" | "never_used" | "loan_owed" | "card_total_due" | string | null;
-    /** Why `balance` is null: no_statement | no_total_due | no_balance | unexpected_sign | no_convention | non_inr. */
+    /** Why `balance` is null: no_statement | no_total_due | no_balance | unexpected_sign | no_convention | non_inr | unverified_statement. */
     reason?: string | null;
+    /** BE ak-kcfd: false when the only statements with a closing are unverified (then balance is null). */
+    verified?: boolean;
+    /** BE ak-kcfd: the unverified statement's figure; never summed or shown as the balance. */
+    unverified_balance?: number | null;
+    /** BE ak-kcfd: a newer unverified statement exists but was not used (YYYY-MM-DD). */
+    newer_unverified_as_of?: string | null;
     /** BE ak-lbze2: set when the account is EXCLUDED from totals (forex card): no_statement | no_balance | non_inr_no_rate. */
     excluded_reason?: string | null;
     /** BE ak-lbze2: a converted forex row — `balance` is the INR value at TODAY's rate. */
@@ -1444,7 +1450,7 @@ export interface ReconciliationResolveResponse {
 }
 
 /** ak-lg69 GET /netWorth (contract v1.2). Totals are null unless complete. */
-export type NetWorthReason = "no_balance" | "no_statement" | "no_total_due" | "unexpected_sign" | "no_convention" | "non_inr" | string;
+export type NetWorthReason = "no_balance" | "no_statement" | "no_total_due" | "unexpected_sign" | "no_convention" | "non_inr" | "unverified_statement" | string;
 
 /** ak-r4p7 (BE ak-lbze2): an account left out of the totals (forex card without a usable balance). */
 export interface ExcludedAccount {
