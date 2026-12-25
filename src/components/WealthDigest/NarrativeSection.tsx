@@ -4,6 +4,7 @@ import {SAFE_MARKDOWN_COMPONENTS} from "../SafeMarkdown/safeMarkdown";
 import remarkGfm from "remark-gfm";
 import {stripDisclaimer} from "./formatters";
 import style from "./WealthDigest.module.scss";
+import {useMaskedText} from "../../hooks/useMaskedText";
 
 interface NarrativeSectionProps {
     text: string;
@@ -17,7 +18,8 @@ interface NarrativeSectionProps {
  */
 const NarrativeSection: React.FC<NarrativeSectionProps> = ({text: rawText}) => {
     // ak-e5a6: the header already carries the disclaimer.
-    const text = stripDisclaimer(rawText);
+    const mask = useMaskedText();
+    const text = mask(stripDisclaimer(rawText));
     const [open, setOpen] = useState(false);
     const [overflows, setOverflows] = useState(false);
     const bodyRef = useRef<HTMLDivElement | null>(null);

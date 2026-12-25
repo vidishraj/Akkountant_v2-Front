@@ -4,6 +4,7 @@ import {DigestNewsItem} from "../../services/wealthDigestService";
 import {SAFE_LINK_REL} from "../SafeMarkdown/safeMarkdownRules";
 import {newsLinkView} from "../../utils/newsLink";
 import style from "./WealthDigest.module.scss";
+import {useMaskedText} from "../../hooks/useMaskedText";
 
 interface NewsCardProps {
     item: DigestNewsItem;
@@ -17,6 +18,7 @@ const CATEGORY_ROUTES = new Set(["stocks", "mf", "nps", "epf", "ppf", "gold"]);
  * on the right when the BE provides one.
  */
 const NewsCard: React.FC<NewsCardProps> = ({item}) => {
+    const mask = useMaskedText();
     const navigate = useNavigate();
     const holdings = item.related_holdings ?? [];
     // ak-8bt3: publisher, linked to the article when the url is a plain http(s) link.
@@ -24,8 +26,8 @@ const NewsCard: React.FC<NewsCardProps> = ({item}) => {
 
     return (
         <div className={style.newsCard}>
-            <span className={style.insightCardTitle}>{item.headline}</span>
-            {item.detail && <p className={style.insightCardDetail}>{item.detail}</p>}
+            <span className={style.insightCardTitle}>{mask(item.headline)}</span>
+            {item.detail && <p className={style.insightCardDetail}>{mask(item.detail)}</p>}
             {(holdings.length > 0 || item.timestamp || link.label) && (
                 <div className={style.newsChipsRow}>
                     {holdings.map((h) => {

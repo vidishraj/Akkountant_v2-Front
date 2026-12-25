@@ -1,6 +1,7 @@
 import React from "react";
 import {DigestAction} from "../../services/wealthDigestService";
 import style from "./WealthDigest.module.scss";
+import {useMaskedText} from "../../hooks/useMaskedText";
 
 interface ActionCardProps {
     action: DigestAction;
@@ -29,6 +30,7 @@ const PRIORITY_LABEL: Record<DigestAction["priority"], string> = {
 };
 
 const ActionCard: React.FC<ActionCardProps> = ({action, done, onToggleDone, onAsk}) => {
+    const mask = useMaskedText();
     const catMeta = CATEGORY_META[action.category] ?? CATEGORY_META.other;
     return (
         <div className={`${style.insightCard} ${done ? style.insightCardDone : ""}`}>
@@ -36,7 +38,7 @@ const ActionCard: React.FC<ActionCardProps> = ({action, done, onToggleDone, onAs
                 type="button"
                 role="checkbox"
                 aria-checked={done}
-                aria-label={`Mark "${action.title}" done`}
+                aria-label={`Mark "${mask(action.title)}" done`}
                 className={`${style.actionCheckbox} ${done ? style.actionCheckboxOn : ""}`}
                 onClick={() => onToggleDone(action.id, !done)}
             >
@@ -47,14 +49,14 @@ const ActionCard: React.FC<ActionCardProps> = ({action, done, onToggleDone, onAs
                     <span
                         className={`${style.insightCardTitle} ${done ? style.insightCardTitleDone : ""}`}
                     >
-                        {action.title}
+                        {mask(action.title)}
                     </span>
                     {action.priority === "high" && (
                         <span className={`tag tag-outline ${style.priorityTag}`}>High priority</span>
                     )}
                 </div>
                 {action.detail && (
-                    <p className={style.insightCardDetail}>{action.detail}</p>
+                    <p className={style.insightCardDetail}>{mask(action.detail)}</p>
                 )}
                 <div className={style.insightCardMeta}>
                     <i className={`ph ${catMeta.icon}`} aria-hidden/>
