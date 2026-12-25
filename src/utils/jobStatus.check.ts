@@ -1,7 +1,9 @@
 // Checks for utils/jobStatus.ts (ak-4vsp). No test runner:
 //   npx esbuild src/utils/jobStatus.check.ts --bundle --platform=node --format=esm \
 //     --outfile=node_modules/.cache/jobStatus.check.mjs && node node_modules/.cache/jobStatus.check.mjs
+import {readFileSync} from "node:fs";
 import {
+    jobNameMap,
     DOMINANT_PRIORITY, STATUS_COLORS, STATUS_ORDER, deferredCount, dominantStatus,
     isTerminalRunStatus, lastNDatesIst, problemCount, runPollShouldGiveUp, runToast, statusLabel,
     successRate, summaryTotal,
@@ -68,6 +70,23 @@ const late = new Date("2026-03-13T20:00:00Z");
 check("IST today after midnight IST (still the 13th in UTC)", lastNDatesIst(1, late), ["2026-03-14"]);
 check("3 days, oldest first", lastNDatesIst(3, late), ["2026-03-12", "2026-03-13", "2026-03-14"]);
 check("90 entries, unique, last is today", (() => { const d = lastNDatesIst(90, late); return [d.length, new Set(d).size, d[89]]; })(), [90, 90, "2026-03-14"]);
+
+// ak-86w4 (fkqi F6): the BE answers a failed jobs query with 200 and no `jobs`.
+check("jobs map: undefined → {}", jobNameMap(undefined), {});
+check("jobs map: null / array / string → {}", [jobNameMap(null), jobNameMap(["a"]), jobNameMap("x")], [{}, {}, {}]);
+check("jobs map: keeps string labels, drops others", jobNameMap({a: "Daily mail scan", b: 3, c: "", d: null}), {a: "Daily mail scan"});
+
+// ak-86w4 (fkqi F28): a cancel refetches the details past the cache, and the
+// refresh id carries the same params as a normal load (it was param-less).
+{
+    const dlg = readFileSync("src/components/JobsDialogComponent/JobsDialogComponent.tsx", "utf8");
+    check("afterCancel reloads details fresh", /loadDetails\(title, cur\.view, cur\.page, true\)/.test(dlg), true);
+    check("fresh flag reaches the fetch", /fetchJobsByTitleStatus\(title, s, p, perPage, fresh\)/.test(dlg), true);
+    check("jobs map guarded in the dialog", /setAvailableJobs\(jobNameMap\(/.test(dlg), true);
+    const svc = readFileSync("src/services/jobService.ts", "utf8");
+    const fn = svc.slice(svc.indexOf("export async function fetchJobsByTitleStatus"), svc.indexOf("export async function fetchJobsByTitleStatus") + 900);
+    check("by-title-status refresh keeps its params", /withCacheCleared\(\{params\}\)/.test(fn), true);
+}
 
 if (failures > 0) {
     console.log(`\n${failures} jobStatus check(s) FAILED`);

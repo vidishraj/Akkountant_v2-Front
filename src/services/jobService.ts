@@ -172,19 +172,15 @@ export async function fetchJobsByTitleStatus(
     perPage = 10,
     clearCache = false
 ): Promise<JobDetailResponse> {
-    const params = new URLSearchParams({
-        title,
-        status,
-        page: page.toString(),
-        per_page: perPage.toString()
-    });
+    const params = {title, status, page: page.toString(), per_page: perPage.toString()};
+    // ak-86w4: the refresh carries the same params as a normal load, so its
+    // cache id names the entry a normal load filled (it used to be the
+    // param-less 'api/jobs/by-title-status-{}', so a cancel never evicted
+    // the status list it had just changed).
+    const options = withRequestId('api/jobs/by-title-status', clearCache ? withCacheCleared({params}) : {params});
 
-    const options = withRequestId('api/jobs/by-title-status', clearCache ? withCacheCleared() : {
-        params: Object.fromEntries(params),
-    });
-    
     const response = await queueRequest(() =>
-        axios.get(`jobs/by-title-status?${params}`, options)
+        axios.get('jobs/by-title-status', options)
     );
     return response.data;
 }

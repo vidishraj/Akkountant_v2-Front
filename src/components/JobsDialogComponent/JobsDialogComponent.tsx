@@ -21,6 +21,7 @@ import {
     STATUS_ORDER,
     dominantStatus,
     isTerminalRunStatus,
+    jobNameMap,
     lastNDatesIst,
     problemCount,
     RUN_LOST_MESSAGE,
@@ -186,7 +187,9 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
     const loadAvailableJobs = async () => {
         try {
             const jobsData = await fetchJobsTable(1, false, {}, 'due_date', 'desc');
-            setAvailableJobs(jobsData.jobs);
+            // ak-86w4: the BE answers a failed query with 200 and no `jobs`;
+            // undefined here crashed Object.entries in render.
+            setAvailableJobs(jobNameMap(jobsData?.jobs));
         } catch (error) {
             console.error("Error fetching available jobs:", error);
         }
@@ -200,7 +203,7 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
     }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
     /** Load a job's Details view: each status fetched, then merged. */
-    const loadDetails = async (title: string, view: DetailViewKey, page = 1) => {
+    const loadDetails = async (title: string, view: DetailViewKey, page = 1, fresh = false) => {
         setExpanded(prev => ({
             ...prev,
             [title]: {view, page, rows: [], total: 0, selected: new Set(), loading: true},
@@ -209,7 +212,7 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
             // Every page per status (the BE pages newest-first; page 1 alone hid the oldest).
             const results = await Promise.all(
                 detailView(view).statuses.map((s) => fetchStatusRows(async (p, perPage) => {
-                    const r = await fetchJobsByTitleStatus(title, s, p, perPage);
+                    const r = await fetchJobsByTitleStatus(title, s, p, perPage, fresh);
                     if (r.status !== 'success') throw new Error('non-success');
                     return {jobs: r.data.jobs, total: r.data.pagination?.total};
                 })),
@@ -268,7 +271,8 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
     const afterCancel = async (title: string) => {
         await loadJobsSummary(true);
         const cur = expanded[title];
-        if (cur) await loadDetails(title, cur.view, cur.page);
+        // ak-86w4: bypass the cache, or the cancelled rows stay Pending.
+        if (cur) await loadDetails(title, cur.view, cur.page, true);
     };
 
     const handleCancelJob = async (jobId: number, title: string) => {

@@ -110,3 +110,18 @@ export function lastNDatesIst(days: number, now: Date = new Date()): string[] {
     }
     return dates;
 }
+
+/**
+ * ak-86w4: the job-name map of the jobs table ({key: label}). The BE answers
+ * a failed query with HTTP 200 and no `jobs`; anything that is not a plain
+ * object of string labels becomes an empty map (the picker shows no jobs)
+ * instead of crashing Object.entries in render.
+ */
+export function jobNameMap(raw: unknown): Record<string, string> {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+        if (typeof v === "string" && v.trim()) out[k] = v;
+    }
+    return out;
+}
