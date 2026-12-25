@@ -15,12 +15,15 @@ interface FileSummaryProps {
     files?: FileDetails[];
     /** ak-h28x: false while the ledger total is loading or failed → "—", not 0. */
     transactionsKnown?: boolean;
+    /** ak-86w4: false while the statements load is pending or failed → "—", not 0. */
+    statementsKnown?: boolean;
 }
 
-const FileSummary: React.FC<FileSummaryProps> = ({files, transactionsKnown = true}) => {
+const FileSummary: React.FC<FileSummaryProps> = ({files, transactionsKnown = true, statementsKnown = true}) => {
     const {state} = useFileFilterContext();
     const {state: filterState} = useFilterContext();
-    const data = files ?? state.fileDetails;
+    // ak-86w4: never reduce over a non-array (a malformed response used to crash here).
+    const data = statementsKnown ? (Array.isArray(files) ? files : Array.isArray(state.fileDetails) ? state.fileDetails : []) : [];
 
     const bankCounts = data.reduce((acc: Record<string, number>, file) => {
         const bank = file.bank || "Unknown";
@@ -33,7 +36,7 @@ const FileSummary: React.FC<FileSummaryProps> = ({files, transactionsKnown = tru
             <div className={styles.total}>
                 <i className="ph ph-file-text" aria-hidden="true"/>
                 <span className={styles.totalText}>
-                    <span className={styles.totalValue}>{state.fileCount.toLocaleString("en-IN")}</span>
+                    <span className={styles.totalValue}>{statementsKnown ? state.fileCount.toLocaleString("en-IN") : "—"}</span>
                     <span className={styles.totalLabel}>Statements</span>
                 </span>
             </div>

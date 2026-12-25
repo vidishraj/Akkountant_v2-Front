@@ -72,3 +72,60 @@ export function ledgerScope(f: LedgerScopeInput): LedgerScope {
 export function shownScope(totalsKnown: boolean, loaded: LedgerScope | null, current: LedgerScope): LedgerScope {
     return totalsKnown && loaded ? loaded : current;
 }
+
+/* ── ak-86w4 (audit ak-fkqi F5): response shapes ──────────────────────────
+ * A 200 whose body is not the expected shape (an error envelope, {} from a
+ * proxy) used to be dispatched as-is: `results` undefined crashed the page
+ * in render, and missing sums rendered "₹NaN" as if it were a figure. Both
+ * readers return null for anything malformed, and the caller treats null as
+ * a failed load (the "—" + Retry state), never as zero.
+ */
+
+/** A finite amount or count; numeric strings are accepted, nothing else. */
+function figure(v: unknown): number | null {
+    if (typeof v === "number") return Number.isFinite(v) ? v : null;
+    if (typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v))) return Number(v);
+    return null;
+}
+
+export interface LedgerPage<Row> {
+    rows: Row[];
+    inSum: number;
+    outSum: number;
+    net: number;
+    totalCount: number;
+}
+
+/** /fetchTransactions → the page, or null when any figure the page shows is missing. */
+export function readLedgerPage<Row = unknown>(raw: unknown): LedgerPage<Row> | null {
+    if (!raw || typeof raw !== "object") return null;
+    const o = raw as Record<string, unknown>;
+    if (!Array.isArray(o.results)) return null;
+    const inSum = figure(o.in_sum);
+    const outSum = figure(o.out_sum);
+    const net = figure(o.net);
+    const totalCount = figure(o.total_count);
+    if (inSum === null || outSum === null || net === null || totalCount === null || totalCount < 0) return null;
+    return {rows: o.results as Row[], inSum, outSum, net, totalCount};
+}
+
+export interface FileDetailsPage<Row> {
+    rows: Row[];
+    totalCount: number;
+    /** The BE capped a bank-filtered scan: the scan cap (0 when unknown); null = complete. */
+    scanCap: number | null;
+}
+
+/** /getFileDetails → the page, or null when the list or its count is missing. */
+export function readFileDetailsPage<Row = unknown>(raw: unknown): FileDetailsPage<Row> | null {
+    if (!raw || typeof raw !== "object") return null;
+    const o = raw as Record<string, unknown>;
+    if (!Array.isArray(o.results)) return null;
+    const totalCount = figure(o.total_count);
+    if (totalCount === null || totalCount < 0) return null;
+    return {
+        rows: o.results as Row[],
+        totalCount,
+        scanCap: o.truncated === true ? (figure(o.scan_cap) ?? 0) : null,
+    };
+}

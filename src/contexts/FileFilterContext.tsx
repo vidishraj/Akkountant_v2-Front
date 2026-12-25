@@ -20,7 +20,7 @@ interface FileFilterState {
 }
 
 // Initial state
-const initialState: FileFilterState = {
+export const initialState: FileFilterState = {
     fileName: "",
     startDate: "",
     endDate: "",
@@ -48,16 +48,17 @@ type FileFilterAction =
     | { type: "SET_FILE_COUNT"; payload: number }
     | { type: "RESET_FILTERS" };
 
-const fileFilterReducer = (state: FileFilterState, action: FileFilterAction): FileFilterState => {
+export const fileFilterReducer = (state: FileFilterState, action: FileFilterAction): FileFilterState => {
     switch (action.type) {
         case "SET_FILE_NAME":
-            return {...state, fileName: action.payload};
+            // ak-86w4 (fkqi F9): a changed filter or page size goes back to page 1.
+            return {...state, fileName: action.payload, filePage: action.payload === state.fileName ? state.filePage : 0};
         case "SET_START_DATE":
-            return {...state, startDate: action.payload};
+            return {...state, startDate: action.payload, filePage: action.payload === state.startDate ? state.filePage : 0};
         case "SET_END_DATE":
-            return {...state, endDate: action.payload};
+            return {...state, endDate: action.payload, filePage: action.payload === state.endDate ? state.filePage : 0};
         case "SET_BANK":
-            return {...state, bank: action.payload};
+            return {...state, bank: action.payload, filePage: action.payload === state.bank ? state.filePage : 0};
         case "SET_FILE_PAGE":
             return {...state, filePage: action.payload};
         case "SET_FILE_DETAILS":
@@ -67,10 +68,11 @@ const fileFilterReducer = (state: FileFilterState, action: FileFilterAction): Fi
         case "SET_SORT_BY":
             return {...state, sortBy: action.payload};
         case "SET_LIMIT":
-            return {...state, limit: action.payload};
+            return {...state, limit: action.payload, filePage: action.payload === state.limit ? state.filePage : 0};
         case "RESET_FILTERS":
             return {
                 ...state, fileName: "",
+                filePage: 0,
                 startDate: "",
                 endDate: "",
                 bank: "",

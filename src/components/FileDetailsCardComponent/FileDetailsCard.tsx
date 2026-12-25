@@ -20,7 +20,10 @@ interface FileDetailsPage {
     uploadDate: string;
     statementCount: number;
     onDownload: () => void;
-    onDelete: () => void;
+    /** ak-86w4: omitted = this record can't be deleted here (button disabled, with the reason). */
+    onDelete?: () => void;
+    /** Why Delete is unavailable (shown as its title / label when onDelete is omitted). */
+    deleteUnavailable?: string;
     style?: React.CSSProperties;
     category?: string;
     status?: string;
@@ -72,7 +75,7 @@ function fmtStamp(value: string | undefined | null): string {
 
 const FileDetailsCard: React.FC<FileDetailsPage> = (props) => {
     const {
-        fileID, bank, fileName, uploadDate, statementCount, onDownload, onDelete, style,
+        fileID, bank, fileName, uploadDate, statementCount, onDownload, onDelete, deleteUnavailable, style,
         status, summary_text, has_pdf, email_date, subject, extraction_summary, reason, actions,
     } = props;
     const [deleteConfirm, setDeleteConfirm] = useState(false);
@@ -152,8 +155,9 @@ const FileDetailsCard: React.FC<FileDetailsPage> = (props) => {
                     type="button"
                     className={`btn btn-icon ${styles.iconBtn}`}
                     onClick={() => setDeleteConfirm(true)}
-                    title="Delete"
-                    aria-label={`Delete ${displayName}`}
+                    disabled={!onDelete}
+                    title={onDelete ? "Delete" : (deleteUnavailable ?? "Can't be deleted here")}
+                    aria-label={onDelete ? `Delete ${displayName}` : (deleteUnavailable ?? "Can't be deleted here")}
                 >
                     <i className="ph ph-trash" aria-hidden="true"/>
                 </button>
@@ -176,7 +180,7 @@ const FileDetailsCard: React.FC<FileDetailsPage> = (props) => {
                 onCancel={() => setDeleteConfirm(false)}
                 onConfirm={() => {
                     setDeleteConfirm(false);
-                    onDelete();
+                    onDelete?.();
                 }}
             />
         </div>

@@ -58,8 +58,8 @@ import AccountsCard from "../../components/AccountsCard/AccountsCard.tsx";
 import {useAmountsHidden} from "../../contexts/PrivacyContext.tsx";
 import useMenuKeyboard from "../../hooks/useMenuKeyboard.ts";
 import {menuAlign, type MenuAlign} from "../../utils/menuAlign.ts";
-import {fileDeletedMessage} from "../../utils/fileDeleteMessage.ts";
-import {ledgerScope, ledgerView, shownScope, UNKNOWN_FIGURE, type LedgerFetch, type LedgerScope} from "../../utils/ledgerLoad.ts";
+import {canDeleteStatement, EMAIL_STATEMENT_DELETE_UNAVAILABLE, fileDeletedMessage} from "../../utils/fileDeleteMessage.ts";
+import {ledgerScope, ledgerView, readFileDetailsPage, readLedgerPage, shownScope, UNKNOWN_FIGURE, type LedgerFetch, type LedgerScope} from "../../utils/ledgerLoad.ts";
 import {readEnumParam, withParams} from "../../utils/tabParams.ts";
 
 /**
@@ -761,6 +761,12 @@ const Transactions = () => {
     // ak-gypr: set when the BE capped a bank-filtered statements scan, so
     // the "of N" count is not presented as complete. null = not capped.
     const [fileScanCap, setFileScanCap] = useState<number | null>(null);
+    // ak-86w4 (fkqi F8/F15): the file-details load state, as for the ledger.
+    // The file context starts at [] / 0, which read as "0 Statements" and
+    // "No files found" while loading and after a failure.
+    const [filesFetch, setFilesFetch] = useState<LedgerFetch>("loading");
+    const [filesEverLoaded, setFilesEverLoaded] = useState(false);
+    const filesSeq = useRef(0);
 
     // Client-side mobile detection via resize — drops MUI's useMediaQuery.
     const [isMobile, setIsMobile] = useState<boolean>(
@@ -818,10 +824,17 @@ const Transactions = () => {
         fetchTransactions(requestBody)
             .then((result) => {
                 if (seq !== ledgerSeq.current) return;
+                // ak-86w4: a malformed 200 is a failed load, not zeros / NaN / a crash.
+                const page = readLedgerPage<Transaction>(result);
+                if (!page) {
+                    setLedgerFetch("failed");
+                    setPayload({type: "error", message: "Failed to load transactions. Please try again!"});
+                    return;
+                }
                 dispatch({
                     type: "SET_TRANSACTIONS",
                     payload: {
-                        transaction: result.results,
+                        transaction: page.rows,
                         // ak-5rg0 (ak-p3id companion): bind to BE's
                         // canonical positive-magnitude fields instead
                         // of the legacy signed credit_sum/debit_sum.
@@ -830,14 +843,14 @@ const Transactions = () => {
                         // credit_sum was signed-negative; the BE now
                         // emits `in_sum` (≥ 0), `out_sum` (≥ 0), and
                         // a signed `net = in_sum - out_sum`.
-                        credits: result.in_sum,
-                        debits: result.out_sum,
-                        net: result.net,
+                        credits: page.inSum,
+                        debits: page.outSum,
+                        net: page.net,
                         // ak-ops3: own transfers the BE left out of the three above.
                         transfers: readTransferTotals(result),
                     },
                 });
-                dispatch({type: "SET_TRANSACTION_COUNT", payload: result.total_count});
+                dispatch({type: "SET_TRANSACTION_COUNT", payload: page.totalCount});
                 setLedgerFetch("ready");
                 setLedgerEverLoaded(true);
                 setLoadedScope(requestScope);
@@ -880,13 +893,29 @@ const Transactions = () => {
             },
         };
 
+        // ak-86w4: only the latest request settles the view, and a malformed
+        // 200 is a failed load (it used to crash the page on `results`).
+        const seq = ++filesSeq.current;
+        setFilesFetch("loading");
         fetchFileDetails(requestBody)
             .then((result) => {
-                fileDispatch({type: "SET_FILE_DETAILS", payload: result.results});
-                fileDispatch({type: "SET_FILE_COUNT", payload: result.total_count});
-                setFileScanCap(result.truncated ? (result.scan_cap ?? 0) : null);
+                if (seq !== filesSeq.current) return;
+                const page = readFileDetailsPage<FileDetails>(result);
+                if (!page) {
+                    setFilesFetch("failed");
+                    setFileScanCap(null);
+                    setPayload({type: "error", message: "Failed to fetch file details. Please try again!"});
+                    return;
+                }
+                fileDispatch({type: "SET_FILE_DETAILS", payload: page.rows});
+                fileDispatch({type: "SET_FILE_COUNT", payload: page.totalCount});
+                setFileScanCap(page.scanCap);
+                setFilesFetch("ready");
+                setFilesEverLoaded(true);
             })
             .catch(() => {
+                if (seq !== filesSeq.current) return;
+                setFilesFetch("failed");
                 setFileScanCap(null);
                 setPayload({
                     type: "error",
@@ -998,6 +1027,8 @@ const Transactions = () => {
     // ak-h28x: not loaded yet / failed → "—", never the context's initial zeros.
     const ledger = ledgerView(ledgerFetch, ledgerEverLoaded);
     const known = ledger.totalsKnown;
+    // ak-86w4: the Statements view, by the same rules as the ledger.
+    const statementsLoad = ledgerView(filesFetch, filesEverLoaded);
     // ak-ops3: "Own transfers excluded · ₹X in / ₹Y out" (null = none / not reported).
     const transfersNote = transfersExcludedText(state.transactions.transfers ?? null, formatCurrency);
 
@@ -1402,14 +1433,29 @@ const Transactions = () => {
                 setDrawerState={() => setSidebarOpen(true)}
                 apply={refreshFileDetails}
             />
-            <FileSummary files={filteredFiles} transactionsKnown={known}/>
+            <FileSummary files={filteredFiles} transactionsKnown={known} statementsKnown={statementsLoad.totalsKnown}/>
             <StatementAttentionPanel
                 attention={statementAttention}
                 busyIds={retrying}
                 onRetry={retryStatement}
                 onRequestPassword={() => openPasswords()}
             />
-            {filteredFiles.length === 0 ? (
+            {statementsLoad.body === "loading" ? (
+                <div className={style.emptyPanel} role="status">
+                    <span className={style.emptyPrimary}>Loading statements…</span>
+                </div>
+            ) : statementsLoad.body === "failed" ? (
+                <div className={style.emptyPanel} role="alert">
+                    <span className={style.emptyPrimary}>Couldn't load statements</span>
+                    <span className={style.emptySub}>
+                        Counts and cards are hidden until they load. Check your connection and retry.
+                    </span>
+                    <button type="button" className="btn btn-secondary" onClick={refreshFileDetails}>
+                        <i className="ph ph-arrow-clockwise" aria-hidden="true"/>
+                        Retry
+                    </button>
+                </div>
+            ) : filteredFiles.length === 0 ? (
                 <div className={style.emptyPanel}>
                     <span className={style.emptyPrimary}>No files found</span>
                     <span className={style.emptySub}>
@@ -1471,7 +1517,8 @@ const Transactions = () => {
                                             setPayload({type: "error", message: "Error downloading file"});
                                         });
                                 }}
-                                onDelete={() => {
+                                deleteUnavailable={EMAIL_STATEMENT_DELETE_UNAVAILABLE}
+                                onDelete={!canDeleteStatement(file.fileID) ? undefined : () => {
                                     deleteFile(file.fileID)
                                         .then((r) => {
                                             if (r.status === 200) {
@@ -1493,13 +1540,13 @@ const Transactions = () => {
                     })}
                 </div>
             )}
-            <NocturnePager
+            {statementsLoad.totalsKnown && <NocturnePager
                 page={fileState.filePage}
                 count={fileState.fileCount}
                 rowsPerPage={fileState.limit}
                 onPageChange={(p) => fileDispatch({type: "SET_FILE_PAGE", payload: p})}
                 onRowsPerPageChange={(r) => fileDispatch({type: "SET_LIMIT", payload: r})}
-            />
+            />}
             {fileScanCap !== null && (
                 <p className={style.pagerNote} role="status">
                     <i className="ph ph-info" aria-hidden="true"/>

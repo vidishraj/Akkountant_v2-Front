@@ -46,7 +46,7 @@ interface FilterState {
 }
 
 // Initial state
-const initialState: FilterState = {
+export const initialState: FilterState = {
     searchTerm: "",
     startDate: "",
     endDate: "",
@@ -79,23 +79,26 @@ type FilterAction =
     | { type: "APPLY" }
     | { type: "RESET_FILTERS" };
 
-const filterReducer = (state: FilterState, action: FilterAction): FilterState => {
+export const filterReducer = (state: FilterState, action: FilterAction): FilterState => {
     switch (action.type) {
+        // ak-86w4 (fkqi F9): a changed filter or page size goes back to the
+        // first page; page 5 of the old scope can be past the end of the new
+        // one (an empty list beside non-zero totals). Same value = no reset.
         case "SET_SEARCH_TERM":
-            return {...state, searchTerm: action.payload};
+            return {...state, searchTerm: action.payload, page: action.payload === state.searchTerm ? state.page : 0};
         // ak-0ziu: a hand-picked date (or a calendar day) is no longer "the
         // month", so the Month select and the period label stop claiming it.
         // The Month handler sets the dates first, then the month.
         case "SET_START_DATE":
-            return {...state, startDate: action.payload, month: action.payload === state.startDate ? state.month : ""};
+            return action.payload === state.startDate ? state : {...state, startDate: action.payload, month: "", page: 0};
         case "SET_END_DATE":
-            return {...state, endDate: action.payload, month: action.payload === state.endDate ? state.month : ""};
+            return action.payload === state.endDate ? state : {...state, endDate: action.payload, month: "", page: 0};
         case "SET_BANK":
-            return {...state, bank: action.payload};
+            return {...state, bank: action.payload, page: action.payload === state.bank ? state.page : 0};
         case "SET_SOURCE":
-            return {...state, source: action.payload};
+            return {...state, source: action.payload, page: action.payload === state.source ? state.page : 0};
         case "SET_MONTH":
-            return {...state, month: action.payload};
+            return {...state, month: action.payload, page: action.payload === state.month ? state.page : 0};
         case "SET_PAGE":
             return {...state, page: action.payload};
         case "SET_TRANSACTIONS":
@@ -105,7 +108,7 @@ const filterReducer = (state: FilterState, action: FilterAction): FilterState =>
         case "SET_SORT_BY":
             return {...state, sortBy: action.payload};
         case "SET_LIMIT":
-            return {...state, limit: action.payload};
+            return {...state, limit: action.payload, page: action.payload === state.limit ? state.page : 0};
         case "RESET_FILTERS":
             return {
                 ...state,
