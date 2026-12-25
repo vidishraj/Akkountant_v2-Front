@@ -48,7 +48,12 @@ const pill = block(".assistantPill");
 check("pills icon-only ≤1440px with the Kite chip", iconOnly(mq(pill, 1440), ".header:has(.kiteReconnectPill)"));
 check("pills icon-only ≤1600px with the Kite chip and the Ask input",
     iconOnly(mq(pill, 1600), ".header:has(.kiteReconnectPill):has(.agentInputHost)"));
-check("ak-dxx5 rule (Ask input alone, ≤1400px) unchanged", iconOnly(mq(pill, 1400), ".header:has(.agentInputHost)"));
+check("ak-dxx5 rule (Ask input alone) icon-only ≤1400px", iconOnly(mq(pill, 1400), ".header:has(.agentInputHost)"));
+// n1: the input is display:none below 1320 but still matches :has(), so the
+// dxx5 rule must start where the input shows, or labels go for nothing.
+check("n1 dxx5 rule starts at the input's 1320px (labels kept at 1241-1319)",
+    /@media \(min-width: 1320px\) and \(max-width: 1400px\) \{\s*\.header:has\(\.agentInputHost\) & span/.test(pill));
+check("n1 no bare ≤1400px input rule left", !/@media \(max-width: 1400px\) \{\s*\.header:has\(\.agentInputHost\)/.test(pill));
 
 const tsx = readFileSync("src/components/Header/Header.tsx", "utf8");
 check("Kite chip class is the one the :has() guards name", /className=\{styles\.kiteReconnectPill\}/.test(tsx));

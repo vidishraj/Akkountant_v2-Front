@@ -240,8 +240,10 @@
     /* ak-dxx5: just above the collapse, the Investments Ask input shared the
      * row with both labelled pills and was squeezed to 15-75px (1241-1280).
      * When the input is present, the pills go icon-only up to 1400px so the
-     * input keeps a usable width. Other pages keep their labels. */
-    @media (max-width: 1400px) {
+     * input keeps a usable width. Other pages keep their labels.
+     * ak-95hg n1: only while the input is shown (from 1320px); below that it
+     * is display:none but still matches :has(), and labels fit there. */
+    @media (min-width: 1320px) and (max-width: 1400px) {
         .header:has(.agentInputHost) & span {
             display: none;
         }
