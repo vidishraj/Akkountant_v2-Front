@@ -154,7 +154,6 @@ const LONG_ENDPOINTS = [
     /(^|\/)processJobEmails/,
     /(^|\/)readEmails(?!\/status)/,
     /(^|\/)readStatements/,
-    /(^|\/)job-scanner\/(scan|gmail-refresh)/,
     /(^|\/)kite\/sync-holdings/,
     /(^|\/)freelance\/invoices\/pdf/,
     /(^|\/)freelance\/invoices\/[^/?]+\/sign/,
