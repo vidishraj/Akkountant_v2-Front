@@ -1,0 +1,38 @@
+// ak-alg5 H7: side-card loading / failed body.
+.skeleton {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    span {
+        display: block;
+        height: 12px;
+        border-radius: 6px;
+        background-color: color-mix(in srgb, var(--color-text) 6%, transparent);
+        animation: cardSkel 1.4s ease-in-out infinite;
+    }
+    span:first-child { height: 20px; width: 55%; }
+    span:last-child { width: 80%; }
+    @media (prefers-reduced-motion: reduce) {
+        span { animation: none; }
+    }
+}
+
+@keyframes cardSkel {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+}
+
+.error {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    font-size: 12px;
+    color: var(--color-neutral-400);
+}
+
+.retry {
+    min-height: 44px;
+    padding: 0 12px;
+    font-size: 13px;
+}

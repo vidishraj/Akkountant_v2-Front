@@ -6,6 +6,7 @@ import {buildAttentionItems, digestStaleSinceLabel as formatDigestStaleSince, HO
 import {useDataFreshness} from "../../services/freshnessStore.ts";
 import {useKite} from "../../contexts/KiteContext.tsx";
 import {useWealthDigest} from "../../contexts/WealthDigestContext.tsx";
+import {DIGEST_AREA_SUB, homeDigestState} from "../../utils/homeDigestState.ts";
 import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext.tsx";
 import {fetchFreelanceDashboard} from "../../services/freelanceService.ts";
 import {fetchTransactions} from "../../services/transactionService.ts";
@@ -130,7 +131,9 @@ const money = (v: number, hide: boolean, compact = false): string => {
 const Home = () => {
     const navigate = useNavigate();
     const {state: kiteState} = useKite();
-    const {digest} = useWealthDigest();
+    const {digest, loading: digestLoading, error: digestError, refresh: refreshDigest} = useWealthDigest();
+    // ak-alg5 H6: loading and a failed load are not "no digest yet".
+    const digestView = homeDigestState(!!digest, digestLoading, digestError?.code ?? null);
     const {setCommand} = useAgentChatBridge();
 
     // ak-glom: app-wide, persistent (contexts/PrivacyContext); was page-local.
@@ -514,8 +517,9 @@ const Home = () => {
         {
             icon: "ph-newspaper",
             label: "Wealth Digest",
-            sub: digestStale ? `Stale — task failing${digestStaleSinceLabel ? ` since ${digestStaleSinceLabel}` : ""}` : "Latest digest ready",
-            subColor: digestStale ? CLR_LOSS : "var(--color-neutral-500)",
+            sub: digestView !== "ready" ? DIGEST_AREA_SUB[digestView]
+                : digestStale ? `Stale — task failing${digestStaleSinceLabel ? ` since ${digestStaleSinceLabel}` : ""}` : "Latest digest ready",
+            subColor: (digestView === "ready" && digestStale) || digestView === "error" ? CLR_LOSS : "var(--color-neutral-500)",
             href: "/wealth-digest",
         },
         {
@@ -915,8 +919,19 @@ const Home = () => {
                                 </span>
                             )}
                         </div>
-                        <div className={style.digestPanel}>
-                            {pulseLede ? (
+                        <div className={style.digestPanel} aria-busy={digestView === "loading" || undefined}>
+                            {digestView === "loading" ? (
+                                <div className={style.digestSkeleton} aria-label="Loading your Wealth Digest">
+                                    <span/><span/><span/>
+                                </div>
+                            ) : digestView === "error" ? (
+                                <p className={style.digestPulseEmpty} role="alert">
+                                    Couldn't load your Wealth Digest.{" "}
+                                    <button type="button" className={`btn btn-ghost ${style.digestRetry}`} onClick={() => void refreshDigest()}>
+                                        Retry
+                                    </button>
+                                </p>
+                            ) : pulseLede ? (
                                 <p className={style.digestPulse}>
                                     <span className={style.digestPulseLabel}>Portfolio pulse.</span>{" "}
                                     {hide ? maskAmountsInText(pulseLede) : pulseLede}
@@ -927,40 +942,42 @@ const Home = () => {
                                     day when the scheduler is healthy.
                                 </p>
                             )}
-                            <div className={style.digestCardsRow}>
-                                <div className={style.digestCard}>
-                                    <span className={style.digestCardKicker}>
-                                        Top action
-                                        {topAction?.priority && (
-                                            <span className="tag tag-outline" style={{fontSize: "max(9.5px, var(--touch-text-floor, 0px))", padding: "0 6px"}}>
-                                                {topAction.priority.replace(/^./, (c) => c.toUpperCase())}
-                                            </span>
+                            {digestView === "ready" && (
+                                <div className={style.digestCardsRow}>
+                                    <div className={style.digestCard}>
+                                        <span className={style.digestCardKicker}>
+                                            Top action
+                                            {topAction?.priority && (
+                                                <span className="tag tag-outline" style={{fontSize: "max(9.5px, var(--touch-text-floor, 0px))", padding: "0 6px"}}>
+                                                    {topAction.priority.replace(/^./, (c) => c.toUpperCase())}
+                                                </span>
+                                            )}
+                                        </span>
+                                        <span className={style.digestCardTitle}>
+                                            {topAction?.title ? (hide ? maskAmountsInText(topAction.title) : topAction.title) : "No action pending"}
+                                        </span>
+                                        {topAction?.detail && (
+                                            <span className={style.digestCardDetail}>{hide ? maskAmountsInText(topAction.detail) : topAction.detail}</span>
                                         )}
-                                    </span>
-                                    <span className={style.digestCardTitle}>
-                                        {topAction?.title ? (hide ? maskAmountsInText(topAction.title) : topAction.title) : "No action pending"}
-                                    </span>
-                                    {topAction?.detail && (
-                                        <span className={style.digestCardDetail}>{hide ? maskAmountsInText(topAction.detail) : topAction.detail}</span>
-                                    )}
-                                </div>
-                                <div className={style.digestCard}>
-                                    <span className={style.digestCardKicker}>
-                                        Watch
-                                        {topWatch?.severity && (
-                                            <span style={{color: topWatch.severity === "critical" ? CLR_LOSS : topWatch.severity === "warning" ? CLR_WARN : "var(--color-neutral-400)", letterSpacing: "0.08em"}}>
-                                                {topWatch.severity.replace(/^./, (c) => c.toUpperCase())}
-                                            </span>
+                                    </div>
+                                    <div className={style.digestCard}>
+                                        <span className={style.digestCardKicker}>
+                                            Watch
+                                            {topWatch?.severity && (
+                                                <span style={{color: topWatch.severity === "critical" ? CLR_LOSS : topWatch.severity === "warning" ? CLR_WARN : "var(--color-neutral-400)", letterSpacing: "0.08em"}}>
+                                                    {topWatch.severity.replace(/^./, (c) => c.toUpperCase())}
+                                                </span>
+                                            )}
+                                        </span>
+                                        <span className={style.digestCardTitle}>
+                                            {topWatch?.title ? (hide ? maskAmountsInText(topWatch.title) : topWatch.title) : "Nothing to watch"}
+                                        </span>
+                                        {topWatch?.detail && (
+                                            <span className={style.digestCardDetail}>{hide ? maskAmountsInText(topWatch.detail) : topWatch.detail}</span>
                                         )}
-                                    </span>
-                                    <span className={style.digestCardTitle}>
-                                        {topWatch?.title ? (hide ? maskAmountsInText(topWatch.title) : topWatch.title) : "Nothing to watch"}
-                                    </span>
-                                    {topWatch?.detail && (
-                                        <span className={style.digestCardDetail}>{hide ? maskAmountsInText(topWatch.detail) : topWatch.detail}</span>
-                                    )}
+                                    </div>
                                 </div>
-                            </div>
+                            )}
                             <div className={style.digestCta}>
                                 <a
                                     href="/wealth-digest"
@@ -974,10 +991,12 @@ const Home = () => {
                                     Open full digest
                                     <i className="ph ph-arrow-right"/>
                                 </a>
-                                <span className={style.digestCtaSummary}>
-                                    {(digest?.actions?.length || 0)} actions ·{" "}
-                                    {(digest?.watch_items?.length || 0)} watch items
-                                </span>
+                                {digestView === "ready" && (
+                                    <span className={style.digestCtaSummary}>
+                                        {(digest?.actions?.length || 0)} actions ·{" "}
+                                        {(digest?.watch_items?.length || 0)} watch items
+                                    </span>
+                                )}
                             </div>
                         </div>
 
@@ -1031,9 +1050,9 @@ const Home = () => {
                     <aside className={style.rightRail}>
                         {/* ak-ops3: real balances (BOI SB + sweep deposits), liabilities apart. */}
                         {/* ak-glom (BE ak-lg69): net worth (complete-only) + review hub. */}
-                        <NetWorthCard/>
+                        <NetWorthCard reloadKey={reloadTick}/>
                         <ReviewHub/>
-                        <AccountsCard hidden={hide}/>
+                        <AccountsCard hidden={hide} reloadKey={reloadTick}/>
                         <span className={style.railKicker}>Quick start</span>
                         <div className={style.quickGrid}>
                             {quickStart.map((q) => (

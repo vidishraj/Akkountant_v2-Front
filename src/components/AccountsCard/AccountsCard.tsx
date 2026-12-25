@@ -7,6 +7,7 @@ import {formatCurrency} from "../WealthDigest/formatters.ts";
 import type {AccountBalance} from "../../utils/interfaces.ts";
 import styles from "./AccountsCard.module.scss";
 import {splitAccountLabel} from "../../utils/accountLabel.ts";
+import CardLoadState from "../CardLoadState/CardLoadState.tsx";
 
 /**
  * ak-ops3 (BE ak-qzro GET /accountBalances): the real balance per account.
@@ -27,7 +28,8 @@ import {splitAccountLabel} from "../../utils/accountLabel.ts";
  * - A missing balance is "—", never ₹0.
  * - No design exists for this card (2026-11-24 export has none); it follows
  *   the Transactions side-card idiom on Nocturne tokens.
- * - Renders nothing until the endpoint answers (a BE without ak-qzro → no card).
+ * - A skeleton until the endpoint answers, "Couldn't load · Retry" if it fails
+ *   (ak-alg5 H7); it re-reads on Home's reloadKey.
  */
 
 type Phase = "loading" | "ready" | "unavailable";
@@ -57,13 +59,16 @@ interface Props {
     hidden?: boolean;
     /** Extra class for the outer card (placement spacing). */
     className?: string;
+    /** Bump to re-read the balances (Home's reload after an Assistant write). */
+    reloadKey?: number;
 }
 
 const MASK = "••••";
 
-const AccountsCard: React.FC<Props> = ({hidden = false, className}) => {
+const AccountsCard: React.FC<Props> = ({hidden = false, className, reloadKey = 0}) => {
     const [phase, setPhase] = useState<Phase>("loading");
     const [data, setData] = useState<GroupedAccounts | null>(null);
+    const [attempt, setAttempt] = useState(0);
 
     useEffect(() => {
         let live = true;
@@ -74,14 +79,32 @@ const AccountsCard: React.FC<Props> = ({hidden = false, className}) => {
                 setPhase("ready");
             })
             .catch(() => {
-                if (live) setPhase("unavailable");
+                if (!live) return;
+                // ak-alg5 review n1: a failed refresh keeps the balances already shown.
+                setPhase((p) => (p === "ready" ? "ready" : "unavailable"));
             });
         return () => {
             live = false;
         };
-    }, []);
+    }, [reloadKey, attempt]);
 
-    if (phase !== "ready" || !data) return null;
+    if (phase !== "ready" || !data) {
+        return (
+            <section className={`${styles.card} ${className ?? ""}`} aria-label="Accounts" aria-busy={phase === "loading" || undefined}>
+                <div className={styles.head}>
+                    <h5 className={styles.title}>Accounts</h5>
+                </div>
+                <CardLoadState
+                    phase={phase === "loading" ? "loading" : "error"}
+                    what="account balances"
+                    onRetry={() => {
+                        setPhase("loading");
+                        setAttempt((a) => a + 1);
+                    }}
+                />
+            </section>
+        );
+    }
 
     const money = (v: number | null): string => (hidden ? MASK : v === null ? "—" : `₹${formatCurrency(v)}`);
     // ak-r4p7: liabilities are amounts OWED (below zero reads "₹X in credit");

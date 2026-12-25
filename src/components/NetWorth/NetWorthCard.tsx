@@ -8,6 +8,7 @@ import {formatCurrency, isMoneyMasked} from "../WealthDigest/formatters.ts";
 import styles from "./NetWorthCard.module.scss";
 import {useAmountsHidden} from "../../contexts/PrivacyContext.tsx";
 import type {NetWorthResponse} from "../../utils/interfaces.ts";
+import CardLoadState from "../CardLoadState/CardLoadState.tsx";
 
 /**
  * ak-glom (BE ak-lg69): Home "Net worth" card and the review hub.
@@ -20,8 +21,8 @@ import type {NetWorthResponse} from "../../utils/interfaces.ts";
  *   switch masks it; no sign while masked (direction would leak).
  * - No design exists for this card; it follows the Home right-rail card idiom
  *   on Nocturne tokens.
- * - Each card renders nothing until its endpoint answers (a BE without
- *   ak-lg69 → no card).
+ * - Net worth shows a skeleton until its endpoint answers and "Couldn't load
+ *   · Retry" if it fails (ak-alg5 H7); it re-reads on Home's reloadKey.
  */
 
 const money = (v: number | null): string => {
@@ -30,11 +31,13 @@ const money = (v: number | null): string => {
     return `${v < 0 ? "−" : ""}₹${formatCurrency(Math.abs(v))}`;
 };
 
-export const NetWorthCard: React.FC = () => {
+export const NetWorthCard: React.FC<{reloadKey?: number}> = ({reloadKey = 0}) => {
     // ak-glom (m2): derive the view at render so the Hide amounts switch
     // (no remount) re-labels liabilities neutrally.
     const {amountsHidden} = useAmountsHidden();
     const [raw, setRaw] = useState<NetWorthResponse | null>(null);
+    const [phase, setPhase] = useState<"loading" | "ready" | "error">("loading");
+    const [attempt, setAttempt] = useState(0);
     const view: NetWorthView | null = netWorthView(raw, {hidden: amountsHidden});
 
     useEffect(() => {
@@ -44,10 +47,15 @@ export const NetWorthCard: React.FC = () => {
             const my = ++seq;
             fetchNetWorth()
                 .then((res) => {
-                    if (live && my === seq) setRaw(res);
+                    if (live && my === seq) {
+                        setRaw(res);
+                        setPhase("ready");
+                    }
                 })
                 .catch(() => {
-                    if (live && my === seq) setRaw(null);
+                    // ak-alg5 review n1: a failed refresh keeps the figures already
+                    // shown (as Jobs / Visitors do); only a first load fails to the error.
+                    if (live && my === seq) setPhase((p) => (p === "ready" ? "ready" : "error"));
                 });
         };
         load();
@@ -58,9 +66,24 @@ export const NetWorthCard: React.FC = () => {
             live = false;
             off();
         };
-    }, []);
+    }, [reloadKey, attempt]);
 
-    if (!view) return null;
+    if (!view) {
+        // A 200 the view can't read is a failed load too.
+        return (
+            <section className={styles.card} aria-label="Net worth" aria-busy={phase === "loading" || undefined}>
+                <h5 className={styles.title}>Net worth</h5>
+                <CardLoadState
+                    phase={phase === "loading" ? "loading" : "error"}
+                    what="net worth"
+                    onRetry={() => {
+                        setPhase("loading");
+                        setAttempt((a) => a + 1);
+                    }}
+                />
+            </section>
+        );
+    }
     const asOf = view.asOf ? formatLedgerDay(view.asOf) ?? view.asOf : null;
 
     return (
