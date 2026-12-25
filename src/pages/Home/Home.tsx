@@ -26,6 +26,7 @@ import {fetchUserSecurities} from "../../services/investmentService.ts";
 import type {FreelanceDashboard, FreelanceEarning, Transaction} from "../../utils/interfaces.ts";
 import {isOwnTransfer, TXN_NEUTRAL_COLOR, txnAmountText, txnDisplay} from "../../utils/txnDirection.ts";
 import {readTransferTotals, TransferTotals, transfersExcludedText} from "../../utils/transferTotals.ts";
+import {LedgerTotals, ledgerUnknownNote, readLedgerTotals} from "../../utils/ledgerTotals.ts";
 import AccountsCard from "../../components/AccountsCard/AccountsCard.tsx";
 // ak-3qom: Hide amounts also covers the Wealth Digest free text.
 import {maskAmountsInText} from "../../utils/maskAmounts.ts";
@@ -139,9 +140,9 @@ const Home = () => {
     // negative magnitude of inflows, so the FE-side subtraction
     // flipped the sign — "+In > Out" rendered as negative. Now
     // CONSUMEd verbatim from BE.
-    const [ledgerIn, setLedgerIn] = useState<number>(0);
-    const [ledgerOut, setLedgerOut] = useState<number>(0);
-    const [ledgerNetFromBe, setLedgerNetFromBe] = useState<number>(0);
+    // ak-beju (ak-alg5 H1): null = not loaded / unreadable, never a fake ₹0.
+    const [ledger, setLedger] = useState<LedgerTotals | null>(null);
+    const [ledgerFailed, setLedgerFailed] = useState<boolean>(false);
     // ak-ops3: own-account transfers the BE left out of In/Out (null = not reported).
     const [ledgerTransfers, setLedgerTransfers] = useState<TransferTotals | null>(null);
     // ak-52lq: all-asset trend (was stocks-only beside an all-asset hero);
@@ -192,17 +193,16 @@ const Home = () => {
                 // ak-5rg0: CONSUME ak-p3id canonical fields verbatim.
                 // No FE-side subtraction / sign-flip; the BE's `net`
                 // is already `in_sum - out_sum` with the correct sign.
-                setLedgerIn(Number(res.in_sum) || 0);
-                setLedgerOut(Number(res.out_sum) || 0);
-                setLedgerNetFromBe(Number(res.net) || 0);
+                const totals = readLedgerTotals(res);
+                setLedger(totals);
+                setLedgerFailed(totals === null);
                 setLedgerTransfers(readTransferTotals(res));
             })
             .catch(() => {
                 if (!cancelled) {
                     setRecentTx([]);
-                    setLedgerIn(0);
-                    setLedgerOut(0);
-                    setLedgerNetFromBe(0);
+                    setLedger(null);
+                    setLedgerFailed(true);
                     setLedgerTransfers(null);
                 }
             });
@@ -490,7 +490,7 @@ const Home = () => {
     // `net = in_sum - out_sum` field directly, no FE re-derivation.
     // Keeps CLAUDE.md money-math invariant: "No FE-side math on
     // these fields — CONSUME verbatim from BE."
-    const ledgerNet = ledgerNetFromBe;
+    const ledgerNet = ledger?.net ?? null;
 
     const quickStart = [
         {icon: "ph-file-plus", label: "Create invoice", sub: "Freelance", href: "/freelance"},
@@ -861,14 +861,18 @@ const Home = () => {
                         <span className={style.kpiKicker}>Ledger net · all accounts</span>
                         <span
                             className={style.kpiValue}
-                            style={{color: moneyColor(ledgerNet, CLR_GAIN, CLR_LOSS)}}
+                            style={ledgerNet === null ? undefined : {color: moneyColor(ledgerNet, CLR_GAIN, CLR_LOSS)}}
                         >
-                            {hide
-                                ? MASK
-                                : `${signedMoney(ledgerNet, {compact: true})}`}
+                            {ledgerNet === null
+                                ? "—"
+                                : hide
+                                    ? MASK
+                                    : `${signedMoney(ledgerNet, {compact: true})}`}
                         </span>
                         <span className={style.kpiSub}>
-                            In {money(ledgerIn, hide, true)} · Out {money(ledgerOut, hide, true)}
+                            {ledger === null
+                                ? ledgerUnknownNote(ledgerFailed)
+                                : `In ${money(ledger.in, hide, true)} · Out ${money(ledger.out, hide, true)}`}
                         </span>
                         {!hide && transfersExcludedText(ledgerTransfers, formatCompact) && (
                             <span className={style.kpiSub}>
