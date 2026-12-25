@@ -7,6 +7,7 @@ import {uploadFile} from "../../services/investmentService.ts";
 import {requestCacheId} from "../../utils/requestCacheId.ts";
 import {uploadRefusalMessage} from "../../utils/uploadRefusal.ts";
 import styles from "./FileUpload.module.scss";
+import {uploadResultMessage, uploadReviewNotes, type UploadDetails} from "../../utils/uploadResult";
 
 /**
  * ak-qjdw: "Upload <asset> statement" dialog per Akkountant Redesign.dc.html
@@ -39,25 +40,6 @@ const ACCEPT_TYPES = new Set([
 ]);
 const ACCEPT_EXT = /\.(pdf|csv|txt|xlsx)$/i;
 const isAccepted = (f: File): boolean => ACCEPT_TYPES.has(f.type) || ACCEPT_EXT.test(f.name);
-
-/** `Details` of the /uploadSecuritiesFile response (equity vs F&O tradebook). */
-interface UploadDetails {
-    inserted?: number | {buy?: number; sold?: number};
-    total_rows?: number;
-    duplicates?: number;
-    skipped?: number;
-}
-
-/** Same result wording the old dialog produced from response.data.Details. */
-function resultMessage(details: UploadDetails | undefined): string {
-    if (details?.inserted && typeof details.inserted === "object") {
-        return `File read successfully. Bought ${details.inserted.buy ?? 0} Sold ${details.inserted.sold ?? 0}`;
-    }
-    if (details?.total_rows !== undefined) {
-        return `File read successfully. Inserted ${details.inserted ?? 0}, Duplicates ${details.duplicates ?? 0}, Skipped ${details.skipped ?? 0}`;
-    }
-    return "File uploaded successfully.";
-}
 
 type Phase = "idle" | "busy" | "done" | "error";
 
@@ -133,10 +115,12 @@ const FileUploadDialog: React.FC<FileUploadProps> = ({open, onClose, asset}) => 
             const response = (await uploadFile(file, {serviceType: service})) as unknown as {
                 data?: {Details?: UploadDetails};
             };
-            const message = resultMessage(response?.data?.Details);
+            const details = response?.data?.Details;
+            const message = uploadResultMessage(details);
             setResult(message);
             setPhase("done");
-            setPayload({type: "success", message});
+            // ak-gatr: sales stored with an unknown cost need his review.
+            setPayload({type: uploadReviewNotes(details).length ? "warning" : "success", message});
             // ak-4wg4 review M1: the hand-built key had literal backslashes and
             // never matched; use the same id the service caches under.
             void axios.storage.remove(requestCacheId("fetchUserSecurities", {serviceType: service}));
