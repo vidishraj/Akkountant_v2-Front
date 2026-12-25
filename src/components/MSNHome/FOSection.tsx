@@ -23,7 +23,7 @@ interface GroupedContract {
  * closed or expired qty; open positions are listed below at cost.
  */
 const FOSection: React.FC = () => {
-    const {state} = useMSNContext();
+    const {state, fetchAndSetFOSummary} = useMSNContext();
     const data = state.foSummary;
     const [sortKey, setSortKey] = useState<SortKey>("pnl");
     const [sortAsc, setSortAsc] = useState(false);
@@ -88,6 +88,18 @@ const FOSection: React.FC = () => {
         {key: "pnl", label: "P&L"},
         {key: "contracts", label: "Contracts"},
     ];
+
+    // ak-alg5 I6: a failed load is not "still loading".
+    if (data === null && state.historyError.fo) {
+        return (
+            <div className={style.emptyPanel} role="alert">
+                <span className={style.emptyPrimary}>Couldn't load F&amp;O history</span>
+                <button type="button" className="btn btn-secondary" onClick={() => void fetchAndSetFOSummary(true)}>
+                    Retry
+                </button>
+            </div>
+        );
+    }
 
     if (data === null) {
         return (

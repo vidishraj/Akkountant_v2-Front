@@ -21,7 +21,7 @@ interface GroupedTrade {
  * Nocturne SCSS.
  */
 const RealizedPnL: React.FC = () => {
-    const {state} = useMSNContext();
+    const {state, fetchAndSetRealizedPnL} = useMSNContext();
     const data = state.realizedPnl;
     const [sortKey, setSortKey] = useState<SortKey>("pnl");
     const [sortAsc, setSortAsc] = useState(false);
@@ -82,6 +82,18 @@ const RealizedPnL: React.FC = () => {
         {key: "pnl", label: "P&L"},
         {key: "trades", label: "Trades"},
     ];
+
+    // ak-alg5 I6: a failed load is not "still loading".
+    if (data === null && state.historyError.realizedPnl) {
+        return (
+            <div className={style.emptyPanel} role="alert">
+                <span className={style.emptyPrimary}>Couldn't load realized P&amp;L</span>
+                <button type="button" className="btn btn-secondary" onClick={() => void fetchAndSetRealizedPnL(true)}>
+                    Retry
+                </button>
+            </div>
+        );
+    }
 
     if (data === null) {
         return (

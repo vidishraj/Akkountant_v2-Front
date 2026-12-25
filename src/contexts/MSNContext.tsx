@@ -99,6 +99,8 @@ interface MSNState {
     loadingState: LoadingState;
     realizedPnl: RealizedPnLResponse | null;
     foSummary: FOSummaryResponse | null;
+    // ak-alg5 I6: the last history fetch failed (data stays as last known).
+    historyError: {realizedPnl: boolean; fo: boolean};
     // ak-s74k: per-asset summary load state. The zero-initialised
     // `summaries` above are NOT data — consumers that aggregate them must
     // wait for every key to reach "loaded" (see utils/portfolioTotals).
@@ -107,6 +109,7 @@ interface MSNState {
 
 // Define the shape of the actions
 type MSNAction =
+    | { type: 'HistoryErrorSetter'; key: 'realizedPnl' | 'fo'; value: boolean }
     | { type: 'OpenStockFileUpload'; payload: boolean }
     | { type: 'CardSelector'; payload: SelectedCard }
     | { type: 'ResetCardSelector' }
@@ -183,6 +186,7 @@ const initialState: MSNState = {
     },
     realizedPnl: null,
     foSummary: null,
+    historyError: {realizedPnl: false, fo: false},
     summaryStatus: initialSummaryStatus,
 };
 
@@ -212,6 +216,10 @@ const msnReducer = (state: MSNState, action: MSNAction): MSNState => {
             }
             return {...state, loadingState: next as unknown as LoadingState};
         }
+        case 'HistoryErrorSetter':
+            return state.historyError[action.key] === action.value
+                ? state
+                : {...state, historyError: {...state.historyError, [action.key]: action.value}};
         case 'RealizedPnLSetter':
             return {...state, realizedPnl: action.payload};
         case 'FOSummarySetter':
@@ -486,6 +494,7 @@ export const MSNProvider: React.FC<MSNProviderProps> = ({children}) => {
     };
 
     const fetchAndSetFOSummary = (clearCache = false): Promise<void> => {
+        dispatch({type: "HistoryErrorSetter", key: "fo", value: false});
         return fetchFOSummary(clearCache)
             .then((response) => {
                 dispatch({
@@ -498,6 +507,7 @@ export const MSNProvider: React.FC<MSNProviderProps> = ({children}) => {
                 });
             })
             .catch((err) => {
+                dispatch({type: "HistoryErrorSetter", key: "fo", value: true});
                 setPayload({
                     type: "error",
                     message: "Error fetching F&O summary. Try again."
@@ -507,6 +517,7 @@ export const MSNProvider: React.FC<MSNProviderProps> = ({children}) => {
     };
 
     const fetchAndSetRealizedPnL = (clearCache = false): Promise<void> => {
+        dispatch({type: "HistoryErrorSetter", key: "realizedPnl", value: false});
         return fetchRealizedPnL("Stocks", clearCache)
             .then((response) => {
                 dispatch({
@@ -515,6 +526,7 @@ export const MSNProvider: React.FC<MSNProviderProps> = ({children}) => {
                 });
             })
             .catch((err) => {
+                dispatch({type: "HistoryErrorSetter", key: "realizedPnl", value: true});
                 setPayload({
                     type: "error",
                     message: "Error fetching realized P&L. Try again."
