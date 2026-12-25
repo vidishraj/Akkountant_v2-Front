@@ -20,6 +20,7 @@ import {useAttentionItems} from "../../hooks/useAttentionItems";
 import {HOME_ATTENTION_ID, onPageInboxText} from "../../utils/attentionItems.ts";
 import styles from "./Header.module.scss";
 import {useEverOpened} from "../../hooks/useEverOpened";
+import LazyDialogBoundary from "../LazyDialogBoundary/LazyDialogBoundary.tsx";
 
 // ak-7am7: rarely opened dialogs load on first open (not in the entry chunk).
 const JobsDialog = lazy(() => import("../JobsDialogComponent/JobsDialogComponent"));
@@ -771,24 +772,28 @@ const Header = () => {
                 their portals don't interact with the avatar-popover
                 click-outside listener. */}
             {jobsMounted && (
-                <Suspense fallback={null}>
-                    <JobsDialog
-                        open={jobsOpen}
-                        onClose={() => setJobsOpen(false)}
-                    />
-                </Suspense>
+                <LazyDialogBoundary label="Jobs" open={jobsOpen} onClose={() => setJobsOpen(false)}>
+                    <Suspense fallback={null}>
+                        <JobsDialog
+                            open={jobsOpen}
+                            onClose={() => setJobsOpen(false)}
+                        />
+                    </Suspense>
+                </LazyDialogBoundary>
             )}
             <FileTimestampsDialog
                 open={timestampsOpen}
                 onClose={() => setTimestampsOpen(false)}
             />
             {visitorsMounted && (
-                <Suspense fallback={null}>
-                    <PortfolioVisitorsModal
-                        open={visitorsOpen}
-                        onClose={() => setVisitorsOpen(false)}
-                    />
-                </Suspense>
+                <LazyDialogBoundary label="Portfolio visitors" open={visitorsOpen} onClose={() => setVisitorsOpen(false)}>
+                    <Suspense fallback={null}>
+                        <PortfolioVisitorsModal
+                            open={visitorsOpen}
+                            onClose={() => setVisitorsOpen(false)}
+                        />
+                    </Suspense>
+                </LazyDialogBoundary>
             )}
             <KiteConnectDialog
                 open={kiteDialogOpen}
@@ -797,12 +802,14 @@ const Header = () => {
                 onOpen={prefetchLoginUrl}
             />
             {notificationsMounted && (
-                <Suspense fallback={null}>
-                    <NotificationsDialog
-                        open={notificationsOpen}
-                        onClose={() => setNotificationsOpen(false)}
-                    />
-                </Suspense>
+                <LazyDialogBoundary label="Notifications" open={notificationsOpen} onClose={() => setNotificationsOpen(false)}>
+                    <Suspense fallback={null}>
+                        <NotificationsDialog
+                            open={notificationsOpen}
+                            onClose={() => setNotificationsOpen(false)}
+                        />
+                    </Suspense>
+                </LazyDialogBoundary>
             )}
             <SignOutDialog
                 open={signOutOpen}

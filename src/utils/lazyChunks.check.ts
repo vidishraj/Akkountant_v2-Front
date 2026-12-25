@@ -28,6 +28,22 @@ for (const name of ["JobsDialog", "PortfolioVisitorsModal", "NotificationsDialog
 }
 check("Header: lazy dialogs are wrapped in Suspense", (header.match(/<Suspense fallback=\{null\}>/g) || []).length >= 3);
 
+// Review M1: each lazy dialog sits in a LazyDialogBoundary (Header renders
+// outside the app ErrorBoundary; a stale chunk must not blank the page).
+for (const name of ["JobsDialog", "PortfolioVisitorsModal", "NotificationsDialog"]) {
+    const at = header.search(new RegExp(`<${name}\\b`));
+    const before = at < 0 ? "" : header.slice(0, at);
+    check(`Header: ${name} is inside a LazyDialogBoundary`, at >= 0 && before.lastIndexOf("<LazyDialogBoundary") > before.lastIndexOf("</LazyDialogBoundary>"));
+}
+const boundary = readFileSync("src/components/LazyDialogBoundary/LazyDialogBoundary.tsx", "utf8");
+check("boundary: componentDidCatch calls handleChunkError (guarded reload once)", /componentDidCatch\([^)]*\)[^{]*\{[\s\S]{0,200}handleChunkError\(error\)/.test(boundary));
+check("boundary: getDerivedStateFromError keeps the error local", /static getDerivedStateFromError/.test(boundary));
+const {fallbackFor, shouldReset} = await import("../components/LazyDialogBoundary/LazyDialogBoundary.tsx");
+check("boundary: ok → the dialog", fallbackFor(false, true) === "children" && fallbackFor(false, false) === "children");
+check("boundary: failed + open → a note (not a blank page)", fallbackFor(true, true) === "note");
+check("boundary: failed + closed → nothing", fallbackFor(true, false) === "none");
+check("boundary: reopening resets the error", shouldReset(true, false, true) && !shouldReset(true, true, true) && !shouldReset(false, false, true));
+
 if (failures > 0) {
     console.log(`\n${failures} failure(s)`);
     process.exit(1);
