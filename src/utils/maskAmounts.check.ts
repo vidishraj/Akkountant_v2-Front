@@ -24,7 +24,11 @@ const FULL: [string, string][] = [
     ["up 4.1% to ₹12", `up 4.1% to ${M}`], ["₹ 1 200", M], ["₹1,23,456.78.", `${M}.`],
     ["net -1,23,456.00", `net ${M}`], ["₹.50", M], ["5 crore exposure", `${M} exposure`],
     ["gain of 12.5K", `gain of ${M}`], ["spent 18K on gold", `spent ${M} on gold`], ["18K", M],
-    ["₹18K gold coin", `${M} gold coin`], ["Rs 22K gold", `${M} gold`], ["gold up 18K today", `gold up ${M} today`], ["Portfolio at ₹29,72,531.65, up 1.4% today.", `Portfolio at ${M}, up 1.4% today.`],
+    ["₹18K gold coin", `${M} gold coin`], ["Rs 22K gold", `${M} gold`], ["gold up 18K today", `gold up ${M} today`],
+    // ak-beju review M1: K amounts before "gold" that are not a real purity stay masked.
+    ["bought 50K gold", `bought ${M} gold`], ["120K gold", `${M} gold`], ["-75K gold", `${M} gold`],
+    ["1.5K gold coins", `${M} gold coins`], ["999K gold", `${M} gold`],
+    ["−18K gold", `${M} gold`], ["18.5K gold", `${M} gold`], ["180K gold", `${M} gold`], ["1,018K gold", `${M} gold`], ["Portfolio at ₹29,72,531.65, up 1.4% today.", `Portfolio at ${M}, up 1.4% today.`],
 ];
 for (const [input, want] of FULL) check(`masks ${JSON.stringify(input)}`, maskAmountsInText(input), want);
 
