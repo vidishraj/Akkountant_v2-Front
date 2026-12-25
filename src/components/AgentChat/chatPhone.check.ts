@@ -1,0 +1,59 @@
+// Checks for ak-zwp0 (phone chat audit ak-cgxj): room for the conversation with
+// the keyboard up, 44px confirm buttons, decision turns, a growing composer and
+// failed turns. Static checks on the shipped sources plus pure helpers; no
+// test runner:
+//   npx esbuild src/components/AgentChat/chatPhone.check.ts --bundle --platform=node --format=esm \
+//     --packages=external --outfile=node_modules/.cache/chatPhone.check.mjs && node node_modules/.cache/chatPhone.check.mjs
+import {readFileSync} from "node:fs";
+
+let failures = 0;
+const check = (label: string, actual: unknown, expected: unknown): void => {
+    if (JSON.stringify(actual) === JSON.stringify(expected)) {
+        console.log(`ok   ${label}`);
+        return;
+    }
+    failures += 1;
+    console.log(`FAIL ${label}: got ${JSON.stringify(actual)}, want ${JSON.stringify(expected)}`);
+};
+// Body of the first `@media <query> {` block whose body contains `marker` (brace-matched), or "".
+const media = (css: string, query: string, marker = ""): string => {
+    let from = 0;
+    for (;;) {
+        const at = css.indexOf(`@media ${query} {`, from);
+        if (at < 0) return "";
+        let depth = 0;
+        for (let i = css.indexOf("{", at); i < css.length; i += 1) {
+            if (css[i] === "{") depth += 1;
+            if (css[i] === "}" && --depth === 0) {
+                const body = css.slice(at, i + 1);
+                if (body.includes(marker)) return body;
+                from = i;
+                break;
+            }
+        }
+    }
+};
+// The declarations of the rule whose selector list includes `selector` (no nested braces), or "".
+const rule = (body: string, selector: string): string => {
+    const re = new RegExp(`(^|[},])\\s*([^{}]*?${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[^{}]*)\\{([^}]*)\\}`, "m");
+    const m = re.exec(body);
+    return m ? m[3] : "";
+};
+
+const scss = readFileSync("src/components/AgentChat/AgentChat.module.scss", "utf8");
+const TYPING = ".drawer:has(.textInput:focus)";
+
+// F2: keyboard up on a touch screen → compact chrome, whatever the height.
+const typing = media(scss, "(pointer: coarse)", TYPING);
+check("F2: a touch-screen typing block exists", typing.length > 0, true);
+check("F2: subtitle hidden while typing", /display:\s*none/.test(rule(typing, `${TYPING} .headerSub`)), true);
+check("F2: suggestion chips hidden while typing", /display:\s*none/.test(rule(typing, `${TYPING} .promptChips`)), true);
+check("F2: header tightened while typing", /padding:\s*4px 12px 2px 16px/.test(rule(typing, `${TYPING} .header`)), true);
+check("F2: the title is never hidden", rule(typing, `${TYPING} .headerTitle`), "");
+check("F2: the composer itself is never hidden", /(\.inputArea|\.textInput)\s*[,{][^}]*display:\s*none/.test(typing), false);
+
+if (failures > 0) {
+    console.log(`\n${failures} chatPhone check(s) FAILED`);
+    process.exit(1);
+}
+console.log("\nAll chatPhone checks passed");

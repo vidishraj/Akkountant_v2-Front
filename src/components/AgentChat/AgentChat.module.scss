@@ -1293,3 +1293,19 @@
     }
   }
 }
+
+/* ak-zwp0 F2: keyboard up = the composer has focus on a touch screen. The
+ * height rule above misses a tall phone (430x932 leaves ~541px) and never
+ * fires on iOS, where the layout viewport keeps its height under the
+ * keyboard. While typing, drop the subtitle and the suggestion chips (they
+ * come back on blur) so the conversation keeps the room. */
+@media (pointer: coarse) {
+  .drawer:has(.textInput:focus) .header {
+    padding: 4px 12px 2px 16px;
+  }
+
+  .drawer:has(.textInput:focus) .headerSub,
+  .drawer:has(.textInput:focus) .promptChips {
+    display: none;
+  }
+}
