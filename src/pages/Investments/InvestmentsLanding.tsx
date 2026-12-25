@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useMemo, useState} from "react";
+import {FO_PNL_LABEL} from "../../utils/foPositions.ts";
 import {useAmountsHidden} from "../../contexts/PrivacyContext.tsx";
 import {useNavigate} from "react-router-dom";
 import {useMSNContext} from "../../contexts/MSNContext.tsx";
@@ -1091,7 +1092,8 @@ const InvestmentsLanding = () => {
                     </div>
                     <div className={style.statusLine}>
                         <span>
-                            F&amp;O P&amp;L{" "}
+                            {/* ak-mawy (BE ak-qo35): realised only; open positions are on the Stocks F&O tab. */}
+                            {FO_PNL_LABEL}{" "}
                             <span className={style.statusLineCount}>
                                 {fo?.tradeCount ?? 0}
                             </span>

@@ -495,6 +495,76 @@
     font-variant-numeric: tabular-nums;
 }
 
+/* ak-mawy (BE ak-qo35): open F&O positions, at cost, under the realised list. */
+.foOpen {
+    display: flex;
+    flex-direction: column;
+    margin-top: 16px;
+    padding-top: 12px;
+    border-top: 1px solid var(--color-divider);
+}
+
+.foOpenHead {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding-bottom: 6px;
+}
+
+.foOpenTitle {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--color-text);
+}
+
+.foOpenCount {
+    color: var(--color-neutral-500);
+    font-weight: 400;
+    margin-left: 4px;
+}
+
+.foOpenNote {
+    font-size: 12px;
+    color: var(--color-neutral-500);
+}
+
+.foOpenRow {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "sym cost" "meta cost";
+    column-gap: 12px;
+    row-gap: 2px;
+    align-items: center;
+    padding: 8px 0;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+
+    + .foOpenRow {
+        border-top: 1px solid var(--color-neutral-900);
+    }
+}
+
+.foOpenSymbol {
+    grid-area: sym;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.foOpenMeta {
+    grid-area: meta;
+    font-size: 12px;
+    color: var(--color-neutral-500);
+}
+
+.foOpenCost {
+    grid-area: cost;
+    white-space: nowrap;
+}
+
 .historicalMeta {
     display: flex;
     flex-direction: column;

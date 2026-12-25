@@ -1178,18 +1178,36 @@ export interface FOContract {
     sell_qty: number;
     buy_value: number;
     sell_value: number;
+    /** ak-qo35: REALISED P&L only (closed or expired qty; open qty after expiry settles at 0). */
     pnl: number;
+    // ak-qo35 (additive; absent on an older BE).
+    closed_qty?: number;
+    expired_qty?: number;
+    open_qty?: number;
+    position?: "long" | "short" | "flat";
+    /** Cost of the still-open qty (premium paid for a long, received for a short). */
+    open_cost?: number;
+    status?: "closed" | "expired" | "open";
+    mtm?: number | null;
 }
 
 export interface FOSummaryResponse {
     totalContracts: number;
+    /** ak-qo35: realised only. */
     netPnL: number;
     totalPremiumPaid: number;
     totalPremiumReceived: number;
     profitableContracts: number;
     losingContracts: number;
     tradeCount: number;
+    /** Every contract, open ones included (their pnl is the realised part so far). */
     contracts: FOContract[];
+    // ak-qo35 (additive): contracts with open_qty > 0, sorted by expiry.
+    openContracts?: FOContract[];
+    openContractCount?: number;
+    openLongCost?: number;
+    openShortPremium?: number;
+    expirySettlement?: "zero";
 }
 
 export interface FOTrade {

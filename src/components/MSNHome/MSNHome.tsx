@@ -1,4 +1,5 @@
 import {useEffect, useMemo, useRef, useState} from "react";
+import {FO_PNL_LABEL} from "../../utils/foPositions.ts";
 import MSNList from "./MSNList.tsx";
 import RealizedPnL from "./RealizedPnL.tsx";
 import FOSection from "./FOSection.tsx";
@@ -451,7 +452,8 @@ const MSNHome = () => {
         }
         if (state.foSummary && state.foSummary.tradeCount > 0) {
             metrics.push({
-                label: "F&O P&L",
+                // ak-mawy (BE ak-qo35): netPnL is realised only.
+                label: FO_PNL_LABEL,
                 value: signedMoney(state.foSummary.netPnL),
                 tone: toneOf(state.foSummary.netPnL),
             });

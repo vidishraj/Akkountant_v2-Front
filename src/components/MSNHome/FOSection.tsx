@@ -1,7 +1,8 @@
 import React, {useMemo, useState} from "react";
 import {FOContract} from "../../utils/interfaces";
 import {useMSNContext} from "../../contexts/MSNContext.tsx";
-import {moneyColor, signedMoney} from "../WealthDigest/formatters.ts";
+import {formatCurrency, moneyColor, signedMoney} from "../WealthDigest/formatters.ts";
+import {FO_PNL_LABEL, openContracts, openTotals, realisedContracts, realisedQty} from "../../utils/foPositions.ts";
 import style from "./MSNHome.module.scss";
 
 type SortKey = "name" | "pnl" | "contracts";
@@ -17,6 +18,9 @@ interface GroupedContract {
  * FE-4 (ak-gkqp) Nocturne-skin of the F&O P&L panel. Preserves the pre-FE-4
  * grouping (by underlying) + sort + expand pattern byte-for-byte; only the
  * rendering swaps from MUI to plain divs + Nocturne SCSS.
+ *
+ * ak-mawy (BE ak-qo35): the list is REALISED P&L, so only contracts with a
+ * closed or expired qty; open positions are listed below at cost.
  */
 const FOSection: React.FC = () => {
     const {state} = useMSNContext();
@@ -31,7 +35,7 @@ const FOSection: React.FC = () => {
     const groupedContracts = useMemo((): GroupedContract[] => {
         if (!data || !data.contracts) return [];
         const groups = new Map<string, GroupedContract>();
-        data.contracts.forEach((contract) => {
+        realisedContracts(data.contracts).forEach((contract) => {
             const existing = groups.get(contract.underlying) || {
                 underlying: contract.underlying,
                 contracts: [],
@@ -45,6 +49,9 @@ const FOSection: React.FC = () => {
         });
         return Array.from(groups.values());
     }, [data]);
+
+    const open = useMemo(() => openContracts(data), [data]);
+    const totals = openTotals(data, open);
 
     const sortedGroups = useMemo(() => {
         const sorted = [...groupedContracts];
@@ -118,6 +125,9 @@ const FOSection: React.FC = () => {
                 })}
             </div>
             <div className={style.scrollContainer}>
+                {sortedGroups.length === 0 && (
+                    <span className={style.emptySub}>No closed or expired contracts yet.</span>
+                )}
                 {sortedGroups.map((group) => {
                     const isExpanded = expandedUnderlying === group.underlying;
                     return (
@@ -160,7 +170,7 @@ const FOSection: React.FC = () => {
                                                 </span>
                                             </span>
                                             <span>{contract.expiry_date}</span>
-                                            <span>Qty: {contract.buy_qty}</span>
+                                            <span>Qty: {realisedQty(contract) ?? contract.buy_qty}</span>
                                             <span style={{color: moneyColor(contract.pnl, CLR_GAIN, CLR_LOSS)}}>
                                                 {signedMoney(contract.pnl)}
                                             </span>
@@ -173,14 +183,51 @@ const FOSection: React.FC = () => {
                 })}
             </div>
             {/* ak-dopp: design footer, from the BE totals that feed the hero
-                "F&O P&L" tile. */}
+                "F&O P&L" tile (ak-mawy: realised only). */}
             <span className={style.historyFooter}>
-                F&amp;O P&amp;L{" "}
+                {FO_PNL_LABEL}{" "}
                 <span style={{color: moneyColor(data.netPnL, CLR_GAIN, CLR_LOSS)}}>
                     {signedMoney(data.netPnL)}
                 </span>{" "}
                 across {data.tradeCount.toLocaleString("en-IN")} trade{data.tradeCount !== 1 ? "s" : ""}
             </span>
+
+            {/* ak-mawy: open positions at cost — not in the realised P&L above. */}
+            {open.length > 0 && (
+                <section className={style.foOpen} aria-label="Open F&O positions">
+                    <div className={style.foOpenHead}>
+                        <span className={style.foOpenTitle}>
+                            Open positions <span className={style.foOpenCount}>{totals.count}</span>
+                        </span>
+                        <span className={style.foOpenNote}>at cost · not in realized P&amp;L</span>
+                    </div>
+                    {open.map((c, idx) => (
+                        <div key={`${c.symbol}_${c.expiry_date}_${idx}`} className={style.foOpenRow}>
+                            <span className={style.foOpenSymbol}>
+                                {c.underlying} {c.strike_price}{" "}
+                                <span style={{color: c.option_type === "CE" ? CLR_GAIN : CLR_LOSS, fontWeight: 600}}>
+                                    {c.option_type}
+                                </span>
+                            </span>
+                            <span className={style.foOpenMeta}>
+                                {c.expiry_date} · {c.position === "short" ? "Short" : "Long"} {c.open_qty}
+                            </span>
+                            <span className={style.foOpenCost}>
+                                {typeof c.open_cost === "number" && Number.isFinite(c.open_cost)
+                                    ? `₹${formatCurrency(c.open_cost)}`
+                                    : "—"}
+                            </span>
+                        </div>
+                    ))}
+                    {(totals.longCost !== null || totals.shortPremium !== null) && (
+                        <span className={style.historyFooter}>
+                            {totals.longCost !== null && <>Premium paid on open longs ₹{formatCurrency(totals.longCost)}</>}
+                            {totals.longCost !== null && totals.shortPremium !== null && " · "}
+                            {totals.shortPremium !== null && <>received on open shorts ₹{formatCurrency(totals.shortPremium)}</>}
+                        </span>
+                    )}
+                </section>
+            )}
         </>
     );
 };
