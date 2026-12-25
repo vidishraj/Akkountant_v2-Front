@@ -118,6 +118,9 @@ interface ChatMessage {
   // only — never sent back to /agent/chat).
   // ak-zc6n: a step is a tool label (string) or a structured consult step.
   steps?: Step[];
+  // A failed reply to a plain-text turn: the text to send again from the
+  // bubble's "Try again" (not set for attachment or Apply/Cancel turns).
+  retryText?: string;
 }
 
 interface ConfirmState {
@@ -1103,9 +1106,14 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
                   "Confirmation expired. Please re-confirm the action to continue.",
               });
             }
+            const canRetry = !overrides && attachmentIds.length === 0 && !isConfirmTokenReject && messageText.length > 0;
             setMessages((prev) => [
               ...prev,
-              { role: "assistant", content: `Error: ${message}` },
+              {
+                role: "assistant",
+                content: `Error: ${message}`,
+                ...(canRetry ? { retryText: messageText } : {}),
+              },
             ]);
           },
           onFileAttachment: (attachment) => {
@@ -1598,6 +1606,16 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
                       <FileAttachmentCard key={bi} attachment={block} />
                     )
                   )
+                )}
+                {msg.retryText && i === messages.length - 1 && !isLoading && (
+                  <button
+                    type="button"
+                    className={`btn btn-secondary ${styles.retryTurnBtn}`}
+                    onClick={() => void sendMessage(msg.retryText)}
+                  >
+                    <i className="ph ph-arrow-clockwise" aria-hidden />
+                    Try again
+                  </button>
                 )}
               </div>
               </Fragment>

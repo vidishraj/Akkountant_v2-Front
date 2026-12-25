@@ -148,6 +148,15 @@ export function useModalA11y({
             }
             const panel = panelRef.current;
             if (!panel) return;
+            // Touch: focusing the first control drew a focus ring on it (the
+            // Jobs job picker) and can pop a keyboard. Focus the dialog itself
+            // there; screen readers still land inside it. An explicit
+            // firstFocusableRef (a dialog that wants typing) still wins above.
+            if (typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches) {
+                if (!panel.hasAttribute("tabindex")) panel.setAttribute("tabindex", "-1");
+                panel.focus({preventScroll: true});
+                return;
+            }
             const list = getTabFocusable(panel);
             const first = list[0] ?? panel;
             first.focus();

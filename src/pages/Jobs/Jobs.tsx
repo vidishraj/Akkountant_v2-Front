@@ -181,7 +181,7 @@ const Jobs = () => {
         } catch (error) {
             setPayload({
                 type: 'error',
-                message: 'Failed to fetch jobs. Please try again!'
+                message: 'Failed to fetch jobs. Try again.'
             });
         } finally {
             setLoading(false);
@@ -221,7 +221,7 @@ const Jobs = () => {
         } catch (error) {
             setPayload({
                 type: 'error',
-                message: 'Failed to save changes. Please try again!'
+                message: 'Failed to save changes. Try again.'
             });
         }
     };

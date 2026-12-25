@@ -3,7 +3,7 @@
 //     --outfile=/tmp/ledgerLoad.check.mjs && node /tmp/ledgerLoad.check.mjs
 // Run from the repo root.
 import {readFileSync} from "node:fs";
-import {ledgerScope, ledgerView, shownScope} from "./ledgerLoad.ts";
+import {ledgerRowsLine, ledgerScope, ledgerView, shownScope} from "./ledgerLoad.ts";
 
 let failures = 0;
 const check = (label: string, got: unknown, want: unknown): void => {
@@ -37,7 +37,7 @@ has("credit tile gated on known", /\{known \? \([^]*?formatCompact\(Math\.abs\(c
 has("debit tile gated on known", /\{known \? \([^]*?formatCompact\(Math\.abs\(debit\)\)/);
 has("net gated on known", /!known \? UNKNOWN_FIGURE : amountsHidden \? AMOUNT_MASK : signedMoney\(net\)/);
 has("hero row count gated on known", /known \? state\.transactionCount\.toLocaleString\("en-IN"\) : UNKNOWN_FIGURE\} rows\n/);
-has("mode subtitle row count gated on known", /known \? state\.transactionCount\.toLocaleString\("en-IN"\) : UNKNOWN_FIGURE\} rows across/);
+has("mode subtitle row count gated on known", /ledgerRowsLine\(known \? state\.transactionCount : null, optedBanks\.length\)/);
 has("pager hidden until known", /\{known && <div className=\{style\.paginationContainer\}>/);
 has("failed body offers Retry", /Couldn't load transactions[^]*?onClick=\{refreshTransactions\}[^]*?Retry/);
 check("no ungated transactionCount text left",
@@ -66,6 +66,12 @@ has("loaded scope committed only on success", /setLedgerEverLoaded\(true\);\s*se
 has("tile labels come from the shown scope", /\{period, scopeLabel, mayDoubleCount\} = shownScope\(known, loadedScope, currentScope\)/);
 check("no label computed from the live filters directly", /periodLabel\(state\./.test(page), false);
 has("pending note while busy or filters differ", /scopePending \? "Updating…/);
+
+// ak-xkkw P3: the rows line under the mode toggle.
+check("rows line: loading", ledgerRowsLine(null, 6), "Loading rows…");
+check("rows line: no accounts", ledgerRowsLine(0, 0), "0 rows");
+check("rows line: one row, one account", ledgerRowsLine(1, 1), "1 row across 1 account");
+check("rows line: grouped count", ledgerRowsLine(12345, 6), "12,345 rows across 6 accounts");
 
 if (failures) {
     console.log(`\n${failures} check(s) failed`);

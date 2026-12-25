@@ -2016,9 +2016,9 @@ const Files = () => {
                 return (
                     <div className={`dialog-backdrop ${style.vDlgBackdrop}`} onClick={close} role="presentation">
                         <div ref={createFolderPanelRef} className={`dialog ${style.vDlg}`} role="dialog" aria-modal="true" aria-labelledby="vault-folder-title" onClick={(e) => e.stopPropagation()}>
-                            <div id="vault-folder-title" className="dialog-title">{renaming ? 'Rename Folder' : 'Create Folder'}</div>
+                            <div id="vault-folder-title" className="dialog-title">{renaming ? 'Rename folder' : 'Create folder'}</div>
                             <div className="field">
-                                <label htmlFor="vault-folder-name">Folder Name</label>
+                                <label htmlFor="vault-folder-name">Folder name</label>
                                 <input
                                     id="vault-folder-name"
                                     autoFocus

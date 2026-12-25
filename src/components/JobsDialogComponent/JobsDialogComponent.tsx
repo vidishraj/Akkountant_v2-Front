@@ -21,6 +21,7 @@ import {
     STATUS_ORDER,
     dominantStatus,
     isTerminalRunStatus,
+    jobDisplayName,
     jobNameMap,
     lastNDatesIst,
     problemCount,
@@ -608,6 +609,17 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
                 </div>
             )}
 
+            {/* A failed refresh keeps the earlier list on screen; say so. */}
+            {!loading && loadError && jobsSummary.length > 0 && (
+                <div className={cardStyles.staleNote} role="status">
+                    <i className="ph ph-warning-circle" aria-hidden/>
+                    <span>Couldn't refresh, showing earlier data.</span>{" "}
+                    <button type="button" className={cardStyles.retryLink} onClick={() => void loadJobsSummary(true)}>
+                        Retry
+                    </button>
+                </div>
+            )}
+
             {loaded && !loading && !loadError && jobsSummary.length === 0 && (
                 <div className={cardStyles.emptyNote}>No jobs yet.</div>
             )}
@@ -618,7 +630,7 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
                 return (
                     <section key={job.title} className={cardStyles.jobCard} aria-label={job.title}>
                         <div className={cardStyles.cardHead}>
-                            <span className={cardStyles.jobName}>{job.title}</span>
+                            <span className={cardStyles.jobName} title={availableJobs[job.title] ?? job.title}>{jobDisplayName(job.title, availableJobs)}</span>
                             <span className={`${cardStyles.healthBadge} ${health.className}`}>{health.label}</span>
                             <span className={cardStyles.counts}>{jobCountsLine(job)}</span>
                             <button

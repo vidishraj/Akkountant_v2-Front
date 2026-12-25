@@ -91,7 +91,8 @@ export const ConfirmDeleteDialog: React.FC<DeleteProps> = ({
         <span className={styles.kicker}>
             <i className="ph ph-warning" aria-hidden="true"/>Destructive action
         </span>
-        <span className={styles.title}>Delete {fileLabel}?</span>
+        {/* The file name is quoted: it is a name, not part of the sentence. */}
+        <span className={styles.title}>Delete “{fileLabel}”?</span>
         <span className={styles.body}>
             {removesTransactions
                 ? `The statement file is removed, and so are the ${itemCount ? `${itemCount} ` : ""}transactions imported from it. Your ledger totals will change.`

@@ -48,6 +48,18 @@
   flex: 1;
 }
 
+/* Phone: the chips wrap under the totals, so the divider was left standing
+ * beside an empty slot. */
+@media (max-width: 600px) {
+  .divider {
+    display: none;
+  }
+
+  .chips {
+    flex-basis: 100%;
+  }
+}
+
 .chip {
   display: flex;
   align-items: center;
@@ -59,7 +71,11 @@
 }
 
 .chipMono {
-  width: 20px;
+  /* Grows past 20px when the touch text floor makes "HDF" wider than it. */
+  min-width: 20px;
+  padding: 0 3px;
+  box-sizing: border-box;
+  flex: none;
   height: 20px;
   border-radius: 5px;
   display: grid;

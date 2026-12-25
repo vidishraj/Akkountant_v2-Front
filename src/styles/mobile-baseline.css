@@ -89,6 +89,13 @@
         --app-sticky-top: calc(54px + env(safe-area-inset-top));
     }
 
+    /* The desktop resize grip can't be dragged with a finger; it only clips
+     * the last line. (html … beats nocturne's textarea.input resize.) */
+    html textarea,
+    html textarea.input {
+        resize: none;
+    }
+
     /* html's overflow goes to the viewport: no sideways page scroll, user
      * vertical scroll on. (App.css's `overflow: hidden` sets both axes.) */
     html:root {

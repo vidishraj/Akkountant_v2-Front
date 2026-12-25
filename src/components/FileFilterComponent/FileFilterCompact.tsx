@@ -63,7 +63,7 @@ const FileFilterCompact = ({apply, isMobile, setDrawerState}: {
                 <i className={`ph ph-magnifying-glass ${styles.searchIcon}`} aria-hidden="true"/>
                 <input
                     type="text"
-                    placeholder="File Name"
+                    placeholder="File name"
                     aria-label="File name"
                     value={fileName}
                     onChange={(e) => dispatch({type: "SET_FILE_NAME", payload: e.target.value})}

@@ -3,6 +3,7 @@
 //     --outfile=node_modules/.cache/jobStatus.check.mjs && node node_modules/.cache/jobStatus.check.mjs
 import {readFileSync} from "node:fs";
 import {
+    jobDisplayName,
     jobNameMap,
     DOMINANT_PRIORITY, STATUS_COLORS, STATUS_ORDER, deferredCount, dominantStatus,
     isTerminalRunStatus, lastNDatesIst, problemCount, runPollShouldGiveUp, runToast, statusLabel,
@@ -87,6 +88,13 @@ check("jobs map: keeps string labels, drops others", jobNameMap({a: "Daily mail 
     const fn = svc.slice(svc.indexOf("export async function fetchJobsByTitleStatus"), svc.indexOf("export async function fetchJobsByTitleStatus") + 900);
     check("by-title-status refresh keeps its params", /withCacheCleared\(\{params\}\)/.test(fn), true);
 }
+
+// ak-xkkw P3: card headings use the jobs-table label, not the raw key.
+check("display name: label without its parenthetical", jobDisplayName("SetMFRate", {SetMFRate: "Set Mutual Funds Rate (AMFI daily NAV)"}), "Set Mutual Funds Rate");
+check("display name: label with no parenthetical", jobDisplayName("SetEPFRate", {SetEPFRate: "Set EPF Rates"}), "Set EPF Rates");
+check("display name: falls back to the key", jobDisplayName("CheckMail", {}), "CheckMail");
+check("display name: blank label falls back", jobDisplayName("X", {X: "  "}), "X");
+check("display name: prototype key falls back", jobDisplayName("constructor", {}), "constructor");
 
 if (failures > 0) {
     console.log(`\n${failures} jobStatus check(s) FAILED`);

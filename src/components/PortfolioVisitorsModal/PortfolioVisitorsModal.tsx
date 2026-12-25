@@ -400,6 +400,15 @@ const PortfolioVisitorsModal: React.FC<PortfolioVisitorsModalProps> = ({open, on
                         ))}
                     </div>
 
+                    {/* A failed refresh keeps the earlier figures on screen; say so. */}
+                    {((statsError && stats) || (visitorsError && visitors.length > 0 && tab === "log")) && (
+                        <div className={style.staleNote} role="status">
+                            <i className="ph ph-warning-circle" aria-hidden/>
+                            <span>Couldn't refresh, showing earlier data.</span>
+                            <button type="button" className={style.staleRetry} onClick={handleRefresh}>Retry</button>
+                        </div>
+                    )}
+
                     {statsError && !stats && tab !== "log" && (
                         <div className={style.loadError} role="alert">
                             <span>Couldn't load visitor stats.</span>
@@ -415,7 +424,7 @@ const PortfolioVisitorsModal: React.FC<PortfolioVisitorsModalProps> = ({open, on
                             {/* Daily visits — date + counts only, no PII */}
                             <div className={style.section}>
                                 <span className={style.sectionTitle}>
-                                    Daily Visits (Last 30 Days)
+                                    Daily visits (last 30 days)
                                 </span>
                                 <div className={style.innerTable}>
                                     <table className={style.table}>
@@ -424,7 +433,7 @@ const PortfolioVisitorsModal: React.FC<PortfolioVisitorsModalProps> = ({open, on
                                                 <th>Date</th>
                                                 <th className={style.alignRight}>Unique</th>
                                                 <th className={style.alignRight}>Total</th>
-                                                <th>Bar</th>
+                                                <th aria-label="Share of the busiest day"/>
                                             </tr>
                                         </thead>
                                         <tbody>
@@ -433,7 +442,7 @@ const PortfolioVisitorsModal: React.FC<PortfolioVisitorsModalProps> = ({open, on
                                                 const pct = (d.total_visits / maxVisits) * 100;
                                                 return (
                                                     <tr key={d.day}>
-                                                        <td>{formatDate(d.day)}</td>
+                                                        <td className={style.noWrap}>{formatDate(d.day)}</td>
                                                         <td className={style.alignRight}>{d.unique_visitors}</td>
                                                         <td className={style.alignRight}>{d.total_visits}</td>
                                                         <td className={style.barCell}>
@@ -458,7 +467,7 @@ const PortfolioVisitorsModal: React.FC<PortfolioVisitorsModalProps> = ({open, on
                             {/* Side-by-side: Countries (always visible) + Cities (reveal-gated) */}
                             <div className={style.sideBySide}>
                                 <div className={style.section}>
-                                    <span className={style.sectionTitle}>By Country</span>
+                                    <span className={style.sectionTitle}>By country</span>
                                     <div className={style.innerTable}>
                                         <table className={style.table}>
                                             <thead>
@@ -573,7 +582,7 @@ const PortfolioVisitorsModal: React.FC<PortfolioVisitorsModalProps> = ({open, on
                                                     Loading…
                                                 </td>
                                             </tr>
-                                        ) : visitorsError ? (
+                                        ) : visitorsError && visitors.length === 0 ? (
                                             <tr>
                                                 <td colSpan={8} className={style.loadingCell} role="alert">
                                                     <span>Couldn't load visitors.</span>{" "}

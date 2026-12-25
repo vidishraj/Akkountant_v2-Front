@@ -22,7 +22,7 @@
 
 .tableHead {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 16px;
   padding: 6px 4px;
   color: var(--color-neutral-500);
@@ -33,7 +33,7 @@
 
 .tableRow {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 16px;
   padding: 9px 4px;
   font-size: 13px;
@@ -48,10 +48,20 @@
 }
 
 .source {
+  /* Wraps rather than cutting "Sovereign Gold Bo…" while the date keeps
+   * its width. */
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
   color: var(--color-text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+}
+
+/* A source past its usual update window. */
+.stale {
+  font-size: 11.5px;
+  color: oklch(0.80 0.13 85); /* the Jobs "degraded" amber */
 }
 
 .timestamp {

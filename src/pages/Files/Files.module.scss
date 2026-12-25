@@ -1833,6 +1833,9 @@
 
 .renewalCard {
   display: flex;
+  /* The disabled "Read from document" squeezed the text to a word per line
+     in landscape; it now drops under the text instead. */
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   padding: 12px 14px;
@@ -1855,7 +1858,7 @@
   font-size: 18px;
 }
 
-.renewalBody { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
+.renewalBody { display: flex; flex-direction: column; gap: 1px; flex: 1 1 150px; min-width: 0; }
 .renewalName { font-size: 14px; color: var(--color-text); }
 .renewalSub { font-size: 12px; color: var(--color-neutral-500); }
 
@@ -2062,6 +2065,11 @@
    on phones (audit ak-5pas); desktop keeps them with their Sample labels. */
 @media (max-width: 600px) {
   .phoneHidden { display: none !important; }
+
+  /* Section 20px + grid 24px put the cards ~44px in from each edge; the
+     design 390 keeps them at the page's 16px. */
+  .categorySection { padding-inline: 0; }
+  .fileGrid { padding: 8px 0; }
 }
 
 /* Drag-and-drop and folder upload don't exist on touch screens. */

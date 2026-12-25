@@ -91,6 +91,14 @@
     }
 }
 
+/* Signed out the header has room (no nav, pills or icons), so the design's
+ * "Akkountant" wordmark stays on phones too. */
+.brandSignedOut .brandWord {
+    @media (max-width: 600px) {
+        display: inline;
+    }
+}
+
 /* ──────────────────────────── Primary nav ──────────────────────────── */
 
 .navFull {

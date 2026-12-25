@@ -251,6 +251,11 @@ $dock-w: 380px;
     text-overflow: ellipsis;
 }
 
+/* A sentence (no figure yet), not a number: let it wrap. */
+.heroSubWrap {
+    white-space: normal;
+}
+
 /* ──────────────────────────── filters + list containers ──────────────────────────── */
 
 .transactionFilters {
@@ -414,7 +419,11 @@ $dock-w: 380px;
 }
 
 .bankMono {
-    width: 26px;
+    /* Grows past 26px when the touch text floor makes "HDF" wider than it. */
+    min-width: 26px;
+    padding: 0 3px;
+    box-sizing: border-box;
+    flex: none;
     height: 26px;
     border-radius: 7px;
     display: grid;
@@ -980,8 +989,12 @@ $dock-w: 380px;
     font-size: 14px;
     padding: 6px 0;
 
+    /* A long placeholder ends in "…" on a phone instead of mid-word. */
+    text-overflow: ellipsis;
+
     &::placeholder {
         color: var(--color-neutral-500);
+        text-overflow: ellipsis;
     }
 }
 
@@ -1068,6 +1081,21 @@ $dock-w: 380px;
         max-width: none;
         padding: 8px;
         box-shadow: var(--shadow-lg, var(--shadow-md));
+    }
+}
+
+/* Phone: the sheet gets a scrim (hidden above 600px). */
+.addMenuBackdrop {
+    display: none;
+}
+
+@media (max-width: 600px) {
+    .addMenuBackdrop {
+        display: block;
+        position: fixed;
+        inset: 0;
+        z-index: 49;
+        background: color-mix(in srgb, var(--color-bg) 60%, transparent);
     }
 }
 

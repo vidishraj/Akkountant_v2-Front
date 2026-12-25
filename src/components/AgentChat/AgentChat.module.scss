@@ -935,6 +935,8 @@
   overflow-x: auto;
   flex: none;
   scrollbar-width: none;
+  /* Fade the right edge so a chip cut there reads as "scroll for more". */
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
 
   &::-webkit-scrollbar {
     display: none;
@@ -988,6 +990,9 @@
 
 .chipTitle {
   all: unset;
+  /* all: unset leaves it inline, where text-overflow never applies. */
+  display: block;
+  min-width: 0;
   cursor: pointer;
   font-size: 12px;
   white-space: nowrap;
@@ -1164,10 +1169,12 @@
     padding-block: 0;
   }
 
+  /* Block + line-height (not flex) so the title still ends in "…": the
+   * ellipsis never applies to a flex container's text. */
   .chipTitle {
     align-self: stretch;
-    display: flex;
-    align-items: center;
+    display: block;
+    line-height: 44px;
   }
 
   .chipDelete {
@@ -1222,6 +1229,13 @@
   color: var(--ac-error);
   box-shadow: inset 0 0 0 1px var(--ac-error);
   animation: pulse 1.5s infinite;
+}
+
+/* "Try again" under a failed reply. */
+.retryTurnBtn {
+  margin-top: 8px;
+  font-size: 12.5px;
+  padding: 4px 10px;
 }
 
 /* ak-zc6n: muted status note on a consult step ("timed out", …). */

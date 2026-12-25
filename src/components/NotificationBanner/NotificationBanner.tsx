@@ -113,7 +113,11 @@ const NotificationMessage: React.FC<{children?: React.ReactNode}> = ({children})
             onUndo: payload.onUndo,
             undoLabel: payload.undoLabel || "Undo",
         };
-        setItems((prev) => [...prev, item].slice(-MAX_VISIBLE));
+        // Two loads failing together used to stack the same error twice; a
+        // toast already on screen with the same text isn't repeated.
+        setItems((prev) => (!item.onUndo && prev.some((t) => t.tone === item.tone && t.message === item.message)
+            ? prev
+            : [...prev, item].slice(-MAX_VISIBLE)));
     }, [payload]);
 
     const remove = useCallback((id: number) => setItems((prev) => prev.filter((t) => t.id !== id)), []);

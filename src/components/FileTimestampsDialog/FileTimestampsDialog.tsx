@@ -3,6 +3,7 @@ import {getFileTimeStamps, type DataFileTimestamps} from "../../services/investm
 import {useMessage} from "../../contexts/MessageContext";
 import AccountDialogShell from "../AccountDialog/AccountDialogShell";
 import styles from "./FileTimestampsDialog.module.scss";
+import {dataFileAgeNote} from "../../utils/dataFileAge.ts";
 
 /**
  * ak-2n09 FE-1 settings restore. The pre-FE-1 right-side Settings
@@ -139,16 +140,20 @@ const FileTimestampsDialog = ({open, onClose}: FileTimestampsDialogProps) => {
                             Last updated
                         </span>
                     </div>
-                    {entries.map(([source, ts]) => (
+                    {entries.map(([source, ts]) => {
+                        const age = dataFileAgeNote(ts, Date.now());
+                        return (
                         <div key={source} className={styles.tableRow}>
                             <span className={styles.source}>
                                 {labelFor(source)}
+                                {age && <span className={styles.stale}>{age}</span>}
                             </span>
                             <span className={`${styles.alignRight} ${styles.timestamp}`}>
                                 {formatTimestampDisplay(ts)}
                             </span>
                         </div>
-                    ))}
+                        );
+                    })}
                 </div>
             )}
         </AccountDialogShell>

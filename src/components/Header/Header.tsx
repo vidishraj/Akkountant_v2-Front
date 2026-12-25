@@ -326,7 +326,7 @@ const Header = () => {
 
     return (
         <header className={styles.header} ref={headerRef}>
-            <Link to="/" className={styles.brand}>
+            <Link to="/" className={`${styles.brand} ${authReady ? "" : styles.brandSignedOut}`}>
                 <span className={styles.brandChip} aria-hidden="true">Ak</span>
                 <span className={styles.brandWord}>Akkountant</span>
             </Link>
@@ -493,7 +493,8 @@ const Header = () => {
                 </>
             )}
 
-            {!authReady && !loading && (
+            {/* Not on /login itself: the form's own Login button is right there. */}
+            {!authReady && !loading && location.pathname !== "/login" && (
                 <button
                     type="button"
                     onClick={() => navigate("/login")}

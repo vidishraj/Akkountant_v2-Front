@@ -91,7 +91,7 @@ createRoot(document.getElementById("root")!).render(
                                                 </ErrorBoundary>
                                                 {/* ak-c2f9 (A12): footer in the page flow at the end of
                                                     the content (design), not pinned over the viewport. */}
-                                                <footer className="footer">© 2025 Akkountant</footer>
+                                                <footer className="footer">© {new Date().getFullYear()} Akkountant</footer>
                                             </div>
                                         </div>
                                     </NotificationMessage>

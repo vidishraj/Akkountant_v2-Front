@@ -111,7 +111,7 @@ const NotificationsDialog = ({open, onClose}: Props) => {
                 setPrefs(p);
                 setPrefsStatus(p ? "ready" : "missing");
                 if (p) {
-                    setThresholdText(String(p.push_large_debit_threshold));
+                    setThresholdText(p.push_large_debit_threshold.toLocaleString("en-IN"));
                     setCapText(String(p.push_daily_cap));
                 }
             })
@@ -163,9 +163,14 @@ const NotificationsDialog = ({open, onClose}: Props) => {
         }
         setFieldError((f) => ({...f, [which]: undefined}));
         const key = which === "threshold" ? "push_large_debit_threshold" : "push_daily_cap";
-        if (prefs[key] === parsed.value) return;
+        // The threshold reads grouped ("25,000"); parseWholeNumber strips the commas.
+        const shown = (n: number) => (which === "threshold" ? n.toLocaleString("en-IN") : String(n));
+        if (prefs[key] === parsed.value) {
+            (which === "threshold" ? setThresholdText : setCapText)(shown(parsed.value));
+            return;
+        }
         const ok = await save({[key]: parsed.value}, key);
-        if (!ok) (which === "threshold" ? setThresholdText : setCapText)(String(prefs[key]));
+        (which === "threshold" ? setThresholdText : setCapText)(shown(ok ? parsed.value : prefs[key]));
     };
 
     // Called straight from the tap: the permission prompt needs the gesture.

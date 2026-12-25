@@ -326,7 +326,7 @@ export const MSNProvider: React.FC<MSNProviderProps> = ({children}) => {
                 dispatch({type: "SummaryFetchError", key: context as SummaryKey});
                 setPayload({
                     type: "error",
-                    message: `Error fetching summary for ${serviceType}. Please try again!`
+                    message: `Error fetching summary for ${serviceType}. Try again.`
                 });
                 console.error(`Error fetching ${serviceType} summary:`, err);
             })
@@ -350,7 +350,7 @@ export const MSNProvider: React.FC<MSNProviderProps> = ({children}) => {
                 dispatch({type: "MSNLoaderSetter", payload: {[key]: {listError: true}}});
                 setPayload({
                     type: "error",
-                    message: `Error fetching list for ${serviceType}. Please try again!`
+                    message: `Error fetching list for ${serviceType}. Try again.`
                 });
                 console.error(`Error fetching user securities for ${serviceType}:`, error);
             })
@@ -371,14 +371,14 @@ export const MSNProvider: React.FC<MSNProviderProps> = ({children}) => {
             } else {
                 setPayload({
                     type: "error",
-                    message: `Error fetching info for ${serviceType}. Please try again!`
+                    message: `Error fetching info for ${serviceType}. Try again.`
                 });
             }
             return [];
         } catch (error) {
             setPayload({
                 type: "error",
-                message: `Error fetching info for ${serviceType}. Please try again!`
+                message: `Error fetching info for ${serviceType}. Try again.`
             });
             console.error(`Error fetching securities list for ${serviceType}:`, error);
             return [];
@@ -403,7 +403,7 @@ export const MSNProvider: React.FC<MSNProviderProps> = ({children}) => {
         if (!ok) {
             setPayload({
                 type: "error",
-                message: `Error deleting all ${spec.displayName}. Please try again!`
+                message: `Error deleting all ${spec.displayName}. Try again.`
             });
             return;
         }
@@ -449,7 +449,7 @@ export const MSNProvider: React.FC<MSNProviderProps> = ({children}) => {
                 dispatch({type: "SummaryFetchError", key: serviceType as SummaryKey});
                 setPayload({
                     type: "error",
-                    message: `Error fetching EPG ${serviceType}. Please try again!`
+                    message: `Couldn't load ${String(serviceType).toUpperCase()} details. Try again.`
                 });
             }).finally(() => {
             dispatch({
@@ -500,7 +500,7 @@ export const MSNProvider: React.FC<MSNProviderProps> = ({children}) => {
             .catch((err) => {
                 setPayload({
                     type: "error",
-                    message: "Error fetching F&O summary. Please try again!"
+                    message: "Error fetching F&O summary. Try again."
                 });
                 console.error("Error fetching FO summary:", err);
             });
@@ -517,7 +517,7 @@ export const MSNProvider: React.FC<MSNProviderProps> = ({children}) => {
             .catch((err) => {
                 setPayload({
                     type: "error",
-                    message: "Error fetching realized P&L. Please try again!"
+                    message: "Error fetching realized P&L. Try again."
                 });
                 console.error("Error fetching realized P&L:", err);
             });

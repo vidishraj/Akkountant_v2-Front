@@ -129,3 +129,15 @@ export function readFileDetailsPage<Row = unknown>(raw: unknown): FileDetailsPag
         scanCap: o.truncated === true ? (figure(o.scan_cap) ?? 0) : null,
     };
 }
+
+/**
+ * The line under the Transactions/Statements toggle. While the first load is
+ * in flight it said "— rows across 0 accounts"; with no accounts yet it said
+ * "0 rows across 0 accounts".
+ */
+export function ledgerRowsLine(rowCount: number | null, accountCount: number): string {
+    if (rowCount === null) return "Loading rows…";
+    const rows = `${rowCount.toLocaleString("en-IN")} ${rowCount === 1 ? "row" : "rows"}`;
+    if (accountCount === 0) return rows;
+    return `${rows} across ${accountCount} ${accountCount === 1 ? "account" : "accounts"}`;
+}

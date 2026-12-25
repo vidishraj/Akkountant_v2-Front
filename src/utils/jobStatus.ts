@@ -125,3 +125,15 @@ export function jobNameMap(raw: unknown): Record<string, string> {
     }
     return out;
 }
+
+/**
+ * Card heading for a job: the jobs-table label ("Set Mutual Funds Rate (AMFI
+ * daily NAV …)") without its parenthetical, instead of the raw key
+ * ("SetMFRate"). Falls back to the key when there is no label.
+ */
+export function jobDisplayName(key: string, names: Record<string, string>): string {
+    const label = Object.prototype.hasOwnProperty.call(names, key) ? names[key].trim() : "";
+    if (!label) return key;
+    const short = label.replace(/\s*\(.*$/, "").trim();
+    return short || label;
+}

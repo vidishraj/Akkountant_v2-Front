@@ -141,8 +141,12 @@
     padding: 8px 0;
     font-family: var(--font-body);
 
+    /* A long placeholder ends in "…" on a phone instead of mid-word. */
+    text-overflow: ellipsis;
+
     &::placeholder {
         color: var(--color-neutral-500);
+        text-overflow: ellipsis;
     }
 
     &:focus-visible {

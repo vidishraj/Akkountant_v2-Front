@@ -59,7 +59,7 @@ import {useAmountsHidden} from "../../contexts/PrivacyContext.tsx";
 import useMenuKeyboard from "../../hooks/useMenuKeyboard.ts";
 import {menuAlign, type MenuAlign} from "../../utils/menuAlign.ts";
 import {canDeleteStatement, EMAIL_STATEMENT_DELETE_UNAVAILABLE, fileDeletedMessage} from "../../utils/fileDeleteMessage.ts";
-import {ledgerScope, ledgerView, readFileDetailsPage, readLedgerPage, shownScope, UNKNOWN_FIGURE, type LedgerFetch, type LedgerScope} from "../../utils/ledgerLoad.ts";
+import {ledgerRowsLine, ledgerScope, ledgerView, readFileDetailsPage, readLedgerPage, shownScope, UNKNOWN_FIGURE, type LedgerFetch, type LedgerScope} from "../../utils/ledgerLoad.ts";
 import {readEnumParam, withParams} from "../../utils/tabParams.ts";
 
 /**
@@ -253,7 +253,7 @@ const SpendByCategoryCard: React.FC = () => (
             ))}
         </div>
         <span className={style.sideCardHint}>
-            Last 30 days · BE tagging pending
+            Last 30 days · categories are estimates
         </span>
     </div>
 );
@@ -627,6 +627,9 @@ const AddMenu: React.FC<{onPick: (payload: string) => void}> = ({onPick}) => {
                 <i className="ph ph-plus" aria-hidden="true"/>
                 <span>Add</span>
             </button>
+            {/* Phone: the panel is a bottom sheet, so it gets a scrim (CSS
+                hides it above 600px). Inside wrapRef, so it closes itself. */}
+            {open && <div className={style.addMenuBackdrop} aria-hidden="true" onClick={() => setOpen(false)}/>}
             {open && (
                 <div className={style.addMenuPanel} data-align={align} role="menu" aria-label="Add" ref={panelRef}>
                     {ADD_MENU_OPTIONS.map((opt) => (
@@ -828,7 +831,7 @@ const Transactions = () => {
                 const page = readLedgerPage<Transaction>(result);
                 if (!page) {
                     setLedgerFetch("failed");
-                    setPayload({type: "error", message: "Failed to load transactions. Please try again!"});
+                    setPayload({type: "error", message: "Failed to load transactions. Try again."});
                     return;
                 }
                 dispatch({
@@ -860,7 +863,7 @@ const Transactions = () => {
                 setLedgerFetch("failed");
                 setPayload({
                     type: "error",
-                    message: "Failed to load transactions. Please try again!",
+                    message: "Failed to load transactions. Try again.",
                 });
                 console.error("Error fetching transactions:", error);
             });
@@ -904,7 +907,7 @@ const Transactions = () => {
                 if (!page) {
                     setFilesFetch("failed");
                     setFileScanCap(null);
-                    setPayload({type: "error", message: "Failed to fetch file details. Please try again!"});
+                    setPayload({type: "error", message: "Failed to fetch file details. Try again."});
                     return;
                 }
                 fileDispatch({type: "SET_FILE_DETAILS", payload: page.rows});
@@ -919,7 +922,7 @@ const Transactions = () => {
                 setFileScanCap(null);
                 setPayload({
                     type: "error",
-                    message: "Failed to fetch file details. Please try again!",
+                    message: "Failed to fetch file details. Try again.",
                 });
             });
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1008,7 +1011,7 @@ const Transactions = () => {
             .catch(() => {
                 setPayload({
                     type: "error",
-                    message: "Failed to fetch opted banks. Please try again!",
+                    message: "Failed to fetch opted banks. Try again.",
                 });
             });
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1160,7 +1163,7 @@ const Transactions = () => {
                         <span className={`${style.heroValue} ${holdings.value === null ? style.heroUnknown : ""}`}>
                             {amountsHidden ? AMOUNT_MASK : balanceText(holdings.value, formatCompact)}
                         </span>
-                        <span className={style.heroSub} title={amountsHidden || holdings.value === null ? undefined : balanceText(holdings.value, formatCurrency)}>
+                        <span className={`${style.heroSub} ${holdings.value === null ? style.heroSubWrap : ""}`} title={amountsHidden || holdings.value === null ? undefined : balanceText(holdings.value, formatCurrency)}>
                             {holdings.note}
                         </span>
                         {holdings.excluded.length > 0 && (
@@ -1586,7 +1589,7 @@ const Transactions = () => {
                     transactionMode={transactionModeSelection}
                     onSet={selectTransactionMode}
                     sub={transactionModeSelection
-                        ? `${known ? state.transactionCount.toLocaleString("en-IN") : UNKNOWN_FIGURE} rows across ${optedBanks.length} ${optedBanks.length === 1 ? "account" : "accounts"}`
+                        ? ledgerRowsLine(known ? state.transactionCount : null, optedBanks.length)
                         : "Statement files ingested from Gmail and uploads"}
                 />
                 {transactionModeSelection && renderTransactionTop()}
