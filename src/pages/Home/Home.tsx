@@ -20,7 +20,7 @@ import {refreshStatementAttention, useStatementAttention} from "../../services/s
 import {fetchOptedBanks} from "../../services/transactionService.ts";
 import {listVaultFiles} from "../../services/fileStorageService.ts";
 import {activityDate, activityMemo, bankDisplayName, invoiceAmount, stripInlineMarkdown} from "../../utils/displayFormat.ts";
-import {currentFyMonths, monthlyAverage, readBeUnpaidTotal, readFyToDateYoy, toMonth, unpaidTotalInINR, unpaidView, yoyText, yoyTitle} from "../../utils/freelanceMetrics.ts";
+import {currentFyMonths, monthlyAverage, readBeUnpaidTotal, readFyToDateYoy, toMonth, unpaidTotalInINR, unpaidView, yoyText, yoyTitle, yoyTone} from "../../utils/freelanceMetrics.ts";
 import {currencyService} from "../../services/currencyService.ts";
 import ReconciliationDialog from "../../components/ReconciliationDialog/ReconciliationDialog.tsx";
 import {formatCompact, formatCurrency, moneyColor, signedMoney} from "../../components/WealthDigest/formatters.ts";
@@ -843,7 +843,7 @@ const Home = () => {
                                 <>
                                     {" · "}
                                     <span
-                                        style={fyYoy.pct === null ? undefined : {color: moneyColor(fyYoy.pct, CLR_GAIN, CLR_LOSS)}}
+                                        style={yoyTone(fyYoy.pct) === "gain" || yoyTone(fyYoy.pct) === "loss" ? {color: moneyColor(fyYoy.pct as number, CLR_GAIN, CLR_LOSS)} : undefined}
                                         title={yoyTitle(fyYoy)}
                                     >
                                         {yoyText(fyYoy.pct)} vs same days last FY

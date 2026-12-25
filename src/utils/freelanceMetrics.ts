@@ -130,6 +130,13 @@ export interface FyYoyView {
     priorCutoff: string;
     /** BE footnote, shown when not null. */
     note: string | null;
+    /**
+     * Why pct is null (review m1): "no_prior" = nothing received in last FY's
+     * window (priorEarnings 0); "unknown_total" = a total is unknown (earnings
+     * or priorEarnings null: an unconverted invoice); null = pct is a number,
+     * or the BE gave no reason.
+     */
+    noComparison: "no_prior" | "unknown_total" | null;
 }
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -148,7 +155,12 @@ export function readFyToDateYoy(raw: unknown): FyYoyView | null {
     if (!fyStart || !cutoff || !priorFyStart || !priorCutoff) return null;
     const pct = typeof r.changePct === "number" && Number.isFinite(r.changePct) ? r.changePct : null;
     const note = typeof r.note === "string" && r.note.trim() ? r.note.trim() : null;
-    return {pct, fyStart, cutoff, priorFyStart, priorCutoff, note};
+    const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+    const earnings = num(r.earnings), prior = num(r.priorEarnings);
+    const noComparison = pct !== null ? null
+        : earnings === null || prior === null ? "unknown_total"
+        : prior === 0 ? "no_prior" : null;
+    return {pct, fyStart, cutoff, priorFyStart, priorCutoff, note, noComparison};
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -158,10 +170,21 @@ export const isoDayLabel = (iso: string): string => {
     return `${d} ${MONTHS[m - 1]} ${y}`;
 };
 
-/** "▲ 12%" / "▼ 3.4%" / "—". Whole % from 10 up, one decimal below (so 0.4% isn't "0%"). */
+/** Below this |%| the change reads as flat: "0%", no arrow, no colour (review n1). */
+export const YOY_FLAT = 0.05;
+
+/** "gain" / "loss" colour the arrow; "flat" and "none" stay neutral. */
+export function yoyTone(pct: number | null): "gain" | "loss" | "flat" | "none" {
+    if (pct === null) return "none";
+    if (Math.abs(pct) < YOY_FLAT) return "flat";
+    return pct > 0 ? "gain" : "loss";
+}
+
+/** "▲ 12%" / "▼ 3.4%" / "0%" / "—". Whole % from 10 up, one decimal below (so 0.4% isn't "0%"). */
 export function yoyText(pct: number | null): string {
     if (pct === null) return "—";
     const a = Math.abs(pct);
+    if (a < YOY_FLAT) return "0%";
     const n = a >= 10 ? String(Math.round(a)) : String(Math.round(a * 10) / 10);
     return `${pct >= 0 ? "▲" : "▼"} ${n}%`;
 }
@@ -169,7 +192,10 @@ export function yoyText(pct: number | null): string {
 /** Tooltip: the exact windows and the basis. */
 export function yoyTitle(v: FyYoyView): string {
     const base = `Received ${isoDayLabel(v.fyStart)} to ${isoDayLabel(v.cutoff)} vs ${isoDayLabel(v.priorFyStart)} to ${isoDayLabel(v.priorCutoff)} (payments received by each cut-off, on invoices issued in that window)`;
-    return v.pct === null ? `${base}. No comparison: nothing received in last FY's window.` : base;
+    if (v.pct !== null) return base;
+    if (v.noComparison === "unknown_total") return `${base}. No comparison: a total is unknown (an invoice couldn't be converted to INR).`;
+    if (v.noComparison === "no_prior") return `${base}. No comparison: nothing received in last FY's window.`;
+    return `${base}. No comparison available.`;
 }
 
 // ── ak-0wny: backend-authoritative unpaid INR ──────────────────────────────

@@ -4,7 +4,7 @@
 //     && node node_modules/.cache/freelanceMetrics.check.mjs
 // Synthetic amounts only.
 import {readFileSync} from "node:fs";
-import {currentFyMonths, isoDayLabel, monthlyAverage, readBeUnpaidTotal, readFyToDateYoy, toMonth, unpaidTotalInINR, unpaidView, yoyText, yoyTitle} from "./freelanceMetrics.ts";
+import {currentFyMonths, isoDayLabel, monthlyAverage, readBeUnpaidTotal, readFyToDateYoy, toMonth, unpaidTotalInINR, unpaidView, yoyText, yoyTitle, yoyTone} from "./freelanceMetrics.ts";
 
 let failures = 0;
 const check = (label: string, actual: unknown, expected: unknown): void => {
@@ -76,17 +76,34 @@ check("yoy: blank note → null", readFyToDateYoy({...YOY, note: "  "})?.note, n
 check("yoyText ▲ whole % from 10", yoyText(14.49), "▲ 14%");
 check("yoyText ▼ one decimal under 10", yoyText(-3.44), "▼ 3.4%");
 check("yoyText small change isn't 0%", yoyText(0.4), "▲ 0.4%");
-check("yoyText 0 → ▲ 0%", yoyText(0), "▲ 0%");
+check("yoyText 0 → 0% (flat, no arrow)", yoyText(0), "0%");
 check("yoyText null → —", yoyText(null), "—");
 check("isoDayLabel no timezone shift", isoDayLabel("2026-04-01"), "1 Apr 2026");
 check("yoyTitle names both windows + basis", y && yoyTitle(y), "Received 1 Apr 2026 to 25 Dec 2026 vs 1 Apr 2025 to 25 Dec 2025 (payments received by each cut-off, on invoices issued in that window)");
 check("yoyTitle explains no comparison", /No comparison/.test(yoyTitle(readFyToDateYoy({...YOY, changePct: null})!)), true);
+// Review m1: why changePct is null comes from earnings / priorEarnings.
+const noPrior = readFyToDateYoy({...YOY, priorEarnings: 0, changePct: null})!;
+const unkPrior = readFyToDateYoy({...YOY, priorEarnings: null, changePct: null})!;
+const unkNow = readFyToDateYoy({...YOY, earnings: null, changePct: null})!;
+check("m1: priorEarnings 0 → no_prior", noPrior.noComparison, "no_prior");
+check("m1: priorEarnings null → unknown_total", unkPrior.noComparison, "unknown_total");
+check("m1: earnings null → unknown_total", unkNow.noComparison, "unknown_total");
+check("m1: a number pct → no reason", y?.noComparison, null);
+check("m1: no_prior tooltip says nothing received", /nothing received in last FY's window/.test(yoyTitle(noPrior)), true);
+check("m1: unknown_total tooltip says a total is unknown (not 'nothing received')",
+    /a total is unknown/.test(yoyTitle(unkPrior)) && !/nothing received/.test(yoyTitle(unkPrior)), true);
+// Review n1: under |0.05| → "0%", no arrow, neutral.
+check("n1: 0.04 → 0%", yoyText(0.04), "0%");
+check("n1: -0.049 → 0% (no ▼)", yoyText(-0.049), "0%");
+check("n1: 0.05 → ▲ 0.1% (rounds up at the edge)", yoyText(0.05), "▲ 0.1%");
+check("n1: tone flat under 0.05, gain/loss above, none for null", [yoyTone(0.04), yoyTone(-0.01), yoyTone(0.05), yoyTone(-2), yoyTone(null)], ["flat", "flat", "gain", "loss", "none"]);
 // Static: Home binds the BE field and never estimates from the 12-month list.
 const home = readFileSync("src/pages/Home/Home.tsx", "utf8");
 check("Home reads fyToDateYoy through readFyToDateYoy", /readFyToDateYoy\(freelance\?\.fyToDateYoy\)/.test(home), true);
 check("Home no longer computes a delta from earningsByMonth", /fyToDateDelta|earningsByMonth\)[^;]*pct/.test(home), false);
 check("Home shows the BE note (masked under Hide amounts)", /fyYoy\?\.note[\s\S]{0,200}maskAmountsInText\(fyYoy\.note/.test(home), true);
 check("fyToDateDelta removed from utils", /fyToDateDelta/.test(readFileSync("src/utils/freelanceMetrics.ts", "utf8")), false);
+check("n1: Home colours only gain/loss", /yoyTone\(fyYoy\.pct\) === "gain" \|\| yoyTone\(fyYoy\.pct\) === "loss"/.test(home), true);
 
 // ── ak-0wny: backend-authoritative unpaid INR ──
 check("old payload (no unpaidTotalInr) → undefined", readBeUnpaidTotal(undefined), undefined);
