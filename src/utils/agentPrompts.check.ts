@@ -19,6 +19,8 @@ const RETIRED: [string, string][] = [
     ["which banks have i opted into", "fetch_opted_banks lists supported banks, not the user's"],
     ["help me reconcile my open kite trades", "no reconcile tool"],
     ["what should i act on first today", "no tool reads the digest"],
+    // ak-0l9f r2: Home quick-start still linked to a scanner that isn't there.
+    ['label: "scan a receipt"', "no receipt scanner anywhere (Home quick-start)"],
 ];
 
 const SELF = "agentPrompts.check.ts";

@@ -494,7 +494,9 @@ const Home = () => {
 
     const quickStart = [
         {icon: "ph-file-plus", label: "Create invoice", sub: "Freelance", href: "/freelance"},
-        {icon: "ph-scan", label: "Scan a receipt", sub: "Transactions", href: "/transactions"},
+        // ak-0l9f r2: "Scan a receipt" led to Transactions, which has no
+        // scanner (ak-v7mb: no tool). Importing a statement PDF is real there.
+        {icon: "ph-file-arrow-up", label: "Import a statement", sub: "Transactions", href: "/transactions"},
         {icon: "ph-plus-circle", label: "Add a purchase", sub: "Investment assistant", href: "/investments"},
         {icon: "ph-upload-simple", label: "Upload a document", sub: "Files", href: "/files"},
     ];
