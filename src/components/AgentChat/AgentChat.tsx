@@ -31,6 +31,7 @@ import { useAgentChatBridge } from "../../contexts/AgentChatBridgeContext";
 import { commandIsFor } from "../../utils/agentCommandTarget";
 import { useMessage } from "../../contexts/MessageContext";
 import FileAttachmentCard from "./FileAttachmentCard";
+import { decisionLine, decisionTurn } from "./decisionTurn";
 import useModalA11y from "../../hooks/useModalA11y";
 import {appendDraft} from "../../utils/draftInput.ts";
 import {
@@ -1509,7 +1510,12 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
               </div>
             )}
 
-            {messages.map((msg, i) => (
+            {messages.map((msg, i) => {
+              // ak-zwp0 F5: an Apply / Cancel turn is not shown as a user
+              // bubble. Live, its "You confirmed: …" record follows (index
+              // i + 1); in a reloaded history it becomes that line.
+              const decision = msg.role === "user" ? decisionTurn(msg.content) : null;
+              return (
               <Fragment key={i}>
               {proposals
                 .filter((p) => p.beforeIndex === i)
@@ -1517,6 +1523,16 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
               {ingestNotices
                 .filter((n) => n.beforeIndex === i)
                 .map((n) => renderIngestNotice(n))}
+              {decision ? (
+                proposals.some((p) => p.beforeIndex === i + 1) ? null : (
+                  <div className={styles.proposalRecord}>
+                    <span className={styles.proposalDecision}>
+                      <i className="ph ph-shield-check" aria-hidden />
+                      {decisionLine(decision)}
+                    </span>
+                  </div>
+                )
+              ) : (
               <div
                 className={`${styles.message} ${
                   msg.role === "user"
@@ -1616,8 +1632,10 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
                   </button>
                 )}
               </div>
+              )}
               </Fragment>
-            ))}
+              );
+            })}
             {proposals
               .filter((p) => p.beforeIndex >= messages.length)
               .map((p) => renderProposalRecord(p))}

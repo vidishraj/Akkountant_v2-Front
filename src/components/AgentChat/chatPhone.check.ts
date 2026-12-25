@@ -5,6 +5,7 @@
 //   npx esbuild src/components/AgentChat/chatPhone.check.ts --bundle --platform=node --format=esm \
 //     --packages=external --outfile=node_modules/.cache/chatPhone.check.mjs && node node_modules/.cache/chatPhone.check.mjs
 import {readFileSync} from "node:fs";
+import {CANCEL_TURN_TEXT, CONFIRM_TURN_PREFIX, decisionLine, decisionTurn, humanizeTool} from "./decisionTurn.ts";
 
 let failures = 0;
 const check = (label: string, actual: unknown, expected: unknown): void => {
@@ -66,6 +67,18 @@ const confirmBtn = (() => { const at = scss.indexOf(".confirmBtn {"); return at 
 check("F4: confirm buttons reach 44px on touch", /@media \(pointer: coarse\) \{[^}]*min-height:\s*44px/.test(confirmBtn), true);
 const tsxF4 = readFileSync("src/components/AgentChat/AgentChat.tsx", "utf8");
 check("F4: both Confirm and Cancel use .confirmBtn", (tsxF4.match(/styles\.confirmBtn\}/g) || []).length >= 2, true);
+
+// F5: Apply / Cancel turns are not user bubbles.
+check("F5: confirm turn recognised", decisionTurn("Yes, proceed with delete_transaction"), {decision: "confirmed", tool: "delete_transaction"});
+check("F5: cancel turn recognised", decisionTurn("No, cancel that operation."), {decision: "cancelled", tool: null});
+check("F5: typed text is never a decision turn", [decisionTurn("Yes, proceed with the delete please"), decisionTurn("yes, proceed with delete_transaction"), decisionTurn("No, cancel that operation"), decisionTurn("Yes"), decisionTurn(""), decisionTurn(null), decisionTurn([{type: "text", text: "Yes, proceed with x"}])], [null, null, null, null, null, null, null]);
+check("F5: tool names read as words", [humanizeTool("delete_transaction"), humanizeTool("insert_investment"), humanizeTool("")], ["Delete transaction", "Insert investment", ""]);
+check("F5: history line text", [decisionLine({decision: "confirmed", tool: "delete_transaction"}), decisionLine({decision: "cancelled", tool: null})], ["You confirmed: Delete transaction", "You cancelled the change"]);
+const tsxF5 = readFileSync("src/components/AgentChat/AgentChat.tsx", "utf8");
+check("F5: the wire texts still match what handleConfirm sends", tsxF5.includes("sendMessage(`" + CONFIRM_TURN_PREFIX + "${confirmDialog.tool}`") && (tsxF5.match(new RegExp(`sendMessage\\("${CANCEL_TURN_TEXT.replace(".", "\\.")}"`, "g")) || []).length === 2, true);
+check("F5: a decision turn renders no user bubble", /decision \? \(\s*proposals\.some\(\(p\) => p\.beforeIndex === i \+ 1\) \? null : \(/.test(tsxF5), true);
+check("F5: without a live record it reads as the decision line", tsxF5.includes("{decisionLine(decision)}"), true);
+check("F5: decision turns are still sent to the API (history unchanged)", /for \(const msg of messages\)|messages\.(map|forEach|filter)/.test(tsxF5.slice(tsxF5.indexOf("const buildMessagesForAPI"), tsxF5.indexOf("return apiMessages;"))) && !tsxF5.slice(tsxF5.indexOf("const buildMessagesForAPI"), tsxF5.indexOf("return apiMessages;")).includes("decisionTurn"), true);
 
 if (failures > 0) {
     console.log(`\n${failures} chatPhone check(s) FAILED`);
