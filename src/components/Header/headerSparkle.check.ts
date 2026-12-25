@@ -26,6 +26,9 @@ for (const k of ["transaction", "investment", "freelance"]) {
 }
 check("page pill renders the wide sparkle and the narrow area icon",
     tsx.includes("ph ph-sparkle ${styles.pillIconWide}") && tsx.includes("${PAGE_ASSISTANT_ICON[activeAgentType]} ${styles.pillIconNarrow}"), true);
+check("n1 phone Menu page-assistant entry uses the area icon, not a sparkle",
+    /compact && activeAgentType && \([\s\S]{0,1200}<i className=\{`ph \$\{PAGE_ASSISTANT_ICON\[activeAgentType\]\}`\} aria-hidden="true"\/>\s*\{ASSISTANT_LABEL\[activeAgentType\]\}/.test(tsx), true);
+check("n1 only the main Assistant renders a sparkle", (tsx.match(/ph ph-sparkle/g) || []).length, 2);
 check("main Assistant keeps a plain sparkle",
     /target: "main"\}\)\}[\s\S]{0,200}<i className="ph ph-sparkle" aria-hidden\/>/.test(tsx), true);
 

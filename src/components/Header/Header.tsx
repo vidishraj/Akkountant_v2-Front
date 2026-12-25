@@ -105,7 +105,8 @@ const ASSISTANT_SHORT: Record<AgentType, string> = {
 // ak-wxzw (F11): once the pills go icon-only (≤1240px, and wider bands where
 // the row is tight) the page and main assistants showed two identical
 // sparkles. The page pill swaps to its area's icon there (next to the short
-// name at 601-1240px); the main Assistant keeps the sparkle.
+// name at 601-1240px, and in the phone Menu entry); the main Assistant keeps
+// the sparkle.
 const PAGE_ASSISTANT_ICON: Record<Exclude<AgentType, "main">, string> = {
     transaction: "ph-receipt",
     investment: "ph-chart-line-up",
@@ -567,7 +568,8 @@ const Header = () => {
                                 setCommand({type: "open_drawer", payload: "", timestamp: Date.now(), target: activeAgentType});
                             }}
                         >
-                            <i className="ph ph-sparkle" aria-hidden="true"/>
+                            {/* ak-wxzw n1: the area icon, as on the icon-only pill; the header's main Assistant keeps the sparkle. */}
+                            <i className={`ph ${PAGE_ASSISTANT_ICON[activeAgentType]}`} aria-hidden="true"/>
                             {ASSISTANT_LABEL[activeAgentType]}
                         </button>
                     )}
