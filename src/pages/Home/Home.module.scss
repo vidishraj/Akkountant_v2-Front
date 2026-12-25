@@ -262,6 +262,8 @@
 
 .alerts {
     display: grid;
+    // yr1w H7: the header inbox scrolls here; clear the sticky header.
+    scroll-margin-top: 80px;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
     gap: 10px;
 }

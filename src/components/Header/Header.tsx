@@ -20,6 +20,7 @@ import NotificationsDialog from "../Push/NotificationsDialog";
 import {forgetPushHere} from "../../services/pushService";
 import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext";
 import {useAttentionItems} from "../../hooks/useAttentionItems";
+import {HOME_ATTENTION_ID, onPageInboxText} from "../../utils/attentionItems.ts";
 import styles from "./Header.module.scss";
 import {useAmountsHidden} from "../../contexts/PrivacyContext";
 import useMenuKeyboard from "../../hooks/useMenuKeyboard";
@@ -201,6 +202,17 @@ const Header = () => {
         setInboxOpen((v) => !v);
         setAvatarOpen(false);
         setMobileMenuOpen(false);
+    };
+    // yr1w H7: Home already lists every inbox item in its alerts strip, so
+    // the popover there points at the strip instead of repeating the cards.
+    const inboxOnPage = location.pathname === "/home";
+    const showInboxOnPage = () => {
+        setInboxOpen(false);
+        const strip = document.getElementById(HOME_ATTENTION_ID);
+        if (!strip) return;
+        const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+        strip.scrollIntoView({behavior: reduce ? "auto" : "smooth", block: "start"});
+        strip.focus({preventScroll: true});
     };
     const openAvatar = () => {
         setAvatarOpen((v) => !v);
@@ -550,6 +562,16 @@ const Header = () => {
                     <span className={styles.popoverKicker}>Needs attention</span>
                     {inboxItems.length === 0 ? (
                         <span className={styles.popoverEmpty}>You're caught up.</span>
+                    ) : inboxOnPage ? (
+                        <>
+                            <span className={styles.popoverEmpty}>{onPageInboxText(inboxItems.length)}</span>
+                            <button type="button" className={styles.popoverInboxItem} onClick={showInboxOnPage}>
+                                <i className="ph ph-arrow-down"/>
+                                <span className={styles.popoverInboxBody}>
+                                    <span className={styles.popoverInboxTitle}>Show on this page</span>
+                                </span>
+                            </button>
+                        </>
                     ) : (
                         inboxItems.map((item) => (
                             <Link

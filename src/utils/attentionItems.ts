@@ -191,3 +191,11 @@ export function digestStaleSinceLabel(at: string | null | undefined): string {
         day: "numeric",
     }).format(d);
 }
+
+/** yr1w H7: id of Home's alerts strip; the header inbox scrolls to it on Home. */
+export const HOME_ATTENTION_ID = "home-attention";
+
+/** yr1w H7: the header inbox on Home, where the strip already lists every item. */
+export function onPageInboxText(count: number): string {
+    return count === 1 ? "1 item needs you. It's on this page." : `${count} items need you. They're on this page.`;
+}

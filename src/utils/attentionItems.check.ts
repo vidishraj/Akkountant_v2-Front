@@ -2,7 +2,8 @@
 //   npx esbuild src/utils/attentionItems.check.ts --bundle --platform=node \
 //     --format=esm --outfile=node_modules/.cache/attentionItems.check.mjs \
 //     && node node_modules/.cache/attentionItems.check.mjs
-import {buildAttentionItems, digestStaleSinceLabel} from "./attentionItems.ts";
+import {buildAttentionItems, digestStaleSinceLabel, HOME_ATTENTION_ID, onPageInboxText} from "./attentionItems.ts";
+import {readFileSync} from "node:fs";
 
 let failures = 0;
 const check = (label: string, actual: unknown, expected: unknown): void => {
@@ -74,6 +75,18 @@ const srvNoList = buildAttentionItems({...none, overdueInvoices: [], overdueCoun
 check("count with no recent overdue still alerts, generic sub", [srvNoList.find((i) => i.key === "invoice-overdue")?.title, srvNoList.find((i) => i.key === "invoice-overdue")?.sub], ["3 invoices overdue", "Follow up in Freelance"]);
 check("unknown server count → no overdue item (never a guess)", buildAttentionItems({...none, overdueInvoices: [{invoiceNumber: "INV-1", clientName: "A"}], overdueCount: null}).some((i) => i.key === "invoice-overdue"), false);
 check("server 0 → no item even if a stale list has one", buildAttentionItems({...none, overdueInvoices: [{invoiceNumber: "INV-1", clientName: "A"}], overdueCount: 0}).some((i) => i.key === "invoice-overdue"), false);
+
+// ── yr1w H7: on Home the header inbox points at the strip, never repeats it ──
+check("H7 on-page text, one", onPageInboxText(1), "1 item needs you. It's on this page.");
+check("H7 on-page text, many", onPageInboxText(3), "3 items need you. They're on this page.");
+{
+    const header = readFileSync("src/components/Header/Header.tsx", "utf8");
+    const home = readFileSync("src/pages/Home/Home.tsx", "utf8");
+    check("H7 Home strip carries the shared id", /<section id=\{HOME_ATTENTION_ID\}[^>]*className=\{style\.alerts\}/.test(home), true);
+    check("H7 header inbox branches on Home before listing items",
+        /inboxOnPage = location\.pathname === "\/home"/.test(header) && /: inboxOnPage \? \(/.test(header) && header.includes("onPageInboxText(inboxItems.length)"), true);
+    check("H7 id is stable", HOME_ATTENTION_ID, "home-attention");
+}
 
 if (failures > 0) {
     console.log(`\n${failures} attention check(s) FAILED`);

@@ -2,7 +2,7 @@ import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {useNavigate} from "react-router-dom";
 import {useInvestmentSummaries} from "../../hooks/useInvestmentSummaries.ts";
 import {staleNote, unpricedNote} from "../../utils/portfolioTotals.ts";
-import {buildAttentionItems, digestStaleSinceLabel as formatDigestStaleSince} from "../../utils/attentionItems.ts";
+import {buildAttentionItems, digestStaleSinceLabel as formatDigestStaleSince, HOME_ATTENTION_ID} from "../../utils/attentionItems.ts";
 import {useDataFreshness} from "../../services/freshnessStore.ts";
 import {useKite} from "../../contexts/KiteContext.tsx";
 import {useWealthDigest} from "../../contexts/WealthDigestContext.tsx";
@@ -625,7 +625,7 @@ const Home = () => {
                 </section>
 
                 {/* ── alerts strip ── */}
-                <section className={style.alerts}>
+                <section id={HOME_ATTENTION_ID} tabIndex={-1} aria-label="Needs attention" className={style.alerts}>
                     {alerts.map((a) => {
                         // ak-j8tc: the reconciliation alert opens the
                         // review drawer in place instead of navigating;
