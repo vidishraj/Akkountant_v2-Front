@@ -1,0 +1,49 @@
+// Checks for ak-0299 (ak-cgxj Freelance phone audit P1s). Static: the layout
+// rules that keep money and controls readable at 360 px. No test runner:
+//   npx esbuild src/utils/freelancePhone.check.ts --bundle --platform=node --format=esm --packages=external \
+//     --outfile=node_modules/.cache/freelancePhone.check.mjs && node node_modules/.cache/freelancePhone.check.mjs
+import {readFileSync} from "node:fs";
+
+let failures = 0;
+const check = (label: string, ok: boolean): void => {
+    if (ok) {
+        console.log(`ok   ${label}`);
+        return;
+    }
+    failures += 1;
+    console.log(`FAIL ${label}`);
+};
+const src = (p: string): string => readFileSync(p, "utf8");
+/** The body of the first `@media (max-width: 600px)` block that contains `needle`. */
+const phoneBlock = (css: string, needle: string): string => {
+    let i = css.indexOf("@media (max-width: 600px)");
+    while (i !== -1) {
+        let depth = 0;
+        let j = css.indexOf("{", i);
+        const start = j;
+        for (; j < css.length; j++) {
+            if (css[j] === "{") depth++;
+            else if (css[j] === "}" && --depth === 0) break;
+        }
+        const body = css.slice(start, j);
+        if (body.includes(needle)) return body;
+        i = css.indexOf("@media (max-width: 600px)", j);
+    }
+    return "";
+};
+
+// ── F3: dashboard Range presets at 360 ──
+const dashCss = src("src/components/FreelanceDashboard/FreelanceDashboard.module.scss");
+const dashTsx = src("src/components/FreelanceDashboard/FreelanceDashboard.tsx");
+const f3 = phoneBlock(dashCss, ".rangeSegment");
+check("F3: Range group carries rangeSegment (chart-type toggle untouched)",
+    dashTsx.includes('className={`${ownStyles.segment} ${ownStyles.rangeSegment}`} role="group" aria-label="Date range"')
+    && /className=\{ownStyles\.segment\} role="group" aria-label="Chart type"/.test(dashTsx));
+check("F3: phone Range presets are a full-width 3-column grid", /\.rangeSegment \{[^}]*flex-basis: 100%;[^}]*display: grid;[^}]*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/.test(f3));
+check("F3: phone Range labels centred in their cells", /\.rangeSegment \.segBtn \{[^}]*justify-content: center/.test(f3));
+
+if (failures > 0) {
+    console.log(`\n${failures} freelancePhone check(s) FAILED`);
+    process.exit(1);
+}
+console.log("\nAll freelancePhone checks passed");

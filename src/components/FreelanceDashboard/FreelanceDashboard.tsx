@@ -646,7 +646,7 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
                 two date fields that apply once they form a valid range. */}
             <div className={ownStyles.rangeRow}>
                 <span className={ownStyles.rangeLabel}>Range</span>
-                <div className={ownStyles.segment} role="group" aria-label="Date range">
+                <div className={`${ownStyles.segment} ${ownStyles.rangeSegment}`} role="group" aria-label="Date range">
                     {RANGE_PRESETS.map((r) => (
                         <button
                             key={r.key}

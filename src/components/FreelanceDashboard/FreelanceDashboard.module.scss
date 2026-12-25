@@ -748,6 +748,22 @@ $bad-text: oklch(0.85 0.09 25);
     align-items: flex-start;
   }
 
+  // ak-0299 F3: on phones the six presets don't fit one row. The touch
+  // baseline's min-width: 44px replaces flex's content minimum, so the buttons
+  // shrank under their labels ("This month3 months", "Custom…" cut). Two rows
+  // of three, each cell wide enough for its label.
+  .rangeSegment {
+    flex-basis: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    overflow-x: visible;
+  }
+
+  .rangeSegment .segBtn {
+    justify-content: center;
+    text-align: center;
+  }
+
   .tableWrap {
     overflow-x: visible;
   }
