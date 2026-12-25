@@ -87,6 +87,19 @@
     color: var(--color-neutral-500);
 }
 
+/* ak-woby (re-shot at 360): "≥ ₹3,52,34,555" + ".77" no longer wraps the
+   paise onto their own line; the whole part scales with the phone width. */
+@media (max-width: 420px) {
+    .heroAmount {
+        flex-wrap: nowrap;
+        white-space: nowrap;
+    }
+
+    .heroWhole {
+        font-size: clamp(28px, 10vw, 40px);
+    }
+}
+
 /* ak-s74k: total not yet known (loading / a summary failed). */
 .heroUnknown {
     color: var(--color-neutral-500);
@@ -852,6 +865,10 @@
 
 .assetCardEpgBarFill {
     background: var(--color-neutral-700);
+}
+
+.assetCardEpgBarEarned {
+    flex: 1;
 }
 
 .assetCardEpgMeta {

@@ -108,6 +108,14 @@ function sparklinePath(values: number[]): string | null {
     return `M${coords.join("L")}`;
 }
 
+/** ak-woby (yr1w H6): a zero-length segment at the last point; with a round cap and a
+ *  non-scaling stroke it draws a round end dot that preserveAspectRatio="none" can't squash. */
+function sparklineEnd(path: string | null): string | null {
+    if (!path) return null;
+    const last = path.slice(path.lastIndexOf(path.includes("L") ? "L" : "M") + 1);
+    return `M${last}l0,0`;
+}
+
 // ak-3qom: the MSN holdings lists behind the "Today" day change.
 const DAY_CHANGE_SERVICES: Record<MsnListKey, string> = {mf: "Mutual_Funds", stocks: "Stocks", nps: "NPS"};
 
@@ -783,6 +791,16 @@ const Home = () => {
                                         strokeWidth="1.6"
                                         vectorEffect="non-scaling-stroke"
                                     />
+                                    {sparklineEnd(spark) && (
+                                        <path
+                                            d={sparklineEnd(spark) ?? undefined}
+                                            fill="none"
+                                            stroke="var(--color-accent)"
+                                            strokeWidth="6"
+                                            strokeLinecap="round"
+                                            vectorEffect="non-scaling-stroke"
+                                        />
+                                    )}
                                 </svg>
                             ) : null}
                         </div>

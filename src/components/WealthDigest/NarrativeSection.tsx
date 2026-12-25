@@ -11,14 +11,19 @@ interface NarrativeSectionProps {
 }
 
 /**
- * ak-x1i5: "In summary" — collapsed to two lines with a "Read full digest"
+ * ak-x1i5: "In summary" — collapsed to five lines (ak-woby W5; was two) with a "Read full digest"
  * toggle (design). The toggle only renders when the text actually overflows
  * the collapsed height. Signed-number colouring through markdown <strong>
  * is preserved so (+X%) / (−X%) still read green/red.
  */
-const NarrativeSection: React.FC<NarrativeSectionProps> = ({text: rawText}) => {
+const LEADING_SUMMARY_HEADING = /^\s*(?:#{1,6}\s*|\*\*|__)?(?:in\s+)?summary\s*:?\s*(?:\*\*|__)?\s*\n+/i;
+
+const NarrativeSection: React.FC<NarrativeSectionProps> = ({text: input}) => {
     // ak-e5a6: the header already carries the disclaimer.
     const mask = useMaskedText();
+    // ak-woby (yr1w W5): drop a leading "In summary" / "Summary" heading in the
+    // model text; the section h2 already says it.
+    const rawText = input.replace(LEADING_SUMMARY_HEADING, "");
     const text = mask(stripDisclaimer(rawText));
     const [open, setOpen] = useState(false);
     const [overflows, setOverflows] = useState(false);

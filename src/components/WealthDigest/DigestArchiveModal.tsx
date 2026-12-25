@@ -7,6 +7,7 @@ import {
 import useModalA11y from "../../hooks/useModalA11y.ts";
 import style from "./WealthDigest.module.scss";
 import {recentIstDays} from "../../utils/istDate.ts";
+import {archiveDayLabel} from "../../utils/newsTime.ts";
 
 interface DigestArchiveModalProps {
     open: boolean;
@@ -136,7 +137,8 @@ const DigestArchiveModal: React.FC<DigestArchiveModalProps> = ({
                                     disabled={loading}
                                     className={`${style.archiveListItem} ${selectedDate === d ? style.archiveListItemActive : ""}`}
                                 >
-                                    {d}
+                                    {/* ak-woby (yr1w W8): "Thu, 24 Dec", not "2026-12-24". */}
+                                    <time dateTime={d}>{archiveDayLabel(d)}</time>
                                 </button>
                             </li>
                         ))}
@@ -144,7 +146,7 @@ const DigestArchiveModal: React.FC<DigestArchiveModalProps> = ({
 
                     {notFound && (
                         <div className={style.archiveNotice}>
-                            No digest for {notFound}. Try another date.
+                            No digest for {archiveDayLabel(notFound)}. Try another date.
                         </div>
                     )}
                     {error && (

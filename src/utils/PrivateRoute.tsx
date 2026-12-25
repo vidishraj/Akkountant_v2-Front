@@ -1,6 +1,7 @@
 import {Navigate, useLocation} from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { ReactNode } from 'react';
+import AppLoading from '../components/AppLoading/AppLoading';
 
 interface PrivateRouteProps {
     children: ReactNode;
@@ -10,20 +11,10 @@ const PrivateRoute = (props: PrivateRouteProps) => {
     const { currentUser, loading } = useAuth();
     const location = useLocation();
 
-    // Show loading while checking authentication
+    // ak-woby (yr1w G4): the app's own loading screen, not a bare "Loading..."
+    // on a hard-coded background.
     if (loading) {
-        return (
-            <div style={{ 
-                display: 'flex', 
-                justifyContent: 'center', 
-                alignItems: 'center', 
-                minHeight: '100vh',
-                backgroundColor: '#121C24',
-                color: '#FAFAFA'
-            }}>
-                Loading...
-            </div>
-        );
+        return <AppLoading/>;
     }
 
     if (!currentUser) {

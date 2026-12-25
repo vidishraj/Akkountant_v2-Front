@@ -61,8 +61,13 @@ const ActionCard: React.FC<ActionCardProps> = ({action, done, onToggleDone, onAs
                 <div className={style.insightCardMeta}>
                     <i className={`ph ${catMeta.icon}`} aria-hidden/>
                     <span>{catMeta.label}</span>
-                    <span aria-hidden>·</span>
-                    <span>{PRIORITY_LABEL[action.priority] ?? action.priority}</span>
+                    {/* ak-woby (yr1w W6): high priority already has the tag by the title. */}
+                    {action.priority !== "high" && (
+                        <>
+                            <span aria-hidden>·</span>
+                            <span>{PRIORITY_LABEL[action.priority] ?? action.priority}</span>
+                        </>
+                    )}
                     <span className={style.metaSpacer}/>
                     {onAsk && (
                         <button

@@ -43,6 +43,24 @@
     display: flex;
     gap: 4px;
     flex-wrap: wrap;
+
+    /* ak-woby (yr1w S7): one swipeable row on phones instead of two wrapped rows. */
+    @media (max-width: 640px) {
+        flex-wrap: nowrap;
+        flex-basis: 100%;
+        min-width: 0;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scrollbar-width: none;
+
+        &::-webkit-scrollbar {
+            display: none;
+        }
+
+        > * {
+            flex: none;
+        }
+    }
 }
 
 .pill {
@@ -125,6 +143,33 @@
 .heroDec {
     font-size: 24px;
     color: var(--color-neutral-500);
+}
+
+/* ak-woby (yr1w E5): while loading, a placeholder bar the width of a real
+   value (the "—" stays for screen readers), so nothing shifts on load. */
+.heroSkeleton {
+    display: inline-block;
+    min-width: min(240px, 70%);
+    color: transparent;
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--color-text) 8%, transparent);
+    animation: heroPulse 1.4s ease-in-out infinite;
+
+    @media (prefers-reduced-motion: reduce) {
+        animation: none;
+    }
+}
+
+@keyframes heroPulse {
+    50% { opacity: 0.55; }
+}
+
+/* ak-woby (yr1w E5): on phones the metrics always sit under the value, so
+   they don't jump from beside the loading dash to below the real value. */
+@media (max-width: 720px) {
+    .heroMain {
+        flex-basis: 100%;
+    }
 }
 
 .metrics {

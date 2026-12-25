@@ -213,7 +213,11 @@ const AssetDetailShell: React.FC<AssetDetailShellProps> = ({
             <section className={style.hero}>
                 <div className={style.heroMain}>
                     <span className={style.kicker}>{kicker}</span>
-                    <span className={style.heroValue} title={ready ? heroTitle : undefined} aria-busy={heroGate === "loading" || undefined}>
+                    <span
+                        className={`${style.heroValue} ${heroGate === "loading" ? style.heroSkeleton : ""}`}
+                        title={ready ? heroTitle : undefined}
+                        aria-busy={heroGate === "loading" || undefined}
+                    >
                         {hero ? (
                             <>
                                 {hero.int}

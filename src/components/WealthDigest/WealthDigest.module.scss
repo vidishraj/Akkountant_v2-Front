@@ -918,7 +918,8 @@ a.newsSource {
 
 // Two lines of the summary (2 × 1.7 line-height) until "Read full digest".
 .narrativeCollapsed {
-  max-height: calc(15px * 1.7 * 2);
+  /* ak-woby (yr1w W5): about five lines, as in the design (was two). */
+  max-height: calc(15px * 1.7 * 5);
   overflow: hidden;
 }
 

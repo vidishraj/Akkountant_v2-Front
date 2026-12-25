@@ -96,6 +96,23 @@
     gap: 3px;
 }
 
+/* ak-woby (yr1w S7): the price stays on the right of the name on phones
+   instead of wrapping to an indented line of its own. */
+@media (max-width: 640px) {
+    .hero {
+        flex-wrap: nowrap;
+    }
+
+    .heroLeft {
+        flex: 1 1 0;
+    }
+
+    .heroRight {
+        flex: none;
+        text-align: right;
+    }
+}
+
 .heroPrice {
     font-size: 20px;
     font-weight: 500;

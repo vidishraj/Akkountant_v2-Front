@@ -5,7 +5,7 @@ import {readFileSync} from "node:fs";
 import {splitSchemeName, stockCaption} from "./schemeName.ts";
 import {splitAccountLabel} from "./accountLabel.ts";
 import {discrepancyLabel, issueSymbolOrNull} from "./reconcileLabel.ts";
-import {formatNewsTime} from "./newsTime.ts";
+import {archiveDayLabel, formatNewsTime} from "./newsTime.ts";
 import {addLabel, assetLoadName, loadFailureMessage} from "./loadFailureToast.ts";
 import {buildTrendPaths} from "./trendPaths.ts";
 import type {ReconciliationIssue} from "./interfaces.ts";
@@ -132,6 +132,24 @@ const home = src("src/pages/Home/Home.tsx");
 check("H3 no Sample trend chip", /Sample trend/.test(code("src/pages/Home/Home.tsx")) || /trendIsSample/.test(home), false);
 const land = src("src/pages/Investments/InvestmentsLanding.module.scss");
 check("L5 note on its own line", /\.assetCardEpgBody > \.assetCardNote\s*\{[^}]*flex-basis:\s*100%/.test(land), true);
+
+// ── commit 2 (P3) ──
+check("W8 archive day", archiveDayLabel("2026-12-24", now), "Thu, 24 Dec");
+check("W8 archive other year", archiveDayLabel("2025-12-24", now), "Wed, 24 Dec, 2025");
+check("W8 archive not a day", archiveDayLabel("latest", now), "latest");
+check("W4 digest chart has start/end values", /startValue: points\[0\]\.value/.test(src("src/components/WealthDigest/PortfolioTrendChart.tsx")), true);
+check("G4 AppLoading in PrivateRoute", /return <AppLoading\/>/.test(src("src/utils/PrivateRoute.tsx")) && !/#121C24/.test(src("src/utils/PrivateRoute.tsx")), true);
+check("H5 hide toggle right-aligned", /\.hideToggle\s*\{[^}]*margin-left:\s*auto/.test(src("src/pages/Home/Home.module.scss")), true);
+check("H6 sparkline end dot", /sparklineEnd\(spark\)/.test(home) && /strokeLinecap="round"/.test(home), true);
+check("L7 earned segment", /assetCardEpgBarEarned/.test(src("src/pages/Investments/InvestmentsLanding.tsx")), true);
+const rates = src("src/components/RatesModal.tsx");
+check("E4 'Gold rates' heading", /isGold \? "Gold" : title\.toUpperCase\(\)\} rates/.test(rates) && !/\{title\.toUpperCase\(\)\} Rates/.test(rates), true);
+check("E5 hero skeleton", /heroGate === "loading" \? style\.heroSkeleton/.test(shell), true);
+check("S7 pills scroll on phones", /\.pills\s*\{[^]*?overflow-x:\s*auto/.test(src("src/components/AssetDetail/AssetDetailShell.module.scss")), true);
+check("W5 five-line collapse", /calc\(15px \* 1\.7 \* 5\)/.test(wd), true);
+check("W6 no duplicate High priority", /action\.priority !== "high" &&/.test(src("src/components/WealthDigest/ActionCard.tsx")), true);
+check("W7 no scheduler name in copy", /WealthDigestTask/.test(code("src/components/WealthDigest/DigestStateBanners.tsx")), false);
+check("W8 archive labels used", /archiveDayLabel\(d\)/.test(src("src/components/WealthDigest/DigestArchiveModal.tsx")), true);
 
 if (failures > 0) {
     console.log(`\n${failures} mobileReaudit check(s) FAILED`);

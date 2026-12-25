@@ -34,6 +34,10 @@ const ResponsiveDataModal: React.FC<ModalProps> = ({open, onClose, title, data})
     const isObjectData = data && typeof data === "object" && !Array.isArray(data);
     const isGold = title.toLowerCase() === "gold";
     const isPpf = title.toLowerCase() === "ppf";
+    // ak-woby (yr1w E4): "Gold rates" / "EPF rates", not "GOLD Rates".
+    const heading = `${isGold ? "Gold" : title.toUpperCase()} rates`;
+    const goldMissing = isGold && isObjectData
+        && Object.values(data as Record<string, unknown>).some((v) => v == null || !Number.isFinite(Number(v)));
     // ak-dopp: design footnote (dlg "rates"). Wording avoids dated claims.
     const note = isGold
         ? "Benchmark price per 10g by purity."
@@ -62,12 +66,12 @@ const ResponsiveDataModal: React.FC<ModalProps> = ({open, onClose, title, data})
                 className={style.panel}
                 role="dialog"
                 aria-modal="true"
-                aria-label={`${title.toUpperCase()} rates`}
+                aria-label={heading}
                 tabIndex={-1}
                 onMouseDown={(e) => e.stopPropagation()}
             >
                 <div className={style.header}>
-                    <span className={style.title}>{title.toUpperCase()} Rates</span>
+                    <span className={style.title}>{heading}</span>
                 </div>
 
                 <div className={style.body}>
@@ -119,6 +123,9 @@ const ResponsiveDataModal: React.FC<ModalProps> = ({open, onClose, title, data})
                 </div>
 
                 <span className={style.note}>{note}</span>
+                {goldMissing && (
+                    <span className={style.note}>“—” means today’s feed has no price for that purity.</span>
+                )}
                 <div className={style.footer}>
                     <button
                         type="button"

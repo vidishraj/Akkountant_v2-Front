@@ -22,3 +22,18 @@ export function formatNewsTime(ts: string | null | undefined, now: Date = new Da
         .format(d).replace(/\s?(am|pm)$/i, (m) => ` ${m.trim().toLowerCase()}`);
     return `${date}, ${time}`;
 }
+
+/**
+ * ak-woby (ak-yr1w W8): an IST calendar day "2026-12-24" → "Thu, 24 Dec"
+ * (the year only when it isn't the current one). Not a "YYYY-MM-DD" day → as sent.
+ */
+export function archiveDayLabel(day: string, now: Date = new Date()): string {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return day;
+    const d = new Date(`${day}T00:00:00Z`);
+    if (Number.isNaN(d.getTime())) return day;
+    const thisYear = new Intl.DateTimeFormat("en-IN", {timeZone: "Asia/Kolkata", year: "numeric"}).format(now);
+    const sameYear = day.slice(0, 4) === thisYear;
+    return new Intl.DateTimeFormat("en-IN", {
+        timeZone: "UTC", weekday: "short", day: "numeric", month: "short", ...(sameYear ? {} : {year: "numeric"}),
+    }).format(d);
+}

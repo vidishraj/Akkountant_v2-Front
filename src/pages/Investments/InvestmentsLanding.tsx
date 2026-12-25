@@ -1533,6 +1533,10 @@ const InvestmentsLanding = () => {
                                             : "0%",
                                     }}
                                 />
+                                {/* ak-woby (yr1w L7): the earned part in the asset colour, as in the design. */}
+                                {c.currentValue !== null && c.currentValue > c.invested && (
+                                    <div className={style.assetCardEpgBarEarned} style={{background: c.color}}/>
+                                )}
                             </div>
                             {c.loaded && (
                             <div className={style.assetCardEpgMeta}>

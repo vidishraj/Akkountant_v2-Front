@@ -153,8 +153,8 @@ export const DigestZeroEmpty: React.FC = () => (
             Once it produces the first summary, this page will populate automatically.
         </p>
         <p className={style.notConfiguredBody}>
-            If it's been more than a day, check that the WealthDigestTask scheduler is
-            running server-side.
+            {/* ak-woby (yr1w W7): user-facing wording (was the task / scheduler name). */}
+            If nothing shows up by tomorrow morning, the daily digest run may have stopped.
         </p>
     </FullEmpty>
 );

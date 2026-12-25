@@ -94,6 +94,8 @@
     display: inline-flex !important;
     align-items: center;
     gap: 6px;
+    /* ak-woby (yr1w H5): always right-aligned, whatever the heading length. */
+    margin-left: auto;
 }
 
 /* ak-woby (ak-yr1w H1): on phones the headline, the ask bar and four tall
@@ -440,6 +442,13 @@
     max-width: 260px;
     height: 50px;
     display: block;
+    overflow: visible;
+
+    /* ak-woby (yr1w H6): full card width on phones, like the design. */
+    @media (max-width: 620px) {
+        flex-basis: 100%;
+        max-width: none;
+    }
 }
 
 /* ──────────────────────────── split row (digest + rail) ──────────────────────────── */
