@@ -42,15 +42,17 @@ export function deriveHero(
     hasData: boolean;
     /** Gold: holdings with no rate. EPF/PPF: 1 while the value is unknown. 0 otherwise. */
     unpricedCount: number;
+    /** ak-0m23: EPF unknown because an employer share was never recorded. */
+    employerMissing: boolean;
 } {
-    if (!summary) return {currentValue: 0, invested: 0, profit: 0, changePercent: 0, hasData: false, unpricedCount: 0};
+    if (!summary) return {currentValue: 0, invested: 0, profit: 0, changePercent: 0, hasData: false, unpricedCount: 0, employerMissing: false};
     // ak-rtwd: gold whose rate is missing has net/netProfit null (BE ak-z5md).
     // ak-m4k2: EPF/PPF send the same shape when a month's interest rate is
     // missing (BE ak-otmy). Value, profit and return are unknown; the cost
     // (BE `invested`, never null) is known. Never Number(null) || 0 → ₹0.
     const v = readEpgSummary(summary, assetKey);
     if (v.currentValue === null) {
-        return {currentValue: null, invested: v.invested, profit: null, changePercent: null, hasData: true, unpricedCount: v.unpricedCount};
+        return {currentValue: null, invested: v.invested, profit: null, changePercent: null, hasData: true, unpricedCount: v.unpricedCount, employerMissing: v.employerMissing};
     }
     const net = Number(summary.net) || 0;
     const netProfit = Number(summary.netProfit) || 0;
@@ -69,7 +71,7 @@ export function deriveHero(
                 changePercent = (netProfit / invested) * 100;
             }
         }
-        return {currentValue, invested, profit: netProfit, changePercent, hasData: net !== 0, unpricedCount: 0};
+        return {currentValue, invested, profit: netProfit, changePercent, hasData: net !== 0, unpricedCount: 0, employerMissing: false};
     }
 
     if (assetKey === "gold") {
@@ -79,7 +81,7 @@ export function deriveHero(
         const invested = goldInvested(summary, net, netProfit);
         const currentValue = net;
         const changePercent = invested !== 0 ? (netProfit / invested) * 100 : 0;
-        return {currentValue, invested, profit: netProfit, changePercent, hasData: net !== 0, unpricedCount: 0};
+        return {currentValue, invested, profit: netProfit, changePercent, hasData: net !== 0, unpricedCount: 0, employerMissing: false};
     }
 
     // PPF
@@ -96,27 +98,47 @@ export function deriveHero(
             changePercent = (netProfit / invested) * 100;
         }
     }
-    return {currentValue, invested, profit: netProfit, changePercent, hasData: net !== 0, unpricedCount: 0};
+    return {currentValue, invested, profit: netProfit, changePercent, hasData: net !== 0, unpricedCount: 0, employerMissing: false};
 }
 
 const EPG_LABEL: Record<AssetKey, string> = {epf: "EPF", ppf: "PPF", gold: "Gold"};
 
 /** ak-m4k2: hero note while the value is unknown (gold rate / EPF-PPF interest rate missing). */
-export function epgUnknownNote(assetKey: AssetKey, unpricedCount: number): string {
+export function epgUnknownNote(assetKey: AssetKey, unpricedCount: number, employerMissing = false): string {
+    // ak-0m23 (Overseer D3): never guessed, so the balance is unknown.
+    if (employerMissing && assetKey === "epf") {
+        return "EPF employer share not recorded for some contributions; balance and interest unknown";
+    }
     if (assetKey === "gold") {
         return `Gold rate unavailable for ${unpricedCount} holding${unpricedCount === 1 ? "" : "s"}; value and profit unknown`;
     }
     return `${EPG_LABEL[assetKey]} interest rate unavailable for a month; balance and interest unknown`;
 }
 
+/** ak-m4k2: landing card's short note under an unknown value. */
+export function epgUnknownShort(assetKey: AssetKey, employerMissing = false): string {
+    return employerMissing && assetKey === "epf" ? "employer share not recorded" : "rate unavailable";
+}
+
+/**
+ * ak-0m23: contributions only. EPF passbook interest credits
+ * ("Interest Updated upto ...") arrive in deposits[] with interestRow: true.
+ */
+export function countContributions(deposits: unknown): number {
+    if (!Array.isArray(deposits)) return 0;
+    return deposits.filter((d) => !(d && typeof d === "object" && (d as {interestRow?: unknown}).interestRow === true)).length;
+}
+
 /** ak-m4k2: short hover text for the landing card's unknown value. */
-export function epgUnknownTitle(assetKey: AssetKey, unpricedCount: number): string {
+export function epgUnknownTitle(assetKey: AssetKey, unpricedCount: number, employerMissing = false): string {
+    if (employerMissing && assetKey === "epf") return "EPF employer share not recorded";
     if (assetKey === "gold") return `Gold rate unavailable for ${unpricedCount} holding${unpricedCount === 1 ? "" : "s"}`;
     return `${EPG_LABEL[assetKey]} interest rate unavailable for a month`;
 }
 
 /** ak-m4k2: why a row's profit / interest is "—". */
-export function epgRowUnknownTitle(assetKey: AssetKey): string {
+export function epgRowUnknownTitle(assetKey: AssetKey, employerMissing = false): string {
+    if (employerMissing && assetKey === "epf") return "Employer share not recorded; balance and interest unknown";
     return assetKey === "gold" ? "Gold rate unavailable" : "Interest rate unavailable for this month";
 }
 

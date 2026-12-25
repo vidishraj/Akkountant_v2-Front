@@ -14,7 +14,7 @@ import {amountOrNull, interestReconciliation, sumRows, sumRowsOrNull, totalLabel
 import {assetHeroGate} from "../../utils/portfolioTotals.ts";
 // ak-m49e: hero math moved (byte-identical) to a shared util so the
 // Investments landing cards show the same CAGR / Return as this page.
-import {deriveHero, epgInterestTiles, epgRowUnknownTitle, epgUnknownNote, getAccountAge} from "../../utils/epgHero.ts";
+import {countContributions, deriveHero, epgInterestTiles, epgRowUnknownTitle, epgUnknownNote, getAccountAge} from "../../utils/epgHero.ts";
 import {epgReturnMetric} from "../../utils/serverInvestments.ts";
 import {formatCurrency, isMoneyMasked, moneyColorOrNeutral, moneyTone, signedMoney, signedMoneyOrDash} from "../WealthDigest/formatters.ts";
 import {formatDateString} from "../../utils/util.tsx";
@@ -205,7 +205,8 @@ const EPGHome = () => {
             const {pendingInterest, totalInterest} = epgInterestTiles(summary);
             return {
                 type: "interest" as const,
-                depositCount: deposits.length,
+                // ak-0m23: interest credits are not deposits.
+                depositCount: countContributions(deposits),
                 accountAge: getAccountAge(deposits),
                 pendingInterest,
                 totalInterest,
@@ -280,7 +281,7 @@ const EPGHome = () => {
 
     const returnMetric = epgReturnMetric(assetKey, summary, hero.changePercent);
     // ak-rtwd (BE ak-z5md) / ak-m4k2 (BE ak-otmy): gold rate or EPF/PPF interest rate missing.
-    const unknownNote = assetKey ? epgUnknownNote(assetKey, hero.unpricedCount) : "";
+    const unknownNote = assetKey ? epgUnknownNote(assetKey, hero.unpricedCount, hero.employerMissing) : "";
     // Hero metrics — design: Invested · Change · XIRR (was CAGR / Return).
     // §23 rule #3: EPG has no intraday day change, so no Today metric.
     const metrics: HeroMetric[] = [
@@ -454,7 +455,7 @@ const EPGHome = () => {
                                                     {/* ak-m4k2: unknown balance → "—", never ₹0 / NaN. */}
                                                     <span
                                                         className={style.num}
-                                                        title={item.amount === null ? epgRowUnknownTitle(assetKey) : undefined}
+                                                        title={item.amount === null ? epgRowUnknownTitle(assetKey, hero.employerMissing) : undefined}
                                                     >
                                                         {rupeesOrDash(item.amount)}
                                                     </span>
@@ -462,7 +463,7 @@ const EPGHome = () => {
                                                     <span
                                                         className={style.num}
                                                         style={{color: moneyColorOrNeutral(profit, CLR_GAIN, CLR_LOSS)}}
-                                                        title={profit === null ? epgRowUnknownTitle(assetKey) : undefined}
+                                                        title={profit === null ? epgRowUnknownTitle(assetKey, hero.employerMissing) : undefined}
                                                     >
                                                         {signedMoneyOrDash(profit)}
                                                     </span>
@@ -518,7 +519,7 @@ const EPGHome = () => {
                                         <span className={style.tableMuted}>{item.description || "—"}</span>
                                         <span className={style.num}>{rupeesOrDash(item.amount)}</span>
                                         {profit === null ? (
-                                            <span className={`${style.num} ${style.tableMuted}`} title={epgRowUnknownTitle(assetKey)}>—</span>
+                                            <span className={`${style.num} ${style.tableMuted}`} title={epgRowUnknownTitle(assetKey, hero.employerMissing)}>—</span>
                                         ) : (
                                             // ak-71dv slice 3 (D16): zero profit neutral and unsigned (was green +₹0.00).
                                             <span className={style.num} style={{color: moneyColorOrNeutral(profit, CLR_GAIN, CLR_LOSS)}}>

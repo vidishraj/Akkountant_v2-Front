@@ -324,12 +324,15 @@ export interface MSNListResponse {
 
 
 interface Deposit {
-    amount: number;
+    /** ak-0m23: null when the EPF employer share was never recorded. */
+    amount: number | null;
     buyId: string;
     date: string; // ISO or GMT string format
     description: string;
     employeeAmount?: number;
-    employerAmount?: number;
+    employerAmount?: number | null;
+    /** ak-0m23: EPF passbook interest credit, not a contribution. */
+    interestRow?: boolean;
 }
 
 interface TransactionEPG {
@@ -347,8 +350,11 @@ export interface EPGResponse {
     netProfit: any;
     transactions: TransactionEPG[];
     unAccountedProfit: any;
-    /** Gold (BE ak-z5md): cost basis of all holdings, never null. */
+    /** Gold (BE ak-z5md): cost basis of all holdings, never null. ak-0m23:
+     *  EPF / PPF contributions total; null when unknown. */
     invested?: number | string | null;
+    /** ak-0m23 (Overseer D3): EPF employer share unrecorded → net / netProfit / invested null. */
+    employerMissing?: boolean;
 }
 
 

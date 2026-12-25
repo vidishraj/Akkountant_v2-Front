@@ -107,6 +107,8 @@ export interface PortfolioTotals {
     staleHoldings: number;
     /** Oldest stale price time across types, or null. */
     priceAsOf: string | null;
+    /** ak-0m23: EPF is unknown because an employer share was never recorded (not a price). */
+    employerShareMissing: boolean;
 }
 
 // ── ak-rrrr: null-aware MSN summary (BE ak-0qi7 contract) ───────────────────
@@ -169,6 +171,8 @@ export interface EpgSummaryView {
     unpricedCount: number;
     /** Priced and net 0: nothing held, skipped by totals (pre-existing rule). */
     empty: boolean;
+    /** ak-0m23 (BE, Overseer D3): EPF unknown because a contribution's employer share was never recorded. */
+    employerMissing: boolean;
 }
 
 /**
@@ -191,11 +195,15 @@ export function readEpgSummary(raw: unknown, key: string): EpgSummaryView {
     // EPF with no deposits returns {} (BE EPFService.fetchComplete): nothing
     // held, not unknown. Only the gold flags, or a value that IS present but
     // null / non-finite, make the value unknown.
-    if (flagged === 0 && s.rateMissing !== true && absent("net") && absent("netProfit")) {
-        return {invested: 0, currentValue: 0, change: 0, changePct: 0, unpricedCount: 0, empty: true};
+    const employerMissing = s.employerMissing === true;
+    if (flagged === 0 && s.rateMissing !== true && !employerMissing && absent("net") && absent("netProfit")) {
+        return {invested: 0, currentValue: 0, change: 0, changePct: 0, unpricedCount: 0, empty: true, employerMissing: false};
     }
-    const unknown = net === null || netProfit === null || flagged > 0 || s.rateMissing === true;
+    const unknown = net === null || netProfit === null || flagged > 0 || s.rateMissing === true || employerMissing;
     if (unknown) {
+        // ak-0m23: an unrecorded employer share is not an unpriced holding, so
+        // it adds no "price unavailable" count unless a rate is missing too.
+        const employerOnly = employerMissing && flagged === 0 && s.rateMissing !== true;
         // The never-null BE cost keeps the money in Invested; an older payload
         // without it contributes 0 cost (and the total is still marked partial).
         return {
@@ -203,8 +211,9 @@ export function readEpgSummary(raw: unknown, key: string): EpgSummaryView {
             currentValue: null,
             change: null,
             changePct: null,
-            unpricedCount: Math.max(flagged, 1),
+            unpricedCount: employerOnly ? 0 : Math.max(flagged, 1),
             empty: false,
+            employerMissing,
         };
     }
     const isPpf = key === "ppf";
@@ -218,7 +227,21 @@ export function readEpgSummary(raw: unknown, key: string): EpgSummaryView {
         changePct: invested !== 0 ? (netProfit / invested) * 100 : 0,
         unpricedCount: 0,
         empty: net === 0,
+        employerMissing: false,
     };
+}
+
+export const EMPLOYER_SHARE_NOTE = "EPF employer share not recorded";
+
+/**
+ * ak-0m23: why a partial total is partial: unpriced holdings and/or an
+ * unrecorded EPF employer share. Falls back to the old wording.
+ */
+export function partialNote(t: Pick<PortfolioTotals, "unpricedHoldings" | "employerShareMissing">): string {
+    const parts: string[] = [];
+    if (t.unpricedHoldings > 0) parts.push(unpricedNote(t.unpricedHoldings));
+    if (t.employerShareMissing) parts.push(EMPLOYER_SHARE_NOTE);
+    return parts.length ? parts.join("; ") : unpricedNote(0);
 }
 
 /** "price unavailable for 1 holding" / "… for 3 holdings" ("for some holdings" when 0). */
@@ -268,6 +291,7 @@ export function computePortfolioTotals(summaries: Record<string, unknown>): Port
     let profit = 0;
     let partial = false;
     let unpricedHoldings = 0;
+    let employerShareMissing = false;
     let staleHoldings = 0;
     let priceAsOf: string | null = null;
 
@@ -298,6 +322,7 @@ export function computePortfolioTotals(summaries: Record<string, unknown>): Port
         if (v.currentValue === null) {
             partial = true;
             unpricedHoldings += v.unpricedCount;
+            if (v.employerMissing) employerShareMissing = true;
             return;
         }
         currentValue += v.currentValue;
@@ -305,10 +330,10 @@ export function computePortfolioTotals(summaries: Record<string, unknown>): Port
     });
 
     if (partial) {
-        return {currentValue, invested, profit: null, profitPct: null, partial, unpricedHoldings, staleHoldings, priceAsOf};
+        return {currentValue, invested, profit: null, profitPct: null, partial, unpricedHoldings, staleHoldings, priceAsOf, employerShareMissing};
     }
     const profitPct = invested !== 0 ? (profit / invested) * 100 : 0;
-    return {currentValue, invested, profit, profitPct, partial, unpricedHoldings, staleHoldings, priceAsOf};
+    return {currentValue, invested, profit, profitPct, partial, unpricedHoldings, staleHoldings, priceAsOf, employerShareMissing};
 }
 
 /**

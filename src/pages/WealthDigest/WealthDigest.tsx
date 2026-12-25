@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMSNContext } from "../../contexts/MSNContext.tsx";
 import { useInvestmentSummaries } from "../../hooks/useInvestmentSummaries.ts";
-import { readEpgSummary, readMsnSummary, staleNote, unpricedNote } from "../../utils/portfolioTotals.ts";
+import { partialNote, readEpgSummary, readMsnSummary, staleNote } from "../../utils/portfolioTotals.ts";
 import { useWealthDigest } from "../../contexts/WealthDigestContext.tsx";
 import { useAgentChatBridge } from "../../contexts/AgentChatBridgeContext.tsx";
 import { useKite } from "../../contexts/KiteContext.tsx";
@@ -586,7 +586,7 @@ const WealthDigest = () => {
           valueTone={portfolioTotals ? undefined : "muted"}
           title={
             portfolioTotals
-              ? `${totals.partial ? `At least ₹${formatCurrency(totals.currentValue)} (${unpricedNote(portfolioTotals.unpricedHoldings)})` : `₹${formatCurrency(totals.currentValue)}`} · invested ₹${formatCurrency(totals.totalInvestment)}`
+              ? `${totals.partial ? `At least ₹${formatCurrency(totals.currentValue)} (${partialNote(portfolioTotals)})` : `₹${formatCurrency(totals.currentValue)}`} · invested ₹${formatCurrency(totals.totalInvestment)}`
               : portfolioReadiness === "error"
                 ? "Some holdings failed to load — total unknown"
                 : "Loading holdings…"
@@ -614,7 +614,7 @@ const WealthDigest = () => {
                     </span>
                   </>
                 )}
-                {totals.partial && portfolioTotals && ` · ${unpricedNote(portfolioTotals.unpricedHoldings)}`}
+                {totals.partial && portfolioTotals && ` · ${partialNote(portfolioTotals)}`}
                 {!totals.partial && portfolioTotals && portfolioTotals.staleHoldings > 0 && ` · ${staleNote(portfolioTotals.priceAsOf)}`}
                 {portfolioStale && " · may be stale"}
               </>
@@ -623,7 +623,7 @@ const WealthDigest = () => {
           onClick={() => navigate("/investments")}
           ariaLabel={
             portfolioTotals
-              ? `Total portfolio value ${totals.partial ? "at least " : ""}${formatCurrency(totals.currentValue)} rupees${totals.partial && portfolioTotals ? `, ${unpricedNote(portfolioTotals.unpricedHoldings)}` : ""}, drill into investments`
+              ? `Total portfolio value ${totals.partial ? "at least " : ""}${formatCurrency(totals.currentValue)} rupees${totals.partial && portfolioTotals ? `, ${partialNote(portfolioTotals)}` : ""}, drill into investments`
               : "Total portfolio value not yet known, drill into investments"
           }
         />
@@ -818,7 +818,7 @@ const WealthDigest = () => {
             allocationNote={allocationNote(
               portfolioReadiness,
               !!portfolioTotals?.partial,
-              portfolioTotals ? unpricedNote(portfolioTotals.unpricedHoldings) : "",
+              portfolioTotals ? partialNote(portfolioTotals) : "",
             )}
           />
         </aside>

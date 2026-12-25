@@ -5,7 +5,7 @@ import {useAmountsHidden} from "../../contexts/PrivacyContext.tsx";
 import {useNavigate} from "react-router-dom";
 import {useMSNContext} from "../../contexts/MSNContext.tsx";
 import {useInvestmentSummaries} from "../../hooks/useInvestmentSummaries.ts";
-import {hasSummaryData, readEpgSummary, readMsnSummary, staleNote, unpricedNote} from "../../utils/portfolioTotals.ts";
+import {hasSummaryData, partialNote, readEpgSummary, readMsnSummary, staleNote, unpricedNote} from "../../utils/portfolioTotals.ts";
 import {useKite} from "../../contexts/KiteContext.tsx";
 import type {AllAssetTrendPoint} from "../../services/wealthDigestService.ts";
 import {useAllAssetTrendData} from "../../hooks/useAllAssetTrend.ts";
@@ -28,7 +28,7 @@ import {useMessage} from "../../contexts/MessageContext.tsx";
 import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext.tsx";
 import FileUploadDialog, {type UploadAsset} from "../../components/FileUploadComponent/FileUpload.tsx";
 import RatesModal from "../../components/RatesModal.tsx";
-import {deriveHero, epgUnknownTitle, type EpgAssetKey} from "../../utils/epgHero.ts";
+import {countContributions, deriveHero, epgUnknownShort, epgUnknownTitle, type EpgAssetKey} from "../../utils/epgHero.ts";
 import {formatCompact, formatCurrency, moneyColor, moneyColorOrNeutral, signedMoney, signedMoneyOrDash} from "../../components/WealthDigest/formatters.ts";
 import KiteMonitoring from "../../components/KiteMonitoring/KiteMonitoring.tsx";
 import OrderDrillDownModal from "../../components/OrderDrillDownModal/OrderDrillDownModal.tsx";
@@ -175,7 +175,8 @@ function deriveAssetCard(
     // EPG. ak-rtwd (BE ak-z5md): unpriced gold → value / change unknown
     // (never ₹0); its cost (BE `invested`) still shows.
     const v = readEpgSummary(s, key);
-    const count = Array.isArray(s.deposits) ? s.deposits.length : 0;
+    // ak-0m23: EPF interest credits (interestRow) are not deposits.
+    const count = countContributions(s.deposits);
     return {
         currentValue: v.currentValue, invested: v.invested, change: v.change, changePct: v.changePct, count,
         ...none, unpricedCount: v.unpricedCount,
@@ -647,7 +648,7 @@ const InvestmentsLanding = () => {
                             <div
                                 className={style.heroAmount}
                                 title={portfolioTotals.partial
-                                    ? `At least ₹${formatCurrency(portfolioTotals.currentValue)} · ${unpricedNote(portfolioTotals.unpricedHoldings)}`
+                                    ? `At least ₹${formatCurrency(portfolioTotals.currentValue)} · ${partialNote(portfolioTotals)}`
                                     : `₹${formatCurrency(portfolioTotals.currentValue)}`}
                             >
                                 {/* ak-rrrr: unpriced holdings → a lower bound, marked "≥". */}
@@ -655,7 +656,7 @@ const InvestmentsLanding = () => {
                                 <span className={style.heroDecimal}>{heroAmt.decimal}</span>
                             </div>
                             {portfolioTotals.partial && (
-                                <span className={style.heroNote}>{unpricedNote(portfolioTotals.unpricedHoldings)}</span>
+                                <span className={style.heroNote}>{partialNote(portfolioTotals)}</span>
                             )}
                             {!portfolioTotals.partial && portfolioTotals.staleHoldings > 0 && (
                                 <span className={style.heroNote}>{staleNote(portfolioTotals.priceAsOf)}</span>
@@ -921,7 +922,7 @@ const InvestmentsLanding = () => {
                 {/* ak-rrrr (review): say WHY there is no split, not an empty bar. */}
                 {portfolioTotals?.partial && allocation.items.length === 0 && (
                     <span className={style.heroNote}>
-                        Allocation unknown: {unpricedNote(portfolioTotals.unpricedHoldings)}.
+                        Allocation unknown: {partialNote(portfolioTotals)}.
                     </span>
                 )}
                 <div className={style.allocationBar}>
@@ -1523,14 +1524,14 @@ const InvestmentsLanding = () => {
                             <div className={style.assetCardEpgBody}>
                                 <span
                                     className={style.assetCardValue}
-                                    title={c.loaded && c.currentValue === null ? epgUnknownTitle(c.key as EpgAssetKey, c.unpricedCount) : undefined}
+                                    title={c.loaded && c.currentValue === null ? epgUnknownTitle(c.key as EpgAssetKey, c.unpricedCount, hero.employerMissing) : undefined}
                                 >
                                     {c.loaded && c.currentValue !== null ? `₹${formatCompact(c.currentValue)}` : "—"}
                                 </span>
                                 {/* ak-rtwd / ak-m4k2: unpriced gold or a missing EPF/PPF rate → value unknown, cost still known. */}
                                 {c.loaded && c.currentValue === null && (
                                     <span className={style.assetCardNote}>
-                                        rate unavailable · invested ₹{formatCompact(c.invested)}
+                                        {epgUnknownShort(c.key as EpgAssetKey, hero.employerMissing)} · invested ₹{formatCompact(c.invested)}
                                     </span>
                                 )}
                                 {c.loaded && hero.hasData && (

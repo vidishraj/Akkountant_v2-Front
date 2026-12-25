@@ -1,7 +1,7 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {useNavigate} from "react-router-dom";
 import {useInvestmentSummaries} from "../../hooks/useInvestmentSummaries.ts";
-import {staleNote, unpricedNote} from "../../utils/portfolioTotals.ts";
+import {partialNote, staleNote} from "../../utils/portfolioTotals.ts";
 import {buildAttentionItems, digestStaleSinceLabel as formatDigestStaleSince, HOME_ATTENTION_ID} from "../../utils/attentionItems.ts";
 import {useDataFreshness} from "../../services/freshnessStore.ts";
 import {useKite} from "../../contexts/KiteContext.tsx";
@@ -712,7 +712,7 @@ const Home = () => {
                         className={`${style.kpiTile} ${style.kpiHero}`}
                         title={hide || !portfolioTotals ? "" : portfolioTotals.partial
                             // ak-rrrr: unpriced holdings are unknown → the total is a lower bound.
-                            ? `At least ₹${formatCurrency(portfolioTotals.currentValue)} · ${unpricedNote(portfolioTotals.unpricedHoldings)}`
+                            ? `At least ₹${formatCurrency(portfolioTotals.currentValue)} · ${partialNote(portfolioTotals)}`
                             : `₹${formatCurrency(portfolioTotals.currentValue)}`}
                     >
                         <span className={style.kpiKicker}>
@@ -756,7 +756,7 @@ const Home = () => {
                                             )}
                                             {portfolioTotals.partial && (
                                                 <span className={style.kpiUnknown} data-tap-tip="" title="P&L and the exact total are unknown until every holding has a price">
-                                                    {" · "}{unpricedNote(portfolioTotals.unpricedHoldings)}
+                                                    {" · "}{partialNote(portfolioTotals)}
                                                 </span>
                                             )}
                                             {!portfolioTotals.partial && portfolioTotals.staleHoldings > 0 && (
