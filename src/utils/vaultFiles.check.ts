@@ -1,6 +1,7 @@
 // Checks for utils/vaultFiles.ts (ak-5tbv). No test runner:
 //   npx esbuild src/utils/vaultFiles.check.ts --bundle --platform=node --format=esm \
 //     --outfile=node_modules/.cache/vaultFiles.check.mjs && node node_modules/.cache/vaultFiles.check.mjs
+import {readFileSync} from "node:fs";
 import {
     clampMenuPosition,
     collectFolderTree,
@@ -9,6 +10,7 @@ import {
     skippedSummary,
     uploadErrorText,
     VAULT_MAX_BYTES,
+    vaultPreviewType,
 } from "./vaultFiles.ts";
 
 let failures = 0;
@@ -81,6 +83,18 @@ const check = (label: string, actual: unknown, expected: unknown): void => {
     let calls = 0;
     const capped = await collectFolderTree(async () => { calls++; return [{id: `x${calls}`, name: "Loop"}]; }, 5);
     check("call cap stops a runaway tree", [calls, capped.length], [5, 5]);
+
+    // ak-gowv X2: preview type comes from the extension, never the served type.
+    check("preview: pdf -> application/pdf", vaultPreviewType({file_extension: "pdf", original_filename: "a.pdf"}), "application/pdf");
+    check("preview: extension case and dot ignored", vaultPreviewType({file_extension: ".JPG", original_filename: "x"}), "image/jpeg");
+    check("preview: falls back to the file name", vaultPreviewType({file_extension: "", original_filename: "scan.webp"}), "image/webp");
+    check("preview: html gets none", vaultPreviewType({file_extension: "html", original_filename: "a.html"}), null);
+    check("preview: svg gets none (script-capable)", vaultPreviewType({file_extension: "svg", original_filename: "a.svg"}), null);
+    check("preview: zip gets none", vaultPreviewType({file_extension: "zip", original_filename: "a.zip"}), null);
+    const filesSrc = readFileSync("src/pages/Files/Files.tsx", "utf8");
+    check("preview: Files re-wraps the blob with the pinned type", /createObjectURL\(new Blob\(\[blob\], \{type: previewType\}\)\)/.test(filesSrc), true);
+    check("preview: the iframe is chosen by the pinned type, not file_type", /vaultPreviewType\(previewFile\) === 'application\/pdf' \?\s*\(\s*<iframe/.test(filesSrc) && !/isImage\(previewFile\.file_type\)/.test(filesSrc), true);
+    check("preview: prototype keys get none", vaultPreviewType({file_extension: "constructor", original_filename: ""}), null);
 
     if (failures > 0) {
         console.log(`\n${failures} vaultFiles check(s) FAILED`);

@@ -33,6 +33,7 @@ import {
     uploadErrorText,
     VAULT_ALLOWED_EXTENSIONS,
     VAULT_MAX_BYTES,
+    vaultPreviewType,
 } from '../../utils/vaultFiles';
 
 // ak-5tbv (mobile S-C4): touch devices get tap-friendly behaviour (no
@@ -818,11 +819,18 @@ const Files = () => {
 
     // Preview
     const handlePreview = async (file: UserFileData) => {
+        // ak-gowv X2: render with a type pinned from the extension (PDF or a
+        // raster image), never the served type, so an HTML file can't run.
+        const previewType = vaultPreviewType(file);
+        if (!previewType) {
+            setPayload({type: 'info', message: 'No preview for this file type. Download it instead.'});
+            return;
+        }
         setPreviewFile(file);
         setPreviewLoading(true);
         try {
             const blob = await viewVaultFile(file.id);
-            setPreviewUrl(URL.createObjectURL(blob));
+            setPreviewUrl(URL.createObjectURL(new Blob([blob], {type: previewType})));
         } catch {
             setPayload({type: 'error', message: 'Failed to load preview'});
             setPreviewFile(null);
@@ -2656,10 +2664,10 @@ const Files = () => {
                         {previewLoading ? (
                             <div className={style.previewLoading}>Loading preview...</div>
                         ) : previewUrl ? (
-                            isImage(previewFile.file_type) ? (
-                                <img src={previewUrl} alt={nameOf(previewFile)} />
+                            vaultPreviewType(previewFile) === 'application/pdf' ? (
+                                <iframe src={previewUrl} title={nameOf(previewFile)} referrerPolicy="no-referrer" />
                             ) : (
-                                <iframe src={previewUrl} title={nameOf(previewFile)} />
+                                <img src={previewUrl} alt={nameOf(previewFile)} />
                             )
                         ) : null}
                     </div>
