@@ -10,6 +10,10 @@ export type AgentType = "investment" | "transaction" | "freelance" | "main";
 export interface AgentMessage {
   role: "user" | "assistant" | "partial_assistant";
   content: string | object[];
+  /** ak-wzyv: a user history turn that was sent with attachments. The BE
+   *  keeps its attachment confirm gate closed while one is in the window,
+   *  even if the stored conversation is lost. */
+  attachments?: true;
 }
 
 export interface SSEEvent {

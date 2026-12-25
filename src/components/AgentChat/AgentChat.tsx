@@ -22,6 +22,7 @@ import {
 import { confirmReasonNote, formatPreviewField, opVerb, OUTCOME_ICON } from "./confirmPreviewFormat";
 import { confirmKey, enqueueConfirm, removeConfirm } from "./confirmQueue";
 import { assistantTurnContent } from "./turnContent";
+import { historyMessageForApi } from "./apiHistory";
 import { consultStep, pageDataMutations, type Step } from "./consultStep";
 import DegradedDedupBanner from "../DegradedDedupBanner/DegradedDedupBanner";
 import styles from "./AgentChat.module.scss";
@@ -401,6 +402,12 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
   // NEVER sent again — not in confirmed_calls, not in cancelled_calls.
   // Session-lifetime on purpose (survives conversation switches).
   const cancelledIdsRef = useRef<Set<string>>(new Set());
+  // ak-wzyv: set by handleConfirm; cleared on the first render with no reply
+  // streaming (the send finished, or none started).
+  const decisionInFlightRef = useRef(false);
+  useEffect(() => {
+    if (!isLoading) decisionInFlightRef.current = false;
+  });
   const [isRecording, setIsRecording] = useState(false);
   const [activeConversationId, setActiveConversationId] = useState<number | null>(null);
   const [conversationsLoading, setConversationsLoading] = useState(false);
@@ -800,25 +807,9 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
     const apiMessages: AgentMessage[] = [];
 
     for (const msg of messages) {
-      // Assistant messages that carry file_attachment blocks: send back only
-      // the text portion, joined in narrative order. The backend already
-      // recorded the attachment metadata against the message when it emitted
-      // the file_attachment event; echoing the blocks back here would be
-      // both redundant and outside the schema the /agent/chat endpoint
-      // expects for its `messages` input (strings + user attach ids only).
-      const content =
-        typeof msg.content === "string"
-          ? msg.content
-          : msg.content
-              .filter((b): b is Extract<MessageBlock, { type: "text" }> =>
-                b.type === "text"
-              )
-              .map((b) => b.text)
-              .join("");
-      apiMessages.push({
-        role: msg.role,
-        content,
-      });
+      // ak-wzyv: text only for assistant files; a flag on user turns that
+      // had attachments (see apiHistory.ts).
+      apiMessages.push(historyMessageForApi(msg));
     }
 
     return apiMessages;
@@ -1171,6 +1162,10 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
       // One decision per turn: the buttons are disabled while a reply
       // streams, and sendMessage would drop a send made now.
       if (isLoading) return;
+      // ak-wzyv: two clicks in the same tick (two cards) both see the old
+      // isLoading; the ref lets only the first one through.
+      if (decisionInFlightRef.current) return;
+      decisionInFlightRef.current = true;
 
       const token = confirmDialog.confirmId && confirmDialog.confirmId.length > 0
         ? confirmDialog.confirmId
