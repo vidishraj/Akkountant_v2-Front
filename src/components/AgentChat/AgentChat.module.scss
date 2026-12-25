@@ -398,6 +398,13 @@
   transition: background-color 120ms ease, color 120ms ease;
   border: 1px solid transparent;
   font-family: var(--font-body);
+
+  /* ak-zwp0 F4: Confirm / Cancel decide a write, so they get the full 44px
+   * touch target (they were 36px tall). */
+  @media (pointer: coarse) {
+    min-height: 44px;
+    padding-block: 0;
+  }
 }
 
 .confirmYes {

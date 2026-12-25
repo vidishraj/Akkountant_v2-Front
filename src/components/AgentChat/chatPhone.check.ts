@@ -61,6 +61,12 @@ check("F1: history row hidden while typing when short", /\.historyBar\s*[,{][^}]
 check("F1: history row not hidden while typing on a tall phone", rule(typing, `${TYPING} .historyBar`), "");
 check("F1: history row not hidden when short but not typing", /\.historyBar\s*\{[^}]*display:\s*none/.test(media(scss, "(max-height: 500px)")), false);
 
+// F4: Confirm / Cancel are 44px tall on touch screens (were 36px).
+const confirmBtn = (() => { const at = scss.indexOf(".confirmBtn {"); return at < 0 ? "" : scss.slice(at, scss.indexOf("\n}\n", at)); })();
+check("F4: confirm buttons reach 44px on touch", /@media \(pointer: coarse\) \{[^}]*min-height:\s*44px/.test(confirmBtn), true);
+const tsxF4 = readFileSync("src/components/AgentChat/AgentChat.tsx", "utf8");
+check("F4: both Confirm and Cancel use .confirmBtn", (tsxF4.match(/styles\.confirmBtn\}/g) || []).length >= 2, true);
+
 if (failures > 0) {
     console.log(`\n${failures} chatPhone check(s) FAILED`);
     process.exit(1);
