@@ -52,6 +52,15 @@ check("F2: header tightened while typing", /padding:\s*4px 12px 2px 16px/.test(r
 check("F2: the title is never hidden", rule(typing, `${TYPING} .headerTitle`), "");
 check("F2: the composer itself is never hidden", /(\.inputArea|\.textInput)\s*[,{][^}]*display:\s*none/.test(typing), false);
 
+// F1: short (landscape) + typing → the history row steps aside too, only then.
+// The short-viewport block nests it: `.drawer:has(.textInput:focus) { .historyBar, … { display: none } }`.
+const shortTyping = media(scss, "(max-height: 500px)", TYPING);
+const nestedTyping = (() => { const at = shortTyping.indexOf(`${TYPING} {`); return at < 0 ? "" : shortTyping.slice(at, shortTyping.indexOf("\n  }\n", at)); })();
+check("F1: short typing block exists", nestedTyping.length > 0, true);
+check("F1: history row hidden while typing when short", /\.historyBar\s*[,{][^}]*display:\s*none/.test(nestedTyping), true);
+check("F1: history row not hidden while typing on a tall phone", rule(typing, `${TYPING} .historyBar`), "");
+check("F1: history row not hidden when short but not typing", /\.historyBar\s*\{[^}]*display:\s*none/.test(media(scss, "(max-height: 500px)")), false);
+
 if (failures > 0) {
     console.log(`\n${failures} chatPhone check(s) FAILED`);
     process.exit(1);
