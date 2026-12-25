@@ -1,4 +1,5 @@
 import axios from './AxiosConfig.tsx';
+import {requestCacheId} from '../utils/requestCacheId.ts';
 import {queueRequest} from './AxiosQueueManager.tsx';
 import {withCacheCleared} from './transactionService.ts';
 import {signedMarkErrorCopy, signedMarkPath} from '../utils/invoiceSigned';
@@ -42,7 +43,7 @@ import {signatureImageFormat} from '../utils/signatureUrl';
 function withRequestId(endpoint: string, options: Record<string, unknown> = {}): Record<string, unknown> {
     return {
         ...options,
-        id: `${endpoint}-${JSON.stringify(options.params || {})}`,
+        id: requestCacheId(endpoint, options.params as Record<string, unknown> | undefined),
     };
 }
 

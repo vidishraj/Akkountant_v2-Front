@@ -24,6 +24,7 @@
  * owns user-facing error surfacing.
  */
 import axios from "./AxiosConfig.tsx";
+import {requestCacheId} from "../utils/requestCacheId.ts";
 import {queueRequest} from "./AxiosQueueManager.tsx";
 import type {
     ReconciliationIssueStatus,
@@ -48,7 +49,7 @@ function withCacheCleared(options: Record<string, any> = {}): Record<string, any
 function withRequestId(endpoint: string, options: Record<string, any>): Record<string, any> {
     return {
         ...options,
-        id: `${endpoint}-${JSON.stringify(options.params || {})}`,
+        id: requestCacheId(endpoint, options.params as Record<string, unknown> | undefined),
     };
 }
 

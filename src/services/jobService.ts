@@ -1,4 +1,5 @@
 import axios from './AxiosConfig.tsx';
+import {requestCacheId} from '../utils/requestCacheId.ts';
 import {queueRequest} from './AxiosQueueManager.tsx';
 import {withCacheCleared} from "./transactionService.ts";
 
@@ -88,7 +89,7 @@ export interface JobUpdate {
 function withRequestId(endpoint: string, options: Record<string, any> = {}): Record<string, any> {
     return {
         ...options,
-        id: `${endpoint}-${JSON.stringify(options.params || {})}`,
+        id: requestCacheId(endpoint, options.params as Record<string, unknown> | undefined),
     };
 }
 
@@ -267,7 +268,9 @@ export async function runJobNow(title: string): Promise<RunJobResponse> {
 
 export async function getRunStatus(runId: string): Promise<RunStatusResponse> {
     const response = await queueRequest(() =>
-        axios.get(`jobs/run-status?run_id=${runId}`)
+        // ak-86w4: a poll must reach the server; a cached answer kept
+        // "Running…" on screen for up to the 5-minute cache TTL.
+        axios.get(`jobs/run-status?run_id=${encodeURIComponent(runId)}`, {cache: false})
     );
     return response.data;
 }

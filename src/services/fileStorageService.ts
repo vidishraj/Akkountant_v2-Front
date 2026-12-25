@@ -1,4 +1,5 @@
 import axios from './AxiosConfig.tsx';
+import {requestCacheId} from '../utils/requestCacheId.ts';
 import {queueRequest} from './AxiosQueueManager.tsx';
 import {withCacheCleared} from './transactionService.ts';
 import {TrashListResponse, UserFileData, UserFolderData} from '../utils/interfaces';
@@ -6,7 +7,7 @@ import {TrashListResponse, UserFileData, UserFolderData} from '../utils/interfac
 function withRequestId(endpoint: string, options: Record<string, unknown> = {}): Record<string, unknown> {
     return {
         ...options,
-        id: `${endpoint}-${JSON.stringify((options as Record<string, unknown>).params || {})}`,
+        id: requestCacheId(endpoint, (options as Record<string, unknown>).params as Record<string, unknown> | undefined),
     };
 }
 
