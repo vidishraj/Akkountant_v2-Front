@@ -96,6 +96,51 @@
     gap: 6px;
 }
 
+/* ak-woby (ak-yr1w H1): on phones the headline, the ask bar and four tall
+ * wrapped prompt pills pushed the Portfolio card to y≈780/844. The Hide
+ * toggle stays beside the heading (icon only; aria-label keeps the name)
+ * and the prompts become one horizontally scrolling row of chips. */
+@media (max-width: 720px) {
+    .headline {
+        flex-wrap: nowrap;
+        align-items: flex-start;
+    }
+
+    .headlineText {
+        min-width: 0;
+    }
+
+    .hideToggle {
+        flex: none;
+
+        span {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip: rect(0 0 0 0);
+            white-space: nowrap;
+        }
+    }
+
+    .omniPrompts {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+        padding-bottom: 2px;
+        -webkit-overflow-scrolling: touch;
+
+        &::-webkit-scrollbar {
+            display: none;
+        }
+    }
+
+    .omniPrompt {
+        flex: none;
+        white-space: nowrap;
+    }
+}
+
 /* ──────────────────────────── omni ask section ──────────────────────────── */
 
 .omniSection {
@@ -729,5 +774,15 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
+    }
+}
+
+/* ak-woby (ak-yr1w H4): body / subtitle text gets a 12px floor on phones
+ * (activity and quick-start subtitles were 11.5px). Kickers keep the
+ * design's small uppercase style. */
+@media (max-width: 720px) {
+    .activitySub,
+    .quickSub {
+        font-size: 12px;
     }
 }

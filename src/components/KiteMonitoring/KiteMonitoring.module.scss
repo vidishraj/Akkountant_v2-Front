@@ -156,11 +156,19 @@
 .symbol {
     font-weight: 500;
     color: var(--color-text);
+    /* ak-woby (yr1w L3): "SUNRISEPH ·" / "NSE" no longer split. */
+    white-space: nowrap;
 }
 
 .exch {
     color: var(--color-neutral-500);
     font-size: 11.5px;
+    white-space: nowrap;
+}
+
+.trigger {
+    display: inline-block;
+    white-space: nowrap;
 }
 
 .attribute {
@@ -171,6 +179,8 @@
 .typeCell {
     text-transform: capitalize;
     color: var(--color-neutral-400);
+    /* ak-woby (yr1w L3): "Two-/Leg" broke at the hyphen. */
+    white-space: nowrap;
 }
 
 .conditionCell {

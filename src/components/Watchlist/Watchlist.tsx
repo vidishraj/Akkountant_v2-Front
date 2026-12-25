@@ -266,7 +266,8 @@ const Watchlist = () => {
             <div className={style.addBar}>
                 <SymbolSearchInput
                     onSelect={handlePick}
-                    placeholder="Add a symbol — search by trading symbol or company name"
+                    // ak-woby (yr1w L4): fits a phone ("search by trading sy…" was cut).
+                    placeholder="Add a symbol or company"
                     disabled={adding}
                     externalStatus={adding ? "Adding to watchlist…" : null}
                 />

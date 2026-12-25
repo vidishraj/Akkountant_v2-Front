@@ -175,6 +175,21 @@
     color: var(--color-neutral-400);
 }
 
+/* ak-woby (yr1w E3): on phones a quiet action ("Delete all…") is icon-only,
+   so it stays on the action row instead of wrapping to its own line. The
+   label stays as the accessible name and the title. */
+@media (max-width: 640px) {
+    .actionQuiet .actionText {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+}
+
 // ── view nav: heading + look-up links ───────────────────────────────────────
 
 .viewNav {

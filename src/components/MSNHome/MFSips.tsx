@@ -64,6 +64,8 @@ function fmtFreq(f: string | undefined): string {
 // unbounded "until cancelled" convention — render as ∞.
 function fmtInstalments(pending: number | null, total: number | null): string {
     if (pending === null && total === null) return "—";
+    // ak-woby M3: Kite also sends pending -1 for a perpetual SIP ("-1 pending · ∞").
+    if (pending === -1 || (pending === null && total === -1)) return "Ongoing · until cancelled";
     const p = pending === null ? "?" : pending.toString();
     if (total === null) return `${p} pending`;
     if (total === -1) return `${p} pending · ∞`;

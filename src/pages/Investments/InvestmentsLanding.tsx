@@ -875,12 +875,17 @@ const InvestmentsLanding = () => {
                                     <span className={style.trendAssetLegendNote}>each from its own first snapshot · scale from ₹0</span>
                                 </div>
                             )}
+                            {/* ak-woby (ak-yr1w L1): start / end values like the design;
+                                the gap note only when the line has a dashed gap. */}
                             <div className={style.trendFooter}>
-                                <span>{trendPaths.startLabel}</span>
-                                <span className={style.trendFooterCenter}>
-                                    {trendHasWeekly ? `Weekly points before 2026, daily after · ${TREND_GAP_NOTE}` : TREND_GAP_NOTE}
-                                </span>
-                                <span>{trendPaths.endLabel}</span>
+                                <span className={style.trendFooterEnd}>{trendPaths.startLabel} · ₹{formatCompact(trendPaths.startValue)}</span>
+                                <span className={style.trendFooterEnd}>{trendPaths.endLabel} · ₹{formatCompact(trendPaths.endValue)}</span>
+                                {(trendPaths.gaps || trendHasWeekly) && (
+                                    <span className={style.trendFooterCenter}>
+                                        {[trendHasWeekly ? "Weekly points before 2026, daily after" : "", trendPaths.gaps ? TREND_GAP_NOTE : ""]
+                                            .filter(Boolean).join(" · ")}
+                                    </span>
+                                )}
                             </div>
                         </>
                     ) : (
@@ -1157,7 +1162,7 @@ const InvestmentsLanding = () => {
                                     <div className={style.tradesEmpty}>No trades today.</div>
                                 ) : (
                                     <ScrollFade className={style.tradesTableWrap}>
-                                        <table className={style.tradesTable}>
+                                        <table className={`${style.tradesTable} ${style.tradesCards}`}>
                                             <thead>
                                                 <tr>
                                                     <th>Time</th>
@@ -1204,8 +1209,8 @@ const InvestmentsLanding = () => {
                                                                     {side || "—"}
                                                                 </span>
                                                             </td>
-                                                            <td className={style.tradesTd_num}>{qty}</td>
-                                                            <td className={style.tradesTd_num}>
+                                                            <td className={style.tradesTd_num} data-label="Qty">{qty}</td>
+                                                            <td className={style.tradesTd_num} data-label="@">
                                                                 ₹{formatCurrency(px)}
                                                             </td>
                                                             <td className={style.tradesTd_num}>
@@ -1267,7 +1272,7 @@ const InvestmentsLanding = () => {
                                     <div className={style.tradesEmpty}>No orders today.</div>
                                 ) : (
                                     <ScrollFade className={style.tradesTableWrap}>
-                                        <table className={style.tradesTable}>
+                                        <table className={`${style.tradesTable} ${style.ordersCards}`}>
                                             <thead>
                                                 <tr>
                                                     <th>Time</th>
@@ -1375,7 +1380,7 @@ const InvestmentsLanding = () => {
                                                                     {status}
                                                                 </span>
                                                             </td>
-                                                            <td className={style.tradesTd_num}>{qtyLabel}</td>
+                                                            <td className={style.tradesTd_num} data-label="Qty">{qtyLabel}</td>
                                                             <td className={style.tradesTd_num}>
                                                                 {displayPx !== null ? `₹${formatCurrency(displayPx)}` : "—"}
                                                             </td>

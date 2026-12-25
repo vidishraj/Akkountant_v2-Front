@@ -2,6 +2,7 @@ import React, {useCallback, useEffect, useRef, useState} from "react";
 import {useMessage} from "../../contexts/MessageContext.tsx";
 import styles from "./NotificationBanner.module.scss";
 import {suppressNetworkToast} from "../../utils/connectivity.ts";
+import {addLabel, loadFailureMessage} from "../../utils/loadFailureToast.ts";
 
 /**
  * ak-7n5n: global toast per the design (every *.dc.html: a bottom-left
@@ -25,6 +26,8 @@ interface ToastItem {
     message: string;
     onUndo?: () => void;
     undoLabel: string;
+    group?: string;
+    groupLabels?: string[];
 }
 
 const MAX_VISIBLE = 3;
@@ -106,18 +109,30 @@ const NotificationMessage: React.FC<{children?: React.ReactNode}> = ({children})
         // ak-eivx (cgxj b3 P1-3): an error/warning right after a network
         // failure is a symptom; the connectivity banner already says so.
         if (suppressNetworkToast(toneOf(payload.type))) return;
-        const item: ToastItem = {
-            id: nextId.current++,
-            tone: toneOf(payload.type),
-            message: payload.message,
-            onUndo: payload.onUndo,
-            undoLabel: payload.undoLabel || "Undo",
-        };
-        // Two loads failing together used to stack the same error twice; a
-        // toast already on screen with the same text isn't repeated.
-        setItems((prev) => (!item.onUndo && prev.some((t) => t.tone === item.tone && t.message === item.message)
-            ? prev
-            : [...prev, item].slice(-MAX_VISIBLE)));
+        const tone = toneOf(payload.type);
+        const {group, groupLabel} = payload;
+        setItems((prev) => {
+            // ak-woby (yr1w G3): merge into a visible toast of the same group.
+            const same = group && groupLabel ? prev.find((t) => t.group === group && t.tone === tone) : undefined;
+            if (same && groupLabel) {
+                const groupLabels = addLabel(same.groupLabels ?? [], groupLabel);
+                return prev.map((t) => (t.id === same.id ? {...t, groupLabels, message: loadFailureMessage(groupLabels)} : t));
+            }
+            const groupLabels = group && groupLabel ? [groupLabel] : undefined;
+            const item: ToastItem = {
+                id: nextId.current++,
+                tone,
+                message: groupLabels ? loadFailureMessage(groupLabels) : payload.message,
+                onUndo: payload.onUndo,
+                undoLabel: payload.undoLabel || "Undo",
+                group,
+                groupLabels,
+            };
+            // Two loads failing together used to stack the same error twice; a
+            // toast already on screen with the same text isn't repeated.
+            if (!item.onUndo && prev.some((t) => t.tone === item.tone && t.message === item.message)) return prev;
+            return [...prev, item].slice(-MAX_VISIBLE);
+        });
     }, [payload]);
 
     const remove = useCallback((id: number) => setItems((prev) => prev.filter((t) => t.id !== id)), []);

@@ -39,6 +39,11 @@
 .hint {
     font-size: 11px;
     color: var(--color-neutral-500);
+
+    /* ak-woby (yr1w H4): 12px floor on phones. */
+    @media (max-width: 720px) {
+        font-size: 12px;
+    }
 }
 
 .total {

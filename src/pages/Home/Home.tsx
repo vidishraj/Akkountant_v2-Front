@@ -273,7 +273,8 @@ const Home = () => {
     useAppResume(handleMainMutation);
     const {dayChange, dayChangeKnown} = useMemo(() => aggregateDayChange(dayLists), [dayLists]);
     const spark = useMemo(() => sparklinePath((trend || []).map((p) => p.value)), [trend]);
-    const trendIsSample = spark === null; // dashed 'Sample trend' chip mirrors design
+    // ak-woby (ak-yr1w H3): the "Sample trend" chip is gone; no sample line is
+    // ever drawn, so it labelled a real ₹0 / "Couldn't load" card as sample.
 
     // Overdue among the 5 recent invoices: only for the first one's details.
     const overdueInvoices = useMemo(() => {
@@ -561,6 +562,7 @@ const Home = () => {
                         type="button"
                         onClick={toggleAmountsHidden}
                         className={`btn btn-secondary ${style.hideToggle}`}
+                        aria-label={hide ? "Show amounts" : "Hide amounts"}
                         title="Hides rupee amounts on every page and is remembered. Percentages and charts stay visible; exports and PDFs are not masked."
                     >
                         <i className={`ph ${hide ? "ph-eye" : "ph-eye-slash"}`}/>
@@ -668,7 +670,6 @@ const Home = () => {
                         <span className={style.kpiKicker}>
                             Portfolio · 6 asset types
                             <span className={style.spacer}/>
-                            {trendIsSample && <span className={style.sampleChip}>Sample trend</span>}
                         </span>
                         <div className={style.kpiHeroBody}>
                             <div className={style.kpiHeroMoney}>

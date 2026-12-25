@@ -216,7 +216,15 @@
 }
 
 .trendFooterCenter {
+    /* ak-woby (yr1w L1): its own full-width line under the start / end values. */
+    flex-basis: 100%;
+    order: 3;
     text-align: center;
+}
+
+.trendFooterEnd {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
 }
 
 /* ak-xaoh: per-asset trend legend. */
@@ -815,6 +823,13 @@
     flex-wrap: wrap;
 }
 
+/* ak-woby L5: the unknown-value note is one muted line under the dash, not mid-row. */
+.assetCardEpgBody > .assetCardNote {
+    order: 3;
+    flex-basis: 100%;
+    margin-top: -6px;
+}
+
 .assetCardEpgPct {
     display: flex;
     flex-direction: column;
@@ -902,4 +917,77 @@
         align-items: center;
         justify-content: center;
     }
+}
+
+/* ak-woby (ak-yr1w L2/L3): at 390 the 6/7-column trades and orders tables
+ * clipped the value ("₹1,2…") and split "SYMBOL · / NSE". Under 640px each
+ * row is a card; symbol + exchange never split. */
+.tradesSymbol,
+.tradesExch {
+    white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+    .tradesCards,
+    .ordersCards {
+        thead {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip: rect(0 0 0 0);
+            white-space: nowrap;
+        }
+
+        tbody tr {
+            display: grid;
+            column-gap: 10px;
+            row-gap: 4px;
+            align-items: center;
+            padding: 10px 14px;
+            border-bottom: 1px solid var(--color-divider);
+        }
+
+        tbody tr:last-child {
+            border-bottom: none;
+        }
+
+        td {
+            display: block;
+            padding: 0;
+            border-bottom: none;
+            min-width: 0;
+        }
+
+        td[data-label]::before {
+            content: attr(data-label) " ";
+            color: var(--color-neutral-500);
+            font-size: 12px;
+        }
+    }
+
+    /* Trades: symbol | value  /  side · time | qty @ price. */
+    .tradesCards tbody tr {
+        grid-template-columns: auto minmax(0, 1fr) auto;
+    }
+
+    .tradesCards td:nth-child(2) { grid-column: 1 / 3; grid-row: 1; }
+    .tradesCards td:nth-child(6) { grid-column: 3; grid-row: 1; font-weight: 500; }
+    .tradesCards td:nth-child(3) { grid-column: 1; grid-row: 2; }
+    .tradesCards td:nth-child(1) { grid-column: 2; grid-row: 2; color: var(--color-neutral-400); font-size: 12.5px; }
+    .tradesCards td:nth-child(4) { grid-column: 3; grid-row: 2; font-size: 12.5px; }
+    .tradesCards td:nth-child(5) { grid-column: 3; grid-row: 3; font-size: 12.5px; }
+
+    /* Orders: symbol | qty  /  side · type · status | price  /  time. */
+    .ordersCards tbody tr {
+        grid-template-columns: auto auto minmax(0, 1fr) auto;
+    }
+
+    .ordersCards td:nth-child(2) { grid-column: 1 / 4; grid-row: 1; }
+    .ordersCards td:nth-child(6) { grid-column: 4; grid-row: 1; font-size: 12.5px; }
+    .ordersCards td:nth-child(3) { grid-column: 1; grid-row: 2; }
+    .ordersCards td:nth-child(4) { grid-column: 2; grid-row: 2; font-size: 12.5px; }
+    .ordersCards td:nth-child(5) { grid-column: 3; grid-row: 2; }
+    .ordersCards td:nth-child(7) { grid-column: 4; grid-row: 2; font-size: 12.5px; }
+    .ordersCards td:nth-child(1) { grid-column: 1 / 4; grid-row: 3; color: var(--color-neutral-400); font-size: 12.5px; }
 }

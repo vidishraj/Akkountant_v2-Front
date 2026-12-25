@@ -299,7 +299,12 @@ const GttsPanel: React.FC<{state: {data: KiteGtt[] | null; loading: boolean; che
                                     </span>
                                 </td>
                                 <td className={style.typeCell}>{type}</td>
-                                <td className={style.numCol}>{formatTriggerValues(gtt)}</td>
+                                {/* ak-woby (yr1w L3): a two-leg trigger wraps between legs, never inside one. */}
+                                <td className={style.numCol}>
+                                    {formatTriggerValues(gtt).split(" / ").map((v, i) => (
+                                        <span key={i} className={style.trigger}>{i > 0 ? " / " : ""}{v}</span>
+                                    ))}
+                                </td>
                                 <td className={style.numCol}>
                                     {ltp !== null ? `₹${formatCurrency(ltp)}` : "—"}
                                 </td>

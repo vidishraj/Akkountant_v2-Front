@@ -420,7 +420,8 @@ const EPGHome = () => {
                                         <span>Description</span>
                                         <span className={style.num}>Amount</span>
                                     </div>
-                                    {ppfDeposits.map((d, index) => (
+                                    {/* ak-woby (yr1w E2): newest first; totals are order-free. */}
+                                    {[...ppfDeposits].reverse().map((d, index) => (
                                         <div key={index} className={`${style.tableRow} ${style.colsPpfDeposits}`}>
                                             <span>{fmtEpgDate(d.date)}</span>
                                             <span className={style.tableMuted}>{d.description || "—"}</span>
@@ -442,7 +443,7 @@ const EPGHome = () => {
                                             <span className={style.num}>Amount</span>
                                             <span className={style.num}>Interest</span>
                                         </div>
-                                        {listState.map((item, index) => {
+                                        {[...listState].reverse().map((item, index) => {
                                             // ak-m4k2: null (rate missing) stays null → "—", not ₹0.
                                             const profit = item.interest;
                                             return (
@@ -493,7 +494,7 @@ const EPGHome = () => {
                                 {isGold && <span className={style.num}>Qty</span>}
                                 {isGold && <span className={style.num}>Type</span>}
                             </div>
-                            {listState.map((item, index) => {
+                            {[...listState].reverse().map((item, index) => {
                                 const profit = item.interest;
                                 return (
                                     <div key={index} className={`${style.tableRow} ${cols}`}>

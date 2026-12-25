@@ -153,7 +153,8 @@ const MFOrders = () => {
                 <span className={style.mfPanelHint}>Kite's 7-day order window</span>
             </div>
             <div className={style.mfTableWrap}>
-                <table className={style.mfTable}>
+                {/* ak-woby (yr1w M2): mfOrdersTable stacks each order as a card on phones. */}
+                <table className={`${style.mfTable} ${style.mfOrdersTable}`}>
                     <thead>
                         <tr>
                             <th>Fund</th>
@@ -184,6 +185,10 @@ const MFOrders = () => {
                                         {tsym && (
                                             <span className={style.mfFundSymbol}>{" · "}{tsym}</span>
                                         )}
+                                        {/* ak-woby (yr1w M2): why it was rejected / cancelled, visible (was hover-only). */}
+                                        {o.status_message && status !== "COMPLETE" && (
+                                            <span className={style.mfReason}>{o.status_message}</span>
+                                        )}
                                     </td>
                                     <td>
                                         <span className={style.mfChip} style={{color: txnColor}}>
@@ -205,10 +210,10 @@ const MFOrders = () => {
                                     <td className={style.mfNumCol}>
                                         {amount !== null ? `₹${formatCurrency(amount)}` : "—"}
                                     </td>
-                                    <td className={style.mfNumCol}>
+                                    <td className={style.mfNumCol} data-label="Units">
                                         {quantity !== null ? quantity.toFixed(3) : "—"}
                                     </td>
-                                    <td className={style.mfNumCol}>
+                                    <td className={style.mfNumCol} data-label="NAV">
                                         {nav !== null ? `₹${formatCurrency(nav)}` : "—"}
                                     </td>
                                     <td className={style.mfDateCell}>{fmtDate(o.order_timestamp || o.exchange_timestamp)}</td>

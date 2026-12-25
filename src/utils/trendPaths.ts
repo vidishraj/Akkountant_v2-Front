@@ -46,6 +46,9 @@ export interface TrendPaths {
     dots: string;
     startLabel: string;
     endLabel: string;
+    /** ak-woby (ak-yr1w L1/W4): first / last value, for the footer ("15 Aug · ₹48.75L"). */
+    startValue: number;
+    endValue: number;
 }
 
 export interface AssetPath {
@@ -138,6 +141,8 @@ export function buildTrendPaths(points: TrendPathPoint[], width = 600, height = 
         joins,
         dots: dots.join(" "),
         ...trendDateLabels(points[0].date, points[points.length - 1].date),
+        startValue: points[0].value,
+        endValue: points[points.length - 1].value,
     };
 }
 

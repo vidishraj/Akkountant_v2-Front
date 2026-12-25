@@ -28,6 +28,10 @@
 .hint {
     font-size: 11px;
     color: var(--color-neutral-500);
+
+    @media (max-width: 720px) {
+        font-size: 12px;
+    }
 }
 
 .total {
@@ -100,7 +104,7 @@
 }
 
 /* text-overflow can't reach the bare text node of a flex row, so the name
-   gets its own box; the icon and badges keep their size. */
+   gets its own box; the icon, the account mask and badges keep their size. */
 .rowNameText {
     min-width: 0;
     overflow: hidden;
@@ -112,8 +116,19 @@
     flex: none;
 }
 
+/* ak-woby (yr1w H2): the account mask (••1234) never gets ellipsized away. */
+.nameMask {
+    font-variant-numeric: tabular-nums;
+    color: var(--color-neutral-300);
+}
+
 .rowSub {
+    /* ak-woby (yr1w H4): 12px floor on phones (was 10.5px). */
     font-size: max(10.5px, var(--touch-text-floor, 0px));
+
+    @media (max-width: 720px) {
+        font-size: 12px;
+    }
     color: var(--color-neutral-500);
 }
 

@@ -13,6 +13,21 @@ $loss: oklch(0.74 0.15 25);
   max-height: min(80vh, 640px);
   display: flex;
   flex-direction: column;
+  /* ak-woby (yr1w S3): ONE scroller (the body); title and actions stay put,
+     so Cancel / "Add N holdings" are always on screen. */
+  overflow: hidden;
+
+  > :global(.dialog-title),
+  > :global(.dialog-actions) {
+    flex: none;
+  }
+
+  > :global(.dialog-body) {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
 }
 
 .list {
@@ -23,6 +38,12 @@ $loss: oklch(0.74 0.15 25);
   overflow-y: auto;
   border: 1px solid var(--color-divider);
   border-radius: var(--radius-md);
+
+  /* ak-woby (yr1w S3): no nested scroller on phones; the body scrolls. */
+  @media (max-width: 640px) {
+    max-height: none;
+    overflow-y: visible;
+  }
 }
 
 .row {

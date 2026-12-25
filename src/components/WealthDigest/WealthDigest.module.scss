@@ -178,9 +178,15 @@
   letter-spacing: -0.03em;
   line-height: 1;
   color: var(--wd-text-primary);
+  /* ak-woby (yr1w W2): "≥ ₹3.52Cr" stays on one line. */
+  white-space: nowrap;
 
   @media (max-width: 599px) {
     font-size: 34px;
+  }
+
+  @media (max-width: 400px) {
+    font-size: 30px;
   }
 }
 
@@ -766,8 +772,19 @@
 .newsChip {
   font-size: max(10.5px, var(--touch-text-floor, 0px));
   border: 0;
-  &:disabled {
-    cursor: default;
+}
+
+/* ak-woby (yr1w W3): the button is an invisible hit area around the chip. */
+.newsChipHit {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+  border-radius: 6px;
+
+  &:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 1px;
   }
 }
 
@@ -1135,8 +1152,15 @@ a.newsSource {
 }
 
 .trendFooterCenter {
+  /* ak-woby (yr1w W4): own line under the start / end values. */
+  flex-basis: 100%;
+  order: 3;
   text-align: center;
-  flex: 1;
+}
+
+.trendFooterEnd {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Archive modal (Nocturne-skinned replacement for the MUI Dialog) */

@@ -5,6 +5,7 @@ import {SAFE_LINK_REL} from "../SafeMarkdown/safeMarkdownRules";
 import {newsLinkView} from "../../utils/newsLink";
 import style from "./WealthDigest.module.scss";
 import {useMaskedText} from "../../hooks/useMaskedText";
+import {formatNewsTime} from "../../utils/newsTime";
 
 interface NewsCardProps {
     item: DigestNewsItem;
@@ -32,16 +33,20 @@ const NewsCard: React.FC<NewsCardProps> = ({item}) => {
                 <div className={style.newsChipsRow}>
                     {holdings.map((h) => {
                         const clickable = CATEGORY_ROUTES.has(h);
-                        return (
+                        // ak-woby (yr1w W3): a compact chip; on touch the button around it
+                        // is the 44px hit area. A non-navigating tag is a plain label.
+                        const chip = <span className={`tag tag-neutral ${style.newsChip}`}>{h.toUpperCase()}</span>;
+                        return clickable ? (
                             <button
                                 key={h}
                                 type="button"
-                                disabled={!clickable}
-                                onClick={clickable ? () => navigate(`/investments/${h}`) : undefined}
-                                className={`tag tag-neutral ${style.newsChip} ${clickable ? style.newsChipClickable : ""}`}
+                                onClick={() => navigate(`/investments/${h}`)}
+                                className={`${style.newsChipHit} ${style.newsChipClickable}`}
                             >
-                                {h.toUpperCase()}
+                                {chip}
                             </button>
+                        ) : (
+                            <React.Fragment key={h}>{chip}</React.Fragment>
                         );
                     })}
                     <span className={style.metaSpacer}/>
@@ -60,7 +65,7 @@ const NewsCard: React.FC<NewsCardProps> = ({item}) => {
                         <span className={style.newsSource}>{link.label}</span>
                     )}
                     {item.timestamp && (
-                        <span className={style.newsTimestamp}>{item.timestamp}</span>
+                        <time className={style.newsTimestamp} dateTime={item.timestamp}>{formatNewsTime(item.timestamp)}</time>
                     )}
                 </div>
             )}

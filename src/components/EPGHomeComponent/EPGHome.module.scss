@@ -148,6 +148,24 @@
     gap: 10px;
 }
 
+/* ak-woby (yr1w E3): two compact columns on phones so five tiles don't push the table a screen down. */
+@media (max-width: 640px) {
+    .metricsGrid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+    }
+
+    .metricsCell {
+        padding: 10px 12px;
+        min-width: 0;
+    }
+
+    .metricsValue {
+        font-size: 15px;
+        overflow-wrap: anywhere;
+    }
+}
+
 .metricsCell {
     display: flex;
     flex-direction: column;
@@ -292,40 +310,90 @@
  * (EPF/PPF) were clipped with no way to reach them. Under 720px the table
  * scrolls sideways and each row keeps its full width; the inner 600px
  * height cap goes too (the page scrolls; no nested scroll trap). */
+/* ak-woby (ak-yr1w E1, P1): the sideways-scrolling rows above (ak-cyue) hid
+ * Amount / Interest off-screen on phones. Under 720px every row is a
+ * two-column stack instead: date + description on the left, the money on
+ * the right, so each figure is on screen without scrolling. Cell order is
+ * fixed by EPGHome.tsx (date, desc, amount, profit, qty, type). */
 @media (max-width: 720px) {
     .table {
-        overflow-x: auto;
-        overscroll-behavior-x: contain;
         max-height: none;
-        -webkit-overflow-scrolling: touch;
     }
 
-    .colsGold {
-        min-width: 640px;
-    }
-
-    .colsEpf {
-        min-width: 520px;
-    }
-
+    .colsGold,
+    .colsEpf,
     .colsPpfAccrual,
     .colsPpfDeposits {
-        min-width: 420px;
+        grid-template-columns: minmax(0, 1fr) auto;
+        column-gap: 12px;
+        row-gap: 2px;
+        align-items: baseline;
     }
 
-    /* The description column may shrink to 0 on desktop; on phones give it
-       room to read (the row scrolls instead). */
-    .colsGold {
-        grid-template-columns: minmax(96px, 1fr) minmax(140px, 1.4fr) minmax(104px, 1fr) minmax(104px, 1fr) minmax(64px, 0.6fr) minmax(52px, 0.5fr);
+    .colsGold > *,
+    .colsEpf > *,
+    .colsPpfAccrual > *,
+    .colsPpfDeposits > * {
+        min-width: 0;
     }
 
-    .colsEpf {
-        grid-template-columns: minmax(96px, 1fr) minmax(140px, 1.6fr) minmax(104px, 1fr) minmax(104px, 1fr);
+    /* date | amount  /  description | profit (EPF, Gold); Gold adds qty | type. */
+    .colsGold > :nth-child(1),
+    .colsEpf > :nth-child(1),
+    .colsPpfDeposits > :nth-child(1),
+    .colsPpfAccrual > :nth-child(1) {
+        grid-column: 1;
+        grid-row: 1;
     }
 
-    .tableTotal {
-        position: sticky;
-        left: 0;
+    .colsGold > :nth-child(2),
+    .colsEpf > :nth-child(2),
+    .colsPpfDeposits > :nth-child(2) {
+        grid-column: 1;
+        grid-row: 2;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 12px;
+    }
+
+    .colsGold > :nth-child(3),
+    .colsEpf > :nth-child(3),
+    .colsPpfDeposits > :nth-child(3) {
+        grid-column: 2;
+        grid-row: 1;
+    }
+
+    .colsGold > :nth-child(4),
+    .colsEpf > :nth-child(4) {
+        grid-column: 2;
+        grid-row: 2;
+    }
+
+    /* PPF accrual is month | amount  /  · | interest. */
+    .colsPpfAccrual > :nth-child(2) {
+        grid-column: 2;
+        grid-row: 1;
+    }
+
+    .colsPpfAccrual > :nth-child(3) {
+        grid-column: 2;
+        grid-row: 2;
+    }
+
+    .colsGold > :nth-child(5) {
+        grid-column: 1;
+        grid-row: 3;
+        text-align: left;
+        font-size: 12px;
+        color: var(--color-neutral-400);
+    }
+
+    .colsGold > :nth-child(6) {
+        grid-column: 2;
+        grid-row: 3;
+        font-size: 12px;
+        color: var(--color-neutral-400);
     }
 }
 

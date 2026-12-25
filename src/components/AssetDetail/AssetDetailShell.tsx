@@ -245,13 +245,13 @@ const AssetDetailShell: React.FC<AssetDetailShellProps> = ({
                             onClick={b.onClick}
                             disabled={b.disabled}
                             title={b.title}
-                            aria-label={b.label ? undefined : b.title}
+                            aria-label={b.label ? (b.variant === "quiet" ? b.label : undefined) : b.title}
                             className={`btn ${b.variant === "primary" ? "btn-primary" : "btn-secondary"} ${style.actionBtn} ${
                                 b.label ? "" : `btn-icon ${style.actionIcon}`
                             } ${b.variant === "quiet" ? style.actionQuiet : ""}`}
                         >
                             <i className={`ph ${b.icon}`} aria-hidden/>
-                            {b.label}
+                            {b.label && <span className={style.actionText}>{b.label}</span>}
                         </button>
                     ))}
                 </div>

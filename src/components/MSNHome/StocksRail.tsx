@@ -8,6 +8,7 @@ import type {KiteGtt, ReconciliationIssue} from "../../utils/interfaces.ts";
 import style from "./StocksRail.module.scss";
 import {kiteAvailableFunds} from "../../utils/kiteMargins.ts";
 import {draftCommand} from "../../utils/agentDraft";
+import {discrepancyLabel} from "../../utils/reconcileLabel";
 
 /**
  * ak-v6xr: Stocks right rail per Akkountant Redesign.dc.html (L467-499):
@@ -43,18 +44,23 @@ function gttDistance(g: KiteGtt): number | null {
     return null;
 }
 
+/** ak-woby S5: every leg's trigger ("₹a / ₹b" for a two-leg OCO GTT). */
+function gttTriggers(g: KiteGtt): string {
+    const vals = (g.condition?.trigger_values ?? []).filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+    return vals.length === 0 ? "—" : vals.map((v) => inr(v)).join(" / ");
+}
+
+/** ak-woby S5: ">=" → "≥" for the alert tag. */
+const prettyOp = (op?: string | null): string =>
+    !op ? "" : op === ">=" ? "≥" : op === "<=" ? "≤" : op;
+
 function gttLtp(g: KiteGtt): number | null {
     const m = g.monitor as {current_ltp?: number} | null | undefined;
     const v = m?.current_ltp ?? g.condition?.last_price;
     return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 
-/** "missing_in_statement" → "Missing in statement". */
-const humanize = (s: string): string => {
-    const t = s.replace(/[_-]+/g, " ").trim().toLowerCase();
-    return t ? t.charAt(0).toUpperCase() + t.slice(1) : "Needs review";
-};
-
+/** The trade's symbol from the detail payload, else the Kite trade id. */
 function issueSymbol(i: ReconciliationIssue): string {
     const d = i.discrepancy_detail as Record<string, unknown> | null;
     const sym = d && (d.tradingsymbol ?? d.symbol);
@@ -112,6 +118,9 @@ const StocksRail: React.FC = () => {
                     <span className={style.spacer}/>
                     {connected ? (
                         <span className={style.ok}>Connected</span>
+                    ) : !kite.reconnect.checked ? (
+                        // ak-woby S4: don't offer Reconnect before /kite/status has answered.
+                        <span className={style.muted}>Checking…</span>
                     ) : (
                         <button type="button" className={`btn btn-primary ${style.smallBtn}`} onClick={() => void beginReconnect()}>
                             Reconnect
@@ -129,7 +138,9 @@ const StocksRail: React.FC = () => {
                     </div>
                 </div>
                 <span className={style.note}>
-                    {connected ? "Margins and GTTs load when you open this page." : "Reconnect Kite to see margins and GTTs."}
+                    {connected
+                        ? "Margins and GTTs load when you open this page."
+                        : kite.reconnect.checked ? "Reconnect Kite to see margins and GTTs." : "Checking your Kite connection…"}
                 </span>
             </div>
 
@@ -150,7 +161,6 @@ const StocksRail: React.FC = () => {
                     gtts.map((g, i) => {
                         const sym = g.condition?.tradingsymbol || "—";
                         const kind = titleCase(g.orders?.[0]?.transaction_type);
-                        const trig = g.condition?.trigger_values?.[0];
                         const dist = gttDistance(g);
                         const near = dist !== null && Math.abs(dist) < 6;
                         return (
@@ -159,7 +169,7 @@ const StocksRail: React.FC = () => {
                                     <span className={style.sym}>{sym}</span>
                                     {kind && <span className="tag tag-neutral">{kind}</span>}
                                     <span className={style.spacer}/>
-                                    <span className={style.num}>{inr(trig ?? null)}</span>
+                                    <span className={style.num}>{gttTriggers(g)}</span>
                                 </div>
                                 {dist !== null && (
                                     <div className={style.bar} aria-hidden="true">
@@ -189,7 +199,7 @@ const StocksRail: React.FC = () => {
                         <div key={a.uuid ?? i} className={style.row}>
                             <span className={style.sym}>{a.lhs_tradingsymbol || a.name || "—"}</span>
                             <span className="tag tag-neutral">
-                                {a.lhs_attribute === "LastTradedPrice" ? "LTP" : a.lhs_attribute || "Value"} {a.operator || ""}
+                                {a.lhs_attribute === "LastTradedPrice" ? "LTP" : a.lhs_attribute || "Value"} {prettyOp(a.operator)}
                             </span>
                             <span className={style.spacer}/>
                             <span className={style.num}>
@@ -219,7 +229,7 @@ const StocksRail: React.FC = () => {
                                 <span className={style.sym}>{issueSymbol(i)}</span>
                                 <span className={style.muted}> · Kite trade</span>
                             </span>
-                            <span className={style.issueMsg}>{humanize(i.discrepancy_type || "")}</span>
+                            <span className={style.issueMsg}>{discrepancyLabel(i.discrepancy_type)}</span>
                         </div>
                     ))
                 )}

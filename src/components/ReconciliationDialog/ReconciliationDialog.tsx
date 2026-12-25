@@ -10,6 +10,7 @@ import type {
     ReconciliationIssueStatus,
 } from "../../utils/interfaces.ts";
 import styles from "./ReconciliationDialog.module.scss";
+import {discrepancyLabel, issueSymbolOrNull} from "../../utils/reconcileLabel";
 
 /**
  * ak-j8tc (FE companion to ak-cipj BE): reconciliation review drawer.
@@ -299,8 +300,11 @@ const ReconciliationDialog = ({open, onClose, onResolved}: ReconciliationDialogP
                                             aria-expanded={isExpanded}
                                             onClick={() => handleToggleExpand(issue.id)}
                                         >
-                                            <span className={styles.rowKind}>
-                                                {issue.discrepancy_type || "unknown"}
+                                            <span className={styles.rowKind} title={issue.discrepancy_type || undefined}>
+                                                {issueSymbolOrNull(issue) && (
+                                                    <span className={styles.rowSymbol}>{issueSymbolOrNull(issue)} · </span>
+                                                )}
+                                                {discrepancyLabel(issue.discrepancy_type)}
                                             </span>
                                             <span className={styles.rowTradeId}>
                                                 #{issue.kite_trade_id || "—"}

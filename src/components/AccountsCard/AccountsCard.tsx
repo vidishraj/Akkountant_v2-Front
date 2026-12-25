@@ -6,6 +6,7 @@ import {formatLedgerDay} from "../../utils/wireDate.ts";
 import {formatCurrency} from "../WealthDigest/formatters.ts";
 import type {AccountBalance} from "../../utils/interfaces.ts";
 import styles from "./AccountsCard.module.scss";
+import {splitAccountLabel} from "../../utils/accountLabel.ts";
 
 /**
  * ak-ops3 (BE ak-qzro GET /accountBalances): the real balance per account.
@@ -103,7 +104,17 @@ const AccountsCard: React.FC<Props> = ({hidden = false, className}) => {
                 <span className={styles.rowMain}>
                     <span className={styles.rowName}>
                         {child && <i className="ph ph-arrow-elbow-down-right" aria-hidden="true"/>}
-                        <span className={styles.rowNameText} title={accountName(a)}>{accountName(a)}</span>
+                        {/* ak-woby (yr1w H2): the mask never gets ellipsized away. */}
+                        {(() => {
+                            const parts = splitAccountLabel(accountName(a));
+                            return (
+                                <>
+                                    <span className={styles.rowNameText} title={accountName(a)}>{parts.name}</span>
+                                    {parts.mask && <span className={styles.nameMask}>{parts.mask}</span>}
+                                    {parts.tail && <span className={styles.rowNameText}>{parts.tail}</span>}
+                                </>
+                            );
+                        })()}
                         {failed && (
                             <span
                                 className={styles.warnBadge}

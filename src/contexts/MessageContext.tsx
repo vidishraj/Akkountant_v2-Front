@@ -9,6 +9,13 @@ export interface MessagePayload {
     onUndo?: () => void;
     /** Label for the undo button (default "Undo"). */
     undoLabel?: string;
+    /**
+     * ak-woby (yr1w G3): toasts with the same group merge into one while it
+     * is visible; `groupLabel` is what's added (e.g. "PPF"), and the shown
+     * message is rebuilt from all labels (utils/loadFailureToast).
+     */
+    group?: string;
+    groupLabel?: string;
 }
 
 interface MessageContextProp {

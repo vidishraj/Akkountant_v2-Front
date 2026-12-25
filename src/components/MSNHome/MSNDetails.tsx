@@ -24,6 +24,7 @@ import style from "./MSNDetails.module.scss";
 import StockTechnicals from "./StockTechnicals.tsx";
 import {TRANSACTIONS_TEXT, transactionDateNote, transactionsTabState} from "../../utils/holdingTransactions.ts";
 import {MONEY_DIGITS_MASK, isMoneyMasked, moneyColor, signedMoney} from "../WealthDigest/formatters.ts";
+import {stockCaption} from "../../utils/schemeName";
 
 
 interface MSNDetailsProps {
@@ -274,7 +275,7 @@ const MSNDetails: React.FC<MSNDetailsProps> = ({details, displayName, pledge, co
         ? details.info.fundHouse
         : isNps
             ? details.info.pfm_name
-            : details.info.industry;
+            : stockCaption(details.info.companyName, details.info.industry, displayName);
     const askLabel = `Ask about ${(displayName || "").split(" ")[0] || "this holding"}`;
 
     return (

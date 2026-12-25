@@ -48,6 +48,58 @@
     }
 }
 
+/* ak-woby (yr1w S1): under 880px each row was its own auto-width grid, so
+ * the Day / P&L columns didn't line up from row to row. The table is now
+ * the grid and every row a subgrid of it (fallback: the per-row template
+ * above), so the number columns share one width. */
+@media (max-width: 880px) {
+    .table {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        column-gap: 12px;
+    }
+
+    .table > * {
+        grid-column: 1 / -1;
+    }
+
+    .table .rowWrap {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        grid-template-columns: subgrid;
+    }
+
+    .table .rowWrap > * {
+        grid-column: 1 / -1;
+    }
+
+    .table .gridRow {
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        grid-template-columns: subgrid;
+    }
+
+    .table .num {
+        font-size: 13px;
+        white-space: nowrap;
+    }
+}
+
+/* ak-woby (yr1w S1, re-shot at 360): tighter number columns so the name
+ * column fits a ticker and "488 qty @ ₹1,023.23" on one line each. */
+@media (max-width: 420px) {
+    .table {
+        column-gap: 8px;
+    }
+
+    .table .num {
+        font-size: 12.5px;
+    }
+
+    .avgWord {
+        display: none;
+    }
+}
+
 .wideOnly {
     @media (max-width: 880px) {
         display: none;
@@ -106,14 +158,33 @@
     min-width: 0;
 }
 
-/* Long NPS / MF scheme names wrap to two lines (the tier/plan suffix that
- * tells rows apart sits at the end — ellipsis hid it). */
+/* Long NPS / MF scheme names wrap to two lines. ak-woby (yr1w M1): the
+ * plan / option that tells rows apart now has its own .plan line, and
+ * words break only when a single word can't fit (was anywhere). */
 .name {
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
+}
+
+.plan {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-size: 12px;
+    color: var(--color-neutral-400);
+}
+
+/* ak-woby (yr1w S1): a ticker never splits mid-word ("COASTALCH5 / 0"). */
+.ticker {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+    max-width: 100%;
 }
 
 .t1Tag {

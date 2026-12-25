@@ -97,7 +97,8 @@ const ResponsiveDataModal: React.FC<ModalProps> = ({open, onClose, title, data})
                                   );
                               })
                             : Array.isArray(data)
-                                ? data.map((item: {"Interest Rate": number; Year: string}, index: number) => {
+                                // ak-woby (yr1w E2): latest period first.
+                                ? [...data].reverse().map((item: {"Interest Rate": number; Year: string}, index: number) => {
                                       // ak-cqfn defensive: a row missing Interest Rate
                                       // renders "—" instead of "NaN%".
                                       const rate = Number(item["Interest Rate"]);

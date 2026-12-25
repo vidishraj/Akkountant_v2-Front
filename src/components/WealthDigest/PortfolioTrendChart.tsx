@@ -42,6 +42,9 @@ interface TrendPaths {
     gaps: string;
     startLabel: string;
     endLabel: string;
+    /** ak-woby (yr1w W4): first / last values for the footer. */
+    startValue: number;
+    endValue: number;
     yAxis: {position: number; label: string}[];
 }
 
@@ -115,6 +118,8 @@ function buildTrendPaths(points: PortfolioTrendPoint[]): TrendPaths | null {
         gaps,
         startLabel: dateFmt.format(new Date(points[0].date)),
         endLabel: dateFmt.format(new Date(points[points.length - 1].date)),
+        startValue: points[0].value,
+        endValue: points[points.length - 1].value,
         yAxis: yTicks,
     };
 }
@@ -195,12 +200,15 @@ const PortfolioTrendChart: React.FC<PortfolioTrendChartProps> = ({days = 90}) =>
                                 strokeLinecap="round"
                             />
                         </svg>
+                        {/* ak-woby (ak-yr1w W4): start / end values; the gap note only with a gap. */}
                         <div className={style.trendFooter}>
-                            <span>{paths.startLabel}</span>
-                            <span className={style.trendFooterCenter}>
-                                {TREND_GAP_NOTE}
-                            </span>
-                            <span>{paths.endLabel}</span>
+                            <span className={style.trendFooterEnd}>{paths.startLabel} · ₹{formatCompact(paths.startValue)}</span>
+                            <span className={style.trendFooterEnd}>{paths.endLabel} · ₹{formatCompact(paths.endValue)}</span>
+                            {paths.gaps && (
+                                <span className={style.trendFooterCenter}>
+                                    {TREND_GAP_NOTE}
+                                </span>
+                            )}
                         </div>
                     </>
                 )}

@@ -27,6 +27,7 @@ import {
     npsRowPricing,
     toUnits,
 } from "../../utils/holdings.ts";
+import {splitSchemeName} from "../../utils/schemeName.ts";
 import type {RowDayChangeDisplay} from "../../utils/holdings.ts";
 import {staleNote} from "../../utils/portfolioTotals.ts";
 import MSNDetails from "./MSNDetails.tsx";
@@ -320,6 +321,7 @@ const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey
                         pendingQuant,
                         totalQuant,
                         dayDisplay,
+                        rowDayChangeAmount,
                     } = item;
                     const rowKey = holdingRowKey(stock);
                     const open = openKey === rowKey;
@@ -336,9 +338,12 @@ const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey
                             : typeof qtyNumber === "number" && Number.isFinite(qtyNumber)
                                 ? `${qtyNumber.toLocaleString("en-IN", {minimumFractionDigits: 3, maximumFractionDigits: 3})} units`
                                 : "— units";
+                    // ak-woby (yr1w S1): "@ ₹X avg" keeps the sub-line to one line on phones.
                     const avgText = unitsUnknown || typeof buyPrice !== "number" || !Number.isFinite(buyPrice)
                         ? ""
-                        : ` · avg ₹${formatCurrency(buyPrice)}`;
+                        : ` @ ₹${formatCurrency(buyPrice)}`;
+                    // ak-woby (yr1w M1): MF / NPS plan / option on its own line.
+                    const scheme = isStocks ? {base: buyCode, plan: null} : splitSchemeName(buyCode);
 
                     // Day change (ak-o8p5): ₹, % and colour from ONE source;
                     // explicit unknown → "—" + "no basis", never ₹0 (ak-quts).
@@ -351,7 +356,14 @@ const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey
                         : dayDisplay.amount !== null
                             ? (isMoneyMasked() ? `₹${MONEY_DIGITS_MASK}` : `${signChar}₹${formatCurrency(Math.abs(dayDisplay.amount))}`)
                             : dayPct || "—";
-                    const daySub = !dayDisplay.known ? "no basis" : dayDisplay.amount !== null ? dayPct : "";
+                    // ak-woby (yr1w M4): an MF / NPS amount without the BE's folded row total
+                    // is the feed's per-unit NAV change; say so (the summary "Today" is the row total).
+                    const dayPerUnit = !isStocks && dayDisplay.known && dayDisplay.amount !== null && rowDayChangeAmount === null;
+                    const daySub = !dayDisplay.known
+                        ? "no basis"
+                        : dayDisplay.amount !== null
+                            ? (dayPerUnit ? [dayPct, "per unit"].filter(Boolean).join(" · ") : dayPct)
+                            : "";
                     // ak-glom (M3): no gain/loss colour while amounts are hidden.
                     const dayClass =
                         !dayDisplay.known || dayDisplay.direction === 0 || (isMoneyMasked() && dayDisplay.amount !== null)
@@ -363,7 +375,7 @@ const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey
                         ? "Day basis missing — unknown, not flat"
                         : asset === "nps"
                             ? "Change vs last week"
-                            : "Day change";
+                            : dayPerUnit ? "Day change per unit (NAV)" : "Day change";
 
                     const pnlClass = isMoneyMasked() ? "" : profit > 0 ? style.pos : profit < 0 ? style.neg : "";
 
@@ -378,7 +390,7 @@ const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey
                             >
                                 <span className={style.nameCell} role="cell">
                                     <span className={style.nameLine}>
-                                        <span className={style.name} title={buyCode}>{buyCode}</span>
+                                        <span className={isStocks ? style.ticker : style.name} title={buyCode}>{scheme.base}</span>
                                         {pendingQuant > 0 && (
                                             <span
                                                 className={style.t1Tag}
@@ -388,8 +400,11 @@ const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey
                                             </span>
                                         )}
                                     </span>
+                                    {scheme.plan && <span className={style.plan}>{scheme.plan}</span>}
                                     <span className={style.sub}>
                                         {qtyText}{avgText}
+                                        {/* ak-woby: the word drops on narrow phones so the line stays one row. */}
+                                        {avgText && <span className={style.avgWord}> avg</span>}
                                         {!priceUnavailable && staleInfo.stale && (
                                             <span className={style.staleChip} title={staleNote(staleInfo.priceAsOf)}>
                                                 {" "}· stale

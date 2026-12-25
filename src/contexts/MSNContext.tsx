@@ -1,4 +1,5 @@
 import React, {createContext, ReactNode, useContext, useReducer} from 'react';
+import {LOAD_FAILURE_GROUP, assetLoadName} from "../utils/loadFailureToast.ts";
 import {
     EPGResponse,
     MSNListResponse,
@@ -334,7 +335,9 @@ export const MSNProvider: React.FC<MSNProviderProps> = ({children}) => {
                 dispatch({type: "SummaryFetchError", key: context as SummaryKey});
                 setPayload({
                     type: "error",
-                    message: `Error fetching summary for ${serviceType}. Try again.`
+                    message: `Couldn't load ${assetLoadName(serviceType)}.`,
+                    group: LOAD_FAILURE_GROUP,
+                    groupLabel: assetLoadName(serviceType),
                 });
                 console.error(`Error fetching ${serviceType} summary:`, err);
             })
@@ -358,7 +361,9 @@ export const MSNProvider: React.FC<MSNProviderProps> = ({children}) => {
                 dispatch({type: "MSNLoaderSetter", payload: {[key]: {listError: true}}});
                 setPayload({
                     type: "error",
-                    message: `Error fetching list for ${serviceType}. Try again.`
+                    message: `Couldn't load ${assetLoadName(serviceType)}.`,
+                    group: LOAD_FAILURE_GROUP,
+                    groupLabel: assetLoadName(serviceType),
                 });
                 console.error(`Error fetching user securities for ${serviceType}:`, error);
             })
@@ -457,7 +462,9 @@ export const MSNProvider: React.FC<MSNProviderProps> = ({children}) => {
                 dispatch({type: "SummaryFetchError", key: serviceType as SummaryKey});
                 setPayload({
                     type: "error",
-                    message: `Couldn't load ${String(serviceType).toUpperCase()} details. Try again.`
+                    message: `Couldn't load ${assetLoadName(serviceTy)}.`,
+                    group: LOAD_FAILURE_GROUP,
+                    groupLabel: assetLoadName(serviceTy),
                 });
             }).finally(() => {
             dispatch({
