@@ -8,7 +8,12 @@
 // - GET /api/user-files/<uuid>: 404 = gone (deleted / not yours),
 //   410 = expired (the bytes are swept after expires_at).
 
+import {maskAmountsInText} from "./maskAmounts.ts";
+
 export type FileCardUnavailable = "gone" | "expired";
+
+/** What a failed download / open means: unavailable for good, or worth a retry. */
+export type FileCardFailure = FileCardUnavailable | "retry";
 
 /** Epoch ms of a valid `expires_at`, else null (never / missing / junk). */
 export function expiryMs(expiresAt: unknown): number | null {
@@ -21,6 +26,15 @@ export function expiryMs(expiresAt: unknown): number | null {
 export function isExpiredAt(expiresAt: unknown, nowMs: number): boolean {
     const ms = expiryMs(expiresAt);
     return ms !== null && ms <= nowMs;
+}
+
+/**
+ * What a failed request means. A refused (foreign) URL or 404 → gone,
+ * 410 → expired, anything else (network, 5xx, 401) → retry.
+ */
+export function failureFor(status: number | null, refused: boolean): FileCardFailure {
+    if (refused) return "gone";
+    return (status !== null ? unavailableForStatus(status) : null) ?? "retry";
 }
 
 /** Which unavailable state an HTTP status means; null = not a "file is gone" answer. */
@@ -52,13 +66,60 @@ export function expiryLabel(expiresAt: unknown): string | null {
     return `Available until ${EXPIRY_FMT.format(new Date(ms))} IST`;
 }
 
-/** The card's meta line: size · rows · expiry, each part only when known. */
+export interface FileKind {
+    /** Short type label: "CSV", "PDF", "Excel", "Image", "Text", "TSV" or "File". */
+    label: string;
+    /** Phosphor icon class. */
+    icon: string;
+}
+
+const extOf = (name: string): string => {
+    const m = /\.([a-z0-9]{1,8})$/i.exec((name || "").trim());
+    return m ? m[1].toLowerCase() : "";
+};
+
+/** Type label + icon from the mime type, falling back to the file extension. */
+export function fileKind(mime: string, name: string): FileKind {
+    const m = (mime || "").toLowerCase().split(";")[0].trim();
+    const ext = extOf(name);
+    if (m === "text/csv" || m.endsWith("/csv") || ext === "csv") return {label: "CSV", icon: "ph-file-csv"};
+    if (m === "application/pdf" || m.endsWith("/pdf") || ext === "pdf") return {label: "PDF", icon: "ph-file-pdf"};
+    if (m.includes("spreadsheet") || m === "application/vnd.ms-excel" || ext === "xlsx" || ext === "xls")
+        return {label: "Excel", icon: "ph-file-xls"};
+    if (m.startsWith("image/")) return {label: "Image", icon: "ph-file-image"};
+    if (m === "text/tab-separated-values" || ext === "tsv") return {label: "TSV", icon: "ph-file-text"};
+    if (m === "text/plain" || ext === "txt") return {label: "Text", icon: "ph-file-text"};
+    return {label: "File", icon: "ph-file"};
+}
+
+/** "820 B" / "12.4 KB" / "1.2 MB"; "" when unknown. */
+export function humanBytes(n: number | undefined | null): string {
+    if (typeof n !== "number" || !isFinite(n) || n < 0) return "";
+    if (n < 1024) return `${n} B`;
+    if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+    if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+    return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+/** A browser tab can preview it natively (the Open button shows). */
+export function isPreviewable(mime: string): boolean {
+    const m = (mime || "").toLowerCase();
+    return m.startsWith("image/") || m === "application/pdf";
+}
+
+/** The name the card shows: "File" when blank; masked like the chat text under Hide amounts. */
+export function cardName(name: string | null | undefined, amountsHidden: boolean): string {
+    const n = (name || "").trim() || "File";
+    return amountsHidden ? maskAmountsInText(n, 300) : n;
+}
+
+/** The card's meta line: type · size · rows, each part only when known (never an amount). */
 export function fileCardMetaLine(
+    kindLabel: string,
     sizeLabel: string,
     rowCount: unknown,
-    expiresAt: unknown,
 ): string {
-    return [sizeLabel || null, rowCountLabel(rowCount), expiryLabel(expiresAt)]
+    return [kindLabel || null, sizeLabel || null, rowCountLabel(rowCount)]
         .filter((p): p is string => !!p)
         .join(" · ");
 }
@@ -67,7 +128,12 @@ export function fileCardMetaLine(
 export function unavailableText(kind: FileCardUnavailable): string {
     return kind === "expired"
         ? "This file has expired. Ask the assistant to export it again."
-        : "This file is no longer available";
+        : "No longer available. Ask the assistant to make it again.";
+}
+
+/** The retry line after a failure that may recover. */
+export function retryText(action: "download" | "open"): string {
+    return `${action === "open" ? "Couldn't open it." : "Couldn't download it."} Check the connection and try again.`;
 }
 
 /** ak-wuln: expires_at / row_count from a file payload, only when well-typed. */

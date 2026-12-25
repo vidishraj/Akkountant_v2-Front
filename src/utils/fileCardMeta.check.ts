@@ -4,7 +4,13 @@
 //     --outfile=node_modules/.cache/fileCardMeta.check.mjs && node node_modules/.cache/fileCardMeta.check.mjs
 import {readFileSync} from "node:fs";
 import {
+    cardName,
     expiryLabel,
+    failureFor,
+    fileKind,
+    humanBytes,
+    isPreviewable,
+    retryText,
     expiryMs,
     fileCardMetaLine,
     isExpiredAt,
@@ -44,14 +50,36 @@ check("no expiry → no label", [expiryLabel(null), expiryLabel(undefined)], [nu
 check("rows: 1 / many (en-IN grouping) / 0", [rowCountLabel(1), rowCountLabel(124000), rowCountLabel(0)], ["1 row", "1,24,000 rows", "0 rows"]);
 check("rows: null (PDF) / absent / non-integer / negative → hidden", [rowCountLabel(null), rowCountLabel(undefined), rowCountLabel(2.5), rowCountLabel(-1)], [null, null, null, null]);
 
-// meta line
-check("meta: size · rows · expiry", fileCardMetaLine("12.4 KB", 120, "2026-12-26T09:00:00Z"), "12.4 KB · 120 rows · Available until 26 Dec, 2:30 pm IST");
-check("meta: PDF (row_count null, no expiry) = size only", fileCardMetaLine("88.0 KB", null, null), "88.0 KB");
-check("meta: old history (no new fields) unchanged", fileCardMetaLine("3.1 KB", undefined, undefined), "3.1 KB");
+// failure → state (commit 2: retry for anything that may recover)
+check("failure: 410 expired, 404 gone, refused gone", [failureFor(410, false), failureFor(404, false), failureFor(null, true)], ["expired", "gone", "gone"]);
+check("failure: 500 / 503 / network / 401 → retry", [failureFor(500, false), failureFor(503, false), failureFor(null, false), failureFor(401, false)], ["retry", "retry", "retry", "retry"]);
+check("retry text", [retryText("download"), retryText("open")], ["Couldn't download it. Check the connection and try again.", "Couldn't open it. Check the connection and try again."]);
+
+// type / icon / preview
+check("kind: csv / pdf / xlsx / image / unknown", [
+    fileKind("text/csv", "a.csv").label, fileKind("application/pdf", "a.pdf").label,
+    fileKind("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "a.xlsx").label,
+    fileKind("image/png", "a.png").label, fileKind("application/octet-stream", "a.bin").label,
+], ["CSV", "PDF", "Excel", "Image", "File"]);
+check("kind: icons are Phosphor classes (no emoji)", [fileKind("text/csv", "").icon, fileKind("", "x.pdf").icon, fileKind("", "x").icon], ["ph-file-csv", "ph-file-pdf", "ph-file"]);
+check("kind: mime with params / extension fallback", [fileKind("text/csv; charset=utf-8", "x").label, fileKind("", "x.XLSX").label], ["CSV", "Excel"]);
+check("preview only for PDF / image", [isPreviewable("application/pdf"), isPreviewable("image/jpeg"), isPreviewable("text/csv"), isPreviewable("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")], [true, true, false, false]);
+check("bytes", [humanBytes(820), humanBytes(12698), humanBytes(null)], ["820 B", "12.4 KB", ""]);
+
+// name under Hide amounts (the download keeps the real name)
+check("name shown as is when amounts visible", cardName("refund_₹7,250.01.csv", false), "refund_₹7,250.01.csv");
+check("name with a figure masked under Hide amounts", cardName("refund_₹7,250.01.csv", true).includes("7,250.01"), false);
+check("server-built names have nothing to mask", cardName("transactions_2026-11_hdfc.csv", true), "transactions_2026-11_hdfc.csv");
+check("blank name → File", [cardName("", false), cardName(null, true)], ["File", "File"]);
+
+// meta line (type · size · rows; the expiry has its own line)
+check("meta: type · size · rows", fileCardMetaLine("CSV", "12.4 KB", 1240), "CSV · 12.4 KB · 1,240 rows");
+check("meta: PDF (row_count null) = type · size", fileCardMetaLine("PDF", "88.0 KB", null), "PDF · 88.0 KB");
+check("meta: old history (no new fields)", fileCardMetaLine("CSV", "3.1 KB", undefined), "CSV · 3.1 KB");
 
 // unavailable text
 check("expired text", unavailableText("expired"), "This file has expired. Ask the assistant to export it again.");
-check("gone text unchanged", unavailableText("gone"), "This file is no longer available");
+check("gone text", unavailableText("gone"), "No longer available. Ask the assistant to make it again.");
 
 // payload extras (SSE event + history row)
 check("extras: both well-typed", optionalFileExtras({expires_at: "2026-12-26T09:00:00Z", row_count: 7}), {expires_at: "2026-12-26T09:00:00Z", row_count: 7});
@@ -63,10 +91,16 @@ const card = readFileSync("src/components/AgentChat/FileAttachmentCard.tsx", "ut
 const svc = readFileSync("src/services/agentService.ts", "utf8");
 const chat = readFileSync("src/components/AgentChat/AgentChat.tsx", "utf8");
 check("card: no more 404 string sniffing", card.includes('message.includes("404")'), false);
-check("card: fetch errors carry the status", (card.match(/throw new AttachmentHttpError\(/g) || []).length, 2);
-check("card: starts Expired when expires_at has passed", /useState<FileCardUnavailable \| null>\(\(\) =>\s*isExpiredAt\(attachment\.expires_at, Date\.now\(\)\)/.test(card), true);
-check("card: re-checks expiry before download and preview", (card.match(/if \(isExpiredAt\(attachment\.expires_at, Date\.now\(\)\)\) \{\s*setUnavailable\("expired"\)/g) || []).length, 2);
-check("card: meta line rendered", card.includes("fileCardMetaLine(sizeLabel, attachment.row_count, attachment.expires_at)"), true);
+check("card: fetch errors carry the status", card.includes("if (!res.ok) throw new AttachmentHttpError(res.status);"), true);
+check("card: starts Expired when expires_at has passed", /useState<CardState>\(\(\) =>\s*isExpiredAt\(attachment\.expires_at, Date\.now\(\)\) \? "expired" : "idle"/.test(card), true);
+check("card: re-checks expiry before every download / open", /const run = async[\s\S]{0,200}if \(isExpiredAt\(attachment\.expires_at, Date\.now\(\)\)\) \{\s*setState\("expired"\)/.test(card), true);
+check("card: failure → failureFor(status, refused)", card.includes("setState(failureFor(err instanceof AttachmentHttpError ? err.status : null, err instanceof RefusedAttachmentUrl))"), true);
+check("card: meta line rendered", card.includes("fileCardMetaLine(kind.label, humanBytes(attachment.size_bytes), attachment.row_count)"), true);
+check("card: shown name masked, download keeps the real name", card.includes("cardName(attachment.name, amountsHidden)") && card.includes("downloadWithAuth(attachment.url, realName)"), true);
+check("card: not itself a button; Download is a real button", !card.includes('role="button"') && /<button[\s\S]{0,200}run\("download"\)/.test(card), true);
+check("card: no emoji icons", /[\u{1F300}-\u{1FAFF}]/u.test(card), false);
+const scss = readFileSync("src/components/AgentChat/AgentChat.module.scss", "utf8");
+check("phone: buttons get a full-width 44px row", /@media \(max-width: 600px\)[\s\S]{0,300}\.fileAttachmentActions \{\s*flex-basis: 100%;[\s\S]{0,120}min-height: 44px/.test(scss), true);
 check("SSE: extras passed through", svc.includes("...optionalFileExtras(event)"), true);
 check("history: extras passed through", chat.includes("...optionalFileExtras(a)"), true);
 
