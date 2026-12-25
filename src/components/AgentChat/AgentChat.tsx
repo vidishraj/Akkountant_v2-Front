@@ -19,6 +19,7 @@ import {
   type ConfirmOutcome,
   type ConfirmPreview,
 } from "../../services/agentService";
+import { optionalFileExtras } from "../../utils/fileCardMeta";
 import { confirmReasonNote, formatPreviewField, opVerb, OUTCOME_ICON } from "./confirmPreviewFormat";
 import { confirmKey, enqueueConfirm, removeConfirm } from "./confirmQueue";
 import { assistantTurnContent } from "./turnContent";
@@ -357,6 +358,8 @@ const transformServerMessages = (
             size_bytes: a.size_bytes,
             mime_type: a.mime_type,
             uuid: a.uuid,
+            // ak-wuln: expiry + row count when the BE sends them (ak-0bwn).
+            ...optionalFileExtras(a),
           })),
         ]
       : m.content;

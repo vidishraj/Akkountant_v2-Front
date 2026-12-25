@@ -2,6 +2,13 @@ import React, { useState } from "react";
 import { API_BASE_URL, getFirebaseAuthHeader } from "../../services/AxiosConfig.tsx";
 import { attachmentRequestUrl } from "../../utils/attachmentUrl.ts";
 import { reportIfSessionUnauthorized } from "../../services/sessionExpiry.ts";
+import {
+  fileCardMetaLine,
+  isExpiredAt,
+  unavailableForStatus,
+  unavailableText,
+  type FileCardUnavailable,
+} from "../../utils/fileCardMeta.ts";
 import styles from "./AgentChat.module.scss";
 
 /**
@@ -19,6 +26,26 @@ export interface AgentFileAttachment {
   size_bytes: number;
   mime_type: string;
   uuid: string;
+  /** ak-wuln (BE ak-0bwn): ISO-8601 UTC; null / absent = never expires. */
+  expires_at?: string | null;
+  /** ak-wuln (BE ak-0bwn): rows in a CSV / xlsx export; null for PDFs. */
+  row_count?: number | null;
+}
+
+/** A non-OK answer from the file route, with its status (404 gone, 410 expired). */
+class AttachmentHttpError extends Error {
+  readonly status: number;
+  constructor(what: string, status: number) {
+    super(`${what} failed: ${status}`);
+    this.status = status;
+  }
+}
+
+/** Unavailable state for a failed fetch, or null when it may recover (network, 5xx). */
+function unavailableFor(err: unknown): FileCardUnavailable | null {
+  if (err instanceof RefusedAttachmentUrl) return "gone";
+  if (err instanceof AttachmentHttpError) return unavailableForStatus(err.status);
+  return null;
 }
 
 interface FileAttachmentCardProps {
@@ -117,7 +144,7 @@ async function downloadWithAuth(url: string, filename: string): Promise<void> {
   if (res.status === 401) reportIfSessionUnauthorized(401);
   if (!res.ok) {
     // Bubble up so the caller can flip the card to the not-available state.
-    throw new Error(`download failed: ${res.status}`);
+    throw new AttachmentHttpError("download", res.status);
   }
   const blob = await res.blob();
   const objectUrl = URL.createObjectURL(blob);
@@ -144,7 +171,7 @@ async function previewWithAuth(url: string): Promise<void> {
     headers: { "X-Firebase-ID": authHeader },
   });
   if (res.status === 401) reportIfSessionUnauthorized(401);
-  if (!res.ok) throw new Error(`preview failed: ${res.status}`);
+  if (!res.ok) throw new AttachmentHttpError("preview", res.status);
   const blob = await res.blob();
   const objectUrl = URL.createObjectURL(blob);
   window.open(objectUrl, "_blank", "noopener,noreferrer");
@@ -161,23 +188,33 @@ async function previewWithAuth(url: string): Promise<void> {
  * matches the archive modal's inline "no digest for {date}" pattern.
  */
 const FileAttachmentCard: React.FC<FileAttachmentCardProps> = ({ attachment }) => {
-  const [gone, setGone] = useState(false);
+  // ak-wuln: a card whose expires_at has passed starts as Expired (no request).
+  const [unavailable, setUnavailable] = useState<FileCardUnavailable | null>(() =>
+    isExpiredAt(attachment.expires_at, Date.now()) ? "expired" : null
+  );
   const [busy, setBusy] = useState(false);
   const previewable = isPreviewable(attachment.mime_type);
   const sizeLabel = humanBytes(attachment.size_bytes);
+  const metaLine = fileCardMetaLine(sizeLabel, attachment.row_count, attachment.expires_at);
   const displayName = attachment.name || "Attachment";
 
   const handleDownload = async () => {
-    if (gone || busy) return;
+    if (unavailable || busy) return;
+    // The page may have stayed open past expires_at: don't fetch a swept file.
+    if (isExpiredAt(attachment.expires_at, Date.now())) {
+      setUnavailable("expired");
+      return;
+    }
     setBusy(true);
     try {
       await downloadWithAuth(attachment.url, displayName);
     } catch (err) {
-      // 404 or any transport failure — treat as gone for this session.
-      // Non-404 could recover on refresh; user can retry via reload.
+      // 404 → gone, 410 → expired (ak-wuln), for this session. Anything
+      // else (network, 5xx) may recover, so the card stays clickable.
       // ak-umgl: a refused (foreign) URL is never fetched; show it as unavailable.
-      if (err instanceof RefusedAttachmentUrl || (err instanceof Error && err.message.includes("404"))) {
-        setGone(true);
+      const kind = unavailableFor(err);
+      if (kind) {
+        setUnavailable(kind);
       } else {
         // eslint-disable-next-line no-console
         console.error("FileAttachmentCard download failed:", err);
@@ -189,13 +226,18 @@ const FileAttachmentCard: React.FC<FileAttachmentCardProps> = ({ attachment }) =
 
   const handlePreview = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (gone || busy) return;
+    if (unavailable || busy) return;
+    if (isExpiredAt(attachment.expires_at, Date.now())) {
+      setUnavailable("expired");
+      return;
+    }
     setBusy(true);
     try {
       await previewWithAuth(attachment.url);
     } catch (err) {
-      if (err instanceof RefusedAttachmentUrl || (err instanceof Error && err.message.includes("404"))) {
-        setGone(true);
+      const kind = unavailableFor(err);
+      if (kind) {
+        setUnavailable(kind);
       } else {
         // eslint-disable-next-line no-console
         console.error("FileAttachmentCard preview failed:", err);
@@ -205,21 +247,20 @@ const FileAttachmentCard: React.FC<FileAttachmentCardProps> = ({ attachment }) =
     }
   };
 
-  if (gone) {
+  if (unavailable) {
+    const line = unavailableText(unavailable);
     return (
       <div
         className={`${styles.fileAttachmentCard} ${styles.fileAttachmentCardGone}`}
         role="note"
-        aria-label={`${displayName} — no longer available`}
+        aria-label={`${displayName}: ${unavailable === "expired" ? "expired" : "no longer available"}`}
       >
         <span className={styles.fileAttachmentIcon} aria-hidden>
           {iconFor(attachment.mime_type)}
         </span>
         <span className={styles.fileAttachmentBody}>
           <span className={styles.fileAttachmentName}>{displayName}</span>
-          <span className={styles.fileAttachmentMeta}>
-            This file is no longer available
-          </span>
+          <span className={styles.fileAttachmentMeta}>{line}</span>
         </span>
       </div>
     );
@@ -237,15 +278,15 @@ const FileAttachmentCard: React.FC<FileAttachmentCardProps> = ({ attachment }) =
           void handleDownload();
         }
       }}
-      aria-label={`Download ${displayName}${sizeLabel ? `, ${sizeLabel}` : ""}`}
+      aria-label={`Download ${displayName}${metaLine ? `, ${metaLine}` : ""}`}
     >
       <span className={styles.fileAttachmentIcon} aria-hidden>
         {iconFor(attachment.mime_type)}
       </span>
       <span className={styles.fileAttachmentBody}>
         <span className={styles.fileAttachmentName}>{displayName}</span>
-        {sizeLabel && (
-          <span className={styles.fileAttachmentMeta}>{sizeLabel}</span>
+        {metaLine && (
+          <span className={styles.fileAttachmentMeta}>{metaLine}</span>
         )}
       </span>
       {previewable && (

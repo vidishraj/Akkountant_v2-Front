@@ -2,6 +2,7 @@ import { fetchEventSource } from "@microsoft/fetch-event-source";
 import { API_BASE_URL, getFirebaseAuthHeader } from "./AxiosConfig.tsx";
 import { reportIfSessionUnauthorized } from "./sessionExpiry.ts";
 import { createTurnSettler } from "./streamSettle";
+import { optionalFileExtras } from "../utils/fileCardMeta.ts";
 
 // ak-8yzz (BE ak-ajn2 S1): "main" is the cross-domain Assistant — same
 // /agent/chat + /agent/conversations endpoints, agent_type "main".
@@ -59,6 +60,9 @@ export interface SSEEvent {
   size_bytes?: number;
   mime_type?: string;
   uuid?: string;
+  // ak-wuln (BE ak-0bwn): optional on file_attachment events.
+  expires_at?: string | null;
+  row_count?: number | null;
   // ak-oa9g: BE-authoritative destructiveness classification on confirm events.
   // Values from ak-npdf: "destructive" (hard delete / wipe), "mutation" (soft
   // state change — insert/update/sync), "read" (read-only, no gate needed —
@@ -176,6 +180,10 @@ export interface ServerConversationMessage {
     size_bytes: number;
     mime_type: string;
     uuid: string;
+    /** ak-wuln (BE ak-0bwn): ISO-8601 UTC or null (never); absent on old rows. */
+    expires_at?: string | null;
+    /** ak-wuln (BE ak-0bwn): export row count; null for PDFs. */
+    row_count?: number | null;
   }[];
 }
 
@@ -244,6 +252,10 @@ export interface StreamedFileAttachment {
   size_bytes: number;
   mime_type: string;
   uuid: string;
+  /** ak-wuln (BE ak-0bwn): only when the event carries a string. */
+  expires_at?: string;
+  /** ak-wuln (BE ak-0bwn): only when the event carries a whole number. */
+  row_count?: number;
 }
 
 interface StreamCallbacks {
@@ -587,6 +599,9 @@ export async function streamAgentChat(
                 size_bytes: event.size_bytes,
                 mime_type: event.mime_type,
                 uuid: event.uuid,
+                // ak-wuln: optional extras; a missing or odd value is dropped,
+                // never a reason to skip the card.
+                ...optionalFileExtras(event),
               });
             }
             break;
