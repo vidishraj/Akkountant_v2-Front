@@ -29,6 +29,7 @@ import {confirmHoldingDelete, fetchSecurityScheme, previewHoldingDelete} from ".
 import {getRowDayChangeAmount} from "../../utils/holdings.ts";
 import {assetHeroGate, readMsnSummary, staleNote, unpricedNote} from "../../utils/portfolioTotals.ts";
 import {readDayChange} from "../../utils/serverInvestments.ts";
+import {unknownCostCount, unknownCostNote} from "../../utils/unknownCostSells";
 import StaleFeedBanner from "../DataFreshness/StaleFeedBanner.tsx";
 import KiteSyncDialog from "../KiteSync/KiteSyncDialog.tsx";
 import {formatCurrency, isMoneyMasked, signedMoney} from "../WealthDigest/formatters.ts";
@@ -445,10 +446,13 @@ const MSNHome = () => {
     if (assetKey === "stocks") {
         metrics.push({label: "Count", value: String(hero.count)});
         if (state.realizedPnl && state.realizedPnl.tradeCount > 0) {
+            // ak-gatr: the BE total covers known-cost sales only; say so.
+            const unknown = unknownCostCount(state.realizedPnl);
             metrics.push({
                 label: "Realized P&L",
                 value: signedMoney(state.realizedPnl.netRealizedPnL),
                 tone: toneOf(state.realizedPnl.netRealizedPnL),
+                ...(unknown > 0 ? {title: unknownCostNote(unknown)} : {}),
             });
         }
         if (state.foSummary && state.foSummary.tradeCount > 0) {

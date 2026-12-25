@@ -1269,12 +1269,32 @@ export interface RealizedTrade {
     buyID: string;
 }
 
+/**
+ * ak-gatr (BE ak-9g5b): a sale whose buy cost is unknown. buyPrice and profit
+ * are always null; it is never counted in the totals or tradeCount.
+ */
+export interface UnknownCostTrade {
+    sellID: number;
+    symbol: string;
+    buyID: string | null;
+    sellDate: string;
+    quantity: number;
+    sellPrice: number;
+    buyPrice: null;
+    profit: null;
+}
+
 export interface RealizedPnLResponse {
     totalRealizedProfit: number;
     totalRealizedLoss: number;
     netRealizedPnL: number;
+    /** Known-cost sales only (BE ak-9g5b). */
     tradeCount: number;
+    /** Known-cost sales only; buyPrice is the FIFO cost per share (BE ak-9g5b). */
     trades: RealizedTrade[];
+    /** ak-9g5b: absent on older servers. */
+    unknownCostTrades?: UnknownCostTrade[];
+    unknownCostCount?: number;
 }
 
 export interface UserFileData {

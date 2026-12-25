@@ -4,6 +4,8 @@ import {useMSNContext} from "../../contexts/MSNContext.tsx";
 import {formatCurrency, moneyColor, signedMoney} from "../WealthDigest/formatters.ts";
 import style from "./MSNHome.module.scss";
 import {formatUnits, toUnits} from "../../utils/holdings.ts";
+import {noRealizedSales, unknownCostCount, unknownCostNote, unknownCostTrades} from "../../utils/unknownCostSells";
+import UnknownCostSells from "./UnknownCostSells";
 
 type SortKey = "name" | "pnl" | "trades";
 
@@ -103,7 +105,14 @@ const RealizedPnL: React.FC = () => {
         );
     }
 
-    if (data.tradeCount === 0) {
+    // ak-gatr: unknown-cost sales are listed, never hidden (BE ak-9g5b).
+    const unknownSells = unknownCostTrades(data);
+    const unknownCount = unknownCostCount(data);
+    const unknownSection = (
+        <UnknownCostSells sells={unknownSells} count={unknownCount} onSaved={() => fetchAndSetRealizedPnL(true)}/>
+    );
+
+    if (noRealizedSales(data)) {
         return (
             <div className={style.emptyPanel}>
                 <span className={style.emptyPrimary}>No historical equity trades</span>
@@ -112,8 +121,19 @@ const RealizedPnL: React.FC = () => {
         );
     }
 
+    if (data.tradeCount === 0) {
+        // Every sale has an unknown cost: list them, no "No trades" text.
+        return (
+            <>
+                {unknownSection}
+                <span className={style.historyFooter}>No sale with a known cost yet, so there is no realized P&amp;L to show.</span>
+            </>
+        );
+    }
+
     return (
         <>
+            {unknownSection}
             <div className={style.sortBar} role="toolbar" aria-label="Sort realized P&L">
                 {sortOptions.map(({key, label}) => {
                     const active = sortKey === key;
@@ -185,6 +205,7 @@ const RealizedPnL: React.FC = () => {
                 </span>{" "}
                 across {data.tradeCount.toLocaleString("en-IN")} trade{data.tradeCount !== 1 ? "s" : ""}
                 {" · "}{sortedGroups.length} symbol{sortedGroups.length !== 1 ? "s" : ""}
+                {unknownCount > 0 && <>{" · "}{unknownCostNote(unknownCount)}</>}
             </span>
         </>
     );

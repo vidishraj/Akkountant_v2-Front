@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useMemo, useState} from "react";
 import {FO_PNL_LABEL} from "../../utils/foPositions.ts";
+import {unknownCostCount, unknownCostNote} from "../../utils/unknownCostSells";
 import {useAmountsHidden} from "../../contexts/PrivacyContext.tsx";
 import {useNavigate} from "react-router-dom";
 import {useMSNContext} from "../../contexts/MSNContext.tsx";
@@ -1100,6 +1101,12 @@ const InvestmentsLanding = () => {
                             <span className={style.statusLineCount}>
                                 {realized?.tradeCount ?? "—"}
                             </span>
+                            {/* ak-gatr: sales with an unknown cost are not in this total. */}
+                            {unknownCostCount(realized) > 0 && (
+                                <span className={style.statusLineCount} title={unknownCostNote(unknownCostCount(realized))}>
+                                    {" "}+ {unknownCostCount(realized)} cost unknown
+                                </span>
+                            )}
                         </span>
                         {/* ak-71dv slice 3 (L10): "—" until loaded (was a green
                             +₹0.00), and a zero reads neutral with no sign. */}

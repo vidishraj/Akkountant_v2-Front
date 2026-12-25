@@ -189,6 +189,16 @@ export async function previewHoldingDelete(
     );
 }
 
+/**
+ * ak-gatr (BE ak-9g5b): set the real cost per share of a sale whose cost was
+ * unknown. 409 COST_ALREADY_KNOWN if it has one; 404 for an unknown sellID.
+ */
+export async function setSellCost(sellID: number, buyPrice: number): Promise<AxiosResponse<unknown>> {
+    return queueRequest(() =>
+        axios.put(`stocks/sells/${encodeURIComponent(String(sellID))}/cost`, {buyPrice})
+    );
+}
+
 /** ak-b9xp: HARD-delete the previewed holding with its confirm token. */
 export async function confirmHoldingDelete(
     serviceType: string,
