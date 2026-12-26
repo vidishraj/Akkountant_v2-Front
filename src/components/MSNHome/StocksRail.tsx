@@ -8,6 +8,7 @@ import style from "./StocksRail.module.scss";
 import {kiteAvailableFunds} from "../../utils/kiteMargins.ts";
 import {draftCommand} from "../../utils/agentDraft";
 import {discrepancyLabel} from "../../utils/reconcileLabel";
+import {parseLastReconcile, reconcileNotChecked, reconcileStatusText, type LastReconcile} from "../../utils/lastReconcile.ts";
 import {kiteSliceView} from "../../utils/kiteSlice.ts";
 import {alertKey, alertThreshold, gttKey, inr} from "./stocksRailFormat.ts";
 
@@ -70,6 +71,8 @@ const StocksRail: React.FC = () => {
     const {setCommand} = useAgentChatBridge();
     const [issues, setIssues] = useState<ReconciliationIssue[] | null>(null);
     const [issueCount, setIssueCount] = useState<number | null>(null);
+    // ak-pn0f: did the last daily run check anything (null = unknown / older BE).
+    const [lastReconcile, setLastReconcile] = useState<LastReconcile | null>(null);
     const [reviewOpen, setReviewOpen] = useState(false);
 
     const connected = kite.isAuthenticated;
@@ -88,10 +91,12 @@ const StocksRail: React.FC = () => {
             .then((res) => {
                 setIssues(Array.isArray(res?.issues) ? res.issues : []);
                 setIssueCount(Number(res?.count) || 0);
+                setLastReconcile(parseLastReconcile(res?.last_reconcile));
             })
             .catch(() => {
                 setIssues(null);
                 setIssueCount(null);
+                setLastReconcile(null);
             });
     useEffect(() => {
         void loadIssues();
@@ -227,10 +232,16 @@ const StocksRail: React.FC = () => {
                     <i className={`ph ph-arrows-left-right ${style.headIcon}`} aria-hidden="true"/>
                     <span className={style.title}>Reconciliation</span>
                     {issueCount !== null && (
-                        <span className="tag tag-accent">{issueCount === 0 ? "All matched" : `${issueCount} open`}</span>
+                        // ak-pn0f: "All matched" only when the last run really checked.
+                        <span className={`tag ${issueCount === 0 && reconcileNotChecked(lastReconcile) ? "tag-neutral" : "tag-accent"}`}>
+                            {issueCount > 0 ? `${issueCount} open` : reconcileNotChecked(lastReconcile) ? "Not checked" : "All matched"}
+                        </span>
                     )}
                 </div>
                 <span className={style.muted}>Daily diff of Kite trades against your statements</span>
+                {issues !== null && reconcileStatusText(lastReconcile) && (
+                    <span className={style.muted}>{reconcileStatusText(lastReconcile)}</span>
+                )}
                 {issues === null ? (
                     <span className={style.muted}>Couldn't load reconciliation issues.</span>
                 ) : (

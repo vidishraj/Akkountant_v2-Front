@@ -11,6 +11,7 @@ import type {
 } from "../../utils/interfaces.ts";
 import styles from "./ReconciliationDialog.module.scss";
 import {discrepancyLabel, issueSymbolOrNull} from "../../utils/reconcileLabel";
+import {parseLastReconcile, reconcileEmptyText, type LastReconcile} from "../../utils/lastReconcile.ts";
 
 /**
  * ak-j8tc (FE companion to ak-cipj BE): reconciliation review drawer.
@@ -99,6 +100,8 @@ const ReconciliationDialog = ({open, onClose, onResolved}: ReconciliationDialogP
     const [loading, setLoading] = useState(false);
     const [loadFailed, setLoadFailed] = useState(false);
     const [issues, setIssues] = useState<ReconciliationIssue[]>([]);
+    // ak-pn0f: the last daily run; an empty list only says "no deltas" when it checked.
+    const [lastReconcile, setLastReconcile] = useState<LastReconcile | null>(null);
     const [expandedId, setExpandedId] = useState<number | null>(null);
     const [resolvingId, setResolvingId] = useState<number | null>(null);
     // Set of issue ids for which the confirm chip has been armed —
@@ -121,6 +124,7 @@ const ReconciliationDialog = ({open, onClose, onResolved}: ReconciliationDialogP
                 const res = await getReconciliationIssues(next, clearCache);
                 if (isActive && !isActive()) return;
                 setIssues(Array.isArray(res?.issues) ? res.issues : []);
+                setLastReconcile(parseLastReconcile(res?.last_reconcile));
                 setLoadFailed(false);
             } catch {
                 if (isActive && !isActive()) return;
@@ -296,7 +300,7 @@ const ReconciliationDialog = ({open, onClose, onResolved}: ReconciliationDialogP
                     ) : issues.length === 0 ? (
                         <div className={styles.emptyState}>
                             {status === "open"
-                                ? "Nothing to review. Daily reconcile found no deltas."
+                                ? reconcileEmptyText(lastReconcile)
                                 : "No resolved issues on record."}
                         </div>
                     ) : (

@@ -1470,6 +1470,8 @@ export interface ReconciliationIssuesResponse {
     issues: ReconciliationIssue[];
     count: number;
     status: ReconciliationIssueStatus;
+    /** ak-pn0f (additive): the newest daily run; absent on older backends, null when unknown. */
+    last_reconcile?: {at: string | null; checked: boolean; reason: string | null} | null;
 }
 
 export interface ReconciliationResolveResponse {

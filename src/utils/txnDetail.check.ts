@@ -55,7 +55,7 @@ check("F19 a failed load shows an error with Retry, not 'Nothing to review'",
     && /setIssues\(\[\]\);\s*\/\/ fkqi F19[^\n]*\n\s*setLoadFailed\(true\);/.test(recon)
     && /setLoadFailed\(false\);\s*\} catch/.test(recon), true);
 check("F19 the error branch comes before the empty branch",
-    recon.indexOf("issues.length === 0 && loadFailed ?") > 0 && recon.indexOf("issues.length === 0 && loadFailed ?") < recon.indexOf('"Nothing to review. Daily reconcile found no deltas."'), true);
+    recon.indexOf("issues.length === 0 && loadFailed ?") > 0 && recon.indexOf("issues.length === 0 && loadFailed ?") < recon.indexOf("reconcileEmptyText(lastReconcile)"), true);
 check("F19 opening loads fresh (clearCache true)", recon.includes("void load(status, true, () => !cancelled);"), true);
 check("F40 + n2 the filters' debounced fetch skips the mount run, and every run cancels it",
     /const filtersMounted = useRef\(false\);\s*useEffect\(\(\) => \{\s*if \(filtersMounted\.current\) debouncedFetchData\(\);\s*filtersMounted\.current = true;\s*return \(\) => debouncedFetchData\.cancel\(\);\s*\}, \[debouncedFetchData\]\);/.test(filters), true);
