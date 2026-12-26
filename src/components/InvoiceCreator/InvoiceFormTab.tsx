@@ -125,6 +125,11 @@ const InvoiceFormTab = ({
     // this, not the render's formData, which can be older (e.g. the Edit load
     // landing between a render and its effect).
     const latestFormRef = useRef<InvoiceData>(formData);
+    // ak-38wg: the invoice the form is editing now (undefined = new/duplicate).
+    // An Edit load whose id no longer matches is dropped, so a slow response for
+    // A can't fill the form while B (or a new invoice) is open and then be saved
+    // over B (or created as a copy of A).
+    const currentEditIdRef = useRef<string | undefined>(editingInvoiceId);
     const [showTemplateActions, setShowTemplateActions] = useState(false);
     const [editingTemplate, setEditingTemplate] = useState<InvoiceTemplate | null>(null);
     const [editTemplateName, setEditTemplateName] = useState('');
@@ -151,6 +156,7 @@ const InvoiceFormTab = ({
 
     useEffect(() => {
         unlinkedEditRef.current = false;
+        currentEditIdRef.current = editingInvoiceId;
         if (editingInvoiceId) {
             loadInvoiceForEdit(editingInvoiceId);
             setIsEditMode(true);
@@ -581,13 +587,16 @@ const InvoiceFormTab = ({
         try {
             setLoading(true);
             const invoice = await fetchInvoiceById(invoiceId);
+            if (currentEditIdRef.current !== invoiceId) return;
             unlinkedEditRef.current = !invoice.customerId;
             onEditLoad?.(invoiceId, updateFormData(invoice));
         } catch {
+            if (currentEditIdRef.current !== invoiceId) return;
             onEditLoad?.(invoiceId, null);
             setPayload({type: 'error', message: 'Failed to load invoice for editing'});
         } finally {
-            setLoading(false);
+            // A newer Edit load owns the spinner; otherwise clear it.
+            if (!currentEditIdRef.current || currentEditIdRef.current === invoiceId) setLoading(false);
         }
     };
 

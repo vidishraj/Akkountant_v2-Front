@@ -21,8 +21,8 @@ const form = readFileSync("src/components/InvoiceCreator/InvoiceFormTab.tsx", "u
 check("InvoiceCreator no longer refetches the saved invoice", /fetchInvoiceById/.test(creator), false);
 check("preview state comes only from the form's hand-ups", /const handleInvoiceDataChange = \(_data: InvoiceData \| null, update\?: DraftUpdate\) => \{\s*if \(update\) dispatchPreview\(\{type: 'draft', update\}\);/.test(creator) && !/setInvoiceData/.test(creator), true);
 check("the form stays mounted (hidden) on the preview tab", /<div hidden=\{activeSubTab !== 'creation'\}>\s*<InvoiceFormTab/.test(creator), true);
-check("the form loads an edited invoice itself and hands it up", /loadInvoiceForEdit\(editingInvoiceId\)/.test(form) && /const invoice = await fetchInvoiceById\(invoiceId\);[\s\S]{0,120}updateFormData\(invoice\)/.test(form), true);
-check("a failed edit load is shown, not console-only", /catch \{\s*onEditLoad\?\.\(invoiceId, null\);\s*setPayload\(\{type: 'error', message: 'Failed to load invoice for editing'\}\)/.test(form), true);
+check("the form loads an edited invoice itself and hands it up", /loadInvoiceForEdit\(editingInvoiceId\)/.test(form) && /const invoice = await fetchInvoiceById\(invoiceId\);[\s\S]{0,180}updateFormData\(invoice\)/.test(form), true);
+check("a failed edit load is shown, not console-only", /catch \{(?:\s*if \(currentEditIdRef\.current !== invoiceId\) return;)?\s*onEditLoad\?\.\(invoiceId, null\);\s*setPayload\(\{type: 'error', message: 'Failed to load invoice for editing'\}\)/.test(form), true);
 
 // ── Review m3/m4: the preview state machine (synthetic invoices) ──
 const inv = (projectName: string): InvoiceData => ({invoiceNumber: "INV-T-1", projectName} as unknown as InvoiceData);
@@ -74,11 +74,16 @@ check("reset (another invoice) starts over", kind(run(typo, {type: "reset", edit
 check("InvoiceCreator resets the preview while rendering on a new source", /if \(source\.editingInvoiceId !== editingInvoiceId \|\| source\.duplicatingInvoiceData !== duplicatingInvoiceData\) \{[\s\S]{0,160}dispatchPreview\(\{type: 'reset'/.test(creator), true);
 check("going back to the form ends list-Preview follow mode", /if \(tab === 'creation'\) dispatchPreview\(\{type: 'formOpened'\}\);/.test(creator), true);
 check("a stale load (moved to another invoice) is ignored", /if \(invoiceId === editingIdRef\.current\) dispatchPreview\(\{type: 'loaded', update\}\);/.test(creator), true);
-check("the form reports its edit load, success and failure", /onEditLoad\?\.\(invoiceId, updateFormData\(invoice\)\);/.test(form) && /catch \{\s*onEditLoad\?\.\(invoiceId, null\);/.test(form), true);
+check("the form reports its edit load, success and failure", /onEditLoad\?\.\(invoiceId, updateFormData\(invoice\)\);/.test(form) && /catch \{(?:\s*if \(currentEditIdRef\.current !== invoiceId\) return;)?\s*onEditLoad\?\.\(invoiceId, null\);/.test(form), true);
 check("the form hands up every draft with its errors", /onInvoiceDataChange\(recalculated, update\)/.test(form) && /onInvoiceDataChange\(null, update\)/.test(form), true);
 {
     const profileEffect = form.match(/ak-mv9b: when the profile arrives[\s\S]*?\}, \[sellerProfile\]\);/)?.[0] ?? "";
     check("seller profile re-show uses the latest invoice, not a stale formData (Edit never blanks)", profileEffect.includes("updateFormData(latestFormRef.current);") && !/updateFormData\(formData\)/.test(profileEffect) && /latestFormRef\.current = recalculated;\s*setFormData\(recalculated\);/.test(form), true);
+}
+{
+    const loader = form.match(/const loadInvoiceForEdit = async[\s\S]*?\n    \};/)?.[0] ?? "";
+    check("Edit A then B: a late response for A is dropped (never fills B's form)", /currentEditIdRef\.current = editingInvoiceId;\s*if \(editingInvoiceId\) \{/.test(form) && /await fetchInvoiceById\(invoiceId\);\s*if \(currentEditIdRef\.current !== invoiceId\) return;\s*unlinkedEditRef/.test(loader) && /catch \{\s*if \(currentEditIdRef\.current !== invoiceId\) return;/.test(loader), true);
+    check("a dropped load leaves the spinner to the newer load, or clears it for a new invoice", /if \(!currentEditIdRef\.current \|\| currentEditIdRef\.current === invoiceId\) setLoading\(false\);/.test(loader), true);
 }
 const pdf = readFileSync("src/components/InvoiceCreator/InvoicePDFPreview.tsx", "utf8");
 check("m5: Download is disabled while the preview is out of date, with the reason", /disabled=\{loading \|\| !!staleReason\} title=\{staleReason\} aria-describedby=\{staleReason \? 'pdf-download-off' : undefined\}/.test(pdf) && /const staleReason = staleIssues\.length > 0 \?/.test(pdf) && /if \(stale\) return;/.test(pdf), true);
