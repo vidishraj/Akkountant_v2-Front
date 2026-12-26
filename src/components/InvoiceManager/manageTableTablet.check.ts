@@ -39,7 +39,21 @@ check("pin keys on the wrapper narrower than the 900px table, not the viewport",
     band.includes("@container invoiceTable (max-width: 899.98px) {") && /\.table \{\s*min-width: 900px;/.test(scss));
 check("the table wrapper is the invoiceTable container",
     /\.tableWrap \{[^}]*container: invoiceTable \/ inline-size;/.test(scss));
-check("no viewport-only 721-1100 band left", !scss.includes("@media (min-width: 721px) and (max-width: 1100px)"));
+// T9 review n2: the old viewport band survives only as the no-container-query fallback.
+const fallback = (() => {
+    const at = scss.indexOf("@supports not (container-type: inline-size) {");
+    if (at < 0) return "";
+    let depth = 0;
+    for (let i = scss.indexOf("{", at); i < scss.length; i += 1) {
+        if (scss[i] === "{") depth += 1;
+        if (scss[i] === "}" && --depth === 0) return scss.slice(at, i + 1);
+    }
+    return "";
+})();
+check("fallback: viewport 721-1100 pin where container queries are unsupported",
+    fallback.includes("@media (min-width: 721px) and (max-width: 1100px) {") && /position:\s*sticky/.test(sel(fallback, ".table td.cActions")));
+check("the viewport band appears only inside that fallback",
+    scss.split("@media (min-width: 721px) and (max-width: 1100px)").length === 2 && fallback.length > 0);
 const pinned = sel(band, ".table td.cActions");
 check("Actions cells sticky", /position:\s*sticky/.test(pinned) && /right:\s*0/.test(pinned));
 check("Actions header pinned with them", /\.table th:last-child,\s*\.table td\.cActions/.test(band));

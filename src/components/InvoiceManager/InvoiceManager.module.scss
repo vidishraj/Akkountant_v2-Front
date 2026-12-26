@@ -1078,6 +1078,37 @@ $m-bad: oklch(0.74 0.15 25);
   }
 }
 
+// T9 review n2: browsers without container queries keep the old viewport
+// band (it misses the docked-assistant case, as before).
+@supports not (container-type: inline-size) {
+  @media (min-width: 721px) and (max-width: 1100px) {
+    .table th:last-child,
+    .table td.cActions {
+      position: sticky;
+      right: 0;
+      z-index: 1;
+      background: var(--color-bg);
+      // Nocturne paints the row rule on the <tr> background, which this opaque
+      // cell covers, so it repaints its own bottom rule.
+      box-shadow:
+        -1px 0 0 var(--color-divider),
+        inset 0 -1px 0 color-mix(in srgb, var(--color-text) 8%, transparent);
+    }
+
+    .table th:last-child {
+      box-shadow: -1px 0 0 var(--color-divider), inset 0 -1px 0 var(--color-divider);
+    }
+
+    .table tbody tr:hover td.cActions {
+      background: color-mix(in srgb, var(--color-text) 4%, var(--color-bg));
+    }
+
+    .table .rowSelected td.cActions {
+      background: color-mix(in srgb, var(--color-accent) 6%, var(--color-bg));
+    }
+  }
+}
+
 // ak-adlq (mobile S-C3): under 720px each invoice is a card (no 900px table,
 // no sideways scroll). Same markup; the cells are placed by grid area.
 //   [sel] number           amount

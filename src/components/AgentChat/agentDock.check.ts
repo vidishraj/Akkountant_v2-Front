@@ -40,6 +40,7 @@ check("no stale 1280 dock width in the dock rules",
 const txn = read("src/pages/Transactions/Transactions.tsx");
 const hook = read("src/hooks/useAgentDocked.ts");
 check("useAgentDocked watches body.agent-docked", hook.includes('AGENT_DOCKED_CLASS = "agent-docked"') && hook.includes("MutationObserver"));
+check("useAgentDocked disconnects its observer on unmount", /return \(\) => mo\.disconnect\(\);/.test(hook));
 check("AgentChat toggles the same class", /classList\.add\("agent-docked"\)/.test(tsx));
 check("detail docks only while the assistant is not docked", txn.includes("const detailDocks = isWide && !agentDocked;") && txn.includes("docked={detailDocks}"));
 check("page lane only for a docked detail", txn.includes("const detailDocked = detailDocks && detailTx !== null;"));
