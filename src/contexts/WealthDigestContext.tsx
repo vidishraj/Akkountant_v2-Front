@@ -13,7 +13,7 @@ import {
   WealthDigestError,
   fetchLatestDigest,
 } from "../services/wealthDigestService";
-import { digestKey, digestUnread } from "../utils/digestRead.ts";
+import { digestAfterLoadError, digestKey, digestUnread } from "../utils/digestRead.ts";
 import { useAppResume } from "../hooks/useAppResume";
 
 /**
@@ -75,14 +75,14 @@ export const WealthDigestProvider: React.FC<WealthDigestProviderProps> = ({
       setDigest(d);
     } catch (err) {
       if (soft) return;
-      if (err instanceof WealthDigestError) {
-        setError(err);
-      } else {
-        // Coerce anything unexpected into a transient error so the UI still
-        // has a discriminated code to render against.
-        setError(new WealthDigestError(0, "transient", String(err)));
-      }
-      setDigest(null);
+      // Coerce anything unexpected into a transient error so the UI still
+      // has a discriminated code to render against.
+      const e = err instanceof WealthDigestError ? err : new WealthDigestError(0, "transient", String(err));
+      setError(e);
+      // ak-alg5 W7: a transient failure (e.g. the refresh after mark-read)
+      // keeps the digest on screen under the retry banner; only a definitive
+      // "no digest" answer clears it.
+      setDigest((prev) => digestAfterLoadError(prev, e.code));
     } finally {
       if (!soft) setLoading(false);
     }

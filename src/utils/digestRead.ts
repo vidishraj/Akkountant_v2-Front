@@ -36,3 +36,13 @@ export function allocationNote(readiness: SummariesReadiness, partial: boolean, 
     if (partial) return `Allocation unknown: ${unpricedText}.`;
     return undefined;
 }
+
+/**
+ * ak-alg5 W7: the digest to keep on screen after a failed (non-resume) load.
+ * A transient failure (5xx / network) keeps the last good digest; the page
+ * shows its retry banner above it. A definitive answer (not configured / not
+ * generated / not found) means there is no digest to show, so it clears.
+ */
+export function digestAfterLoadError<T>(previous: T | null, code: string): T | null {
+    return code === "transient" ? previous : null;
+}

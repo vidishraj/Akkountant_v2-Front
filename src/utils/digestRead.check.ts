@@ -1,6 +1,6 @@
 // ak-alg5 W2/W3/W4 checks (synthetic). Run with esbuild + node like the other checks.
 import {readFileSync} from "node:fs";
-import {allocationNote, digestIsRead, digestKey, digestUnread} from "./digestRead.ts";
+import {allocationNote, digestAfterLoadError, digestIsRead, digestKey, digestUnread} from "./digestRead.ts";
 
 let failures = 0;
 const check = (label: string, actual: unknown, expected: unknown): void => {
@@ -43,6 +43,16 @@ check("digest chart: failed before 'Building your history'",
 const landing = readFileSync("src/pages/Investments/InvestmentsLanding.tsx", "utf8");
 check("landing: failed before 'Building your history'",
     landing.indexOf("Couldn't load your portfolio history") > 0 && landing.indexOf("Couldn't load your portfolio history") < landing.lastIndexOf("Building your history"), true);
+
+// W7: a failed explicit refresh (e.g. after mark-read) keeps the shown digest.
+const shown = d("2026-12-25T02:00:00Z", "2026-12-25T03:00:00Z");
+check("W7: transient failure keeps the last good digest", digestAfterLoadError(shown, "transient"), shown);
+check("W7: transient failure with nothing shown stays empty", digestAfterLoadError(null, "transient"), null);
+check("W7: definitive answers clear it", ["not_configured", "not_generated", "not_found"].map((c) => digestAfterLoadError(shown, c)), [null, null, null]);
+check("W7: the context's failed load goes through digestAfterLoadError (no bare setDigest(null) in the catch)",
+    /setDigest\(\(prev\) => digestAfterLoadError\(prev, e\.code\)\);/.test(ctx) && !/catch \(err\) \{[^}]*setDigest\(null\)/.test(ctx), true);
+check("W7: the page keeps rendering the digest under the transient banner",
+    /\{error && !pastDigest && \(\s*<DigestTransientErrorBanner/.test(readFileSync("src/pages/WealthDigest/WealthDigest.tsx", "utf8")), true);
 
 if (failures > 0) {
     console.log(`\n${failures} digestRead check(s) FAILED`);
