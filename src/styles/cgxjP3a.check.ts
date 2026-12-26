@@ -60,6 +60,8 @@ for (const sel of [".tileValue", ".tileValueHero"]) {
     check(`${sel}: not truncated with an ellipsis or clipped`, !/text-overflow:\s*ellipsis/.test(b) && !/overflow:\s*hidden/.test(b));
     check(`${sel}: never breaks mid-number`, /white-space:\s*nowrap/.test(b) && !/overflow-wrap|word-break/.test(b));
     check(`${sel}: a long figure shrinks to the tile width`, fitsTile.test(b));
+    check(`${sel}: plain font-size fallback before the cqi size`,
+        /font-size:\s*(22px|var\(--hero-size\));[^\n]*\n\s*font-size:\s*min\(/.test(b));
 }
 check("Digest tile is the size container", /container-type:\s*inline-size/.test(block(wd, ".tile")));
 check("StatTile passes the figure length", /"--tile-chars": value\.length/.test(readFileSync("src/components/WealthDigest/StatTile.tsx", "utf8")));

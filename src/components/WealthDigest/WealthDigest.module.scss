@@ -175,6 +175,7 @@
    figure's length, and ~0.6em per character keeps it inside 100cqi. Short
    figures keep the design size. */
 .tileValue {
+  font-size: 22px; /* fallback where cqi / min() are unsupported */
   font-size: min(22px, max(12px, calc(100cqi / (var(--tile-chars, 1) * 0.6))));
   font-weight: 500;
   letter-spacing: -0.02em;
@@ -186,7 +187,8 @@
 .tileValueHero {
   /* design size per width; a long figure shrinks below it (see .tileValue) */
   --hero-size: 44px;
-  font-size: min(var(--hero-size), max(16px, calc(100cqi / (var(--tile-chars, 1) * 0.6))));
+  font-size: var(--hero-size); /* fallback where cqi / min() are unsupported */
+  font-size: min(var(--hero-size), max(12px, calc(100cqi / (var(--tile-chars, 1) * 0.6))));
   font-weight: 500;
   letter-spacing: -0.03em;
   line-height: 1;
