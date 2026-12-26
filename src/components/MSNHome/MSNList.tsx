@@ -298,24 +298,23 @@ const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey
 
     return (
         <>
-        {listStatus === "stale" && (
-            // ak-1omn: the rows below are from an earlier load; say so.
-            <div className={style.staleBanner} role="status">
-                <i className="ph ph-warning-circle" aria-hidden />
-                <span className={style.staleText}>
-                    <strong>{STALE_LIST_TITLE}</strong> {STALE_LIST_DETAIL}
-                </span>
+        {/* ak-1omn: say when the rows below aren't from the latest load. The
+            role="status" span stays mounted (empty when ready) and only its
+            text changes, so screen readers announce both the refreshing and
+            the stale note; Retry sits outside it so it isn't read out. */}
+        <div className={listStatus === "stale" ? style.staleBanner : listStatus === "refreshing" ? style.refreshingNote : style.listStatusIdle}>
+            {listStatus === "stale" && <i className="ph ph-warning-circle" aria-hidden />}
+            {listStatus === "refreshing" && <i className="ph ph-arrows-clockwise" aria-hidden />}
+            <span className={style.staleText} role="status">
+                {listStatus === "stale" && <><strong>{STALE_LIST_TITLE}</strong> {STALE_LIST_DETAIL}</>}
+                {listStatus === "refreshing" && REFRESHING_LIST_NOTE}
+            </span>
+            {listStatus === "stale" && (
                 <button type="button" className={`btn btn-secondary ${style.staleRetry}`} onClick={() => void fetchAndSetUserSecurities(true)}>
                     Retry
                 </button>
-            </div>
-        )}
-        {listStatus === "refreshing" && (
-            // ak-1omn: the rows below are being refetched; don't let them read as current.
-            <p className={style.refreshingNote} role="status">
-                <i className="ph ph-arrows-clockwise" aria-hidden /> {REFRESHING_LIST_NOTE}
-            </p>
-        )}
+            )}
+        </div>
         <div className={style.tableScroll}>
             <div className={style.table} role="table" aria-label={`${colName} holdings`}>
                 <div className={`${style.gridRow} ${style.head}`} role="row">

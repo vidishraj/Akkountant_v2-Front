@@ -287,6 +287,11 @@
     color: var(--color-neutral-500);
 }
 
+/* ak-1omn: rows are current; the status container stays mounted but takes no space. */
+.listStatusIdle {
+    display: block;
+}
+
 .staleText {
     flex: 1 1 200px;
     min-width: 0;

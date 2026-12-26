@@ -32,10 +32,21 @@ const scss = readFileSync("src/components/MSNHome/HoldingsTable.module.scss", "u
 check("MSNList derives its state from the helper (loading + listError from the context)",
     tsx.includes("const listStatus = msnListStatus(list.length, listLoading, Boolean(state.loadingState?.[ctxKey]?.listError));"), true);
 check("empty / error / loading branches use the status", ['listStatus === "loading"', 'listStatus === "error"', 'listStatus === "empty"'].every((k) => tsx.includes(k)), true);
-check("stale: a status marker with Retry ABOVE the table (rows stay, never blanked)",
-    /\{listStatus === "stale" && \([\s\S]{0,200}role="status"[\s\S]{0,400}onClick=\{\(\) => void fetchAndSetUserSecurities\(true\)\}[\s\S]{0,200}\)\}\s*\{listStatus === "refreshing" && \([\s\S]{0,400}\)\}\s*<div className=\{style\.tableScroll\}>/.test(tsx), true);
-check("refreshing: a muted role=status note ABOVE the table (rows stay)",
-    /\{listStatus === "refreshing" && \([\s\S]{0,200}className=\{style\.refreshingNote\} role="status"[\s\S]{0,200}\{REFRESHING_LIST_NOTE\}[\s\S]{0,80}\)\}\s*<div className=\{style\.tableScroll\}>/.test(tsx), true);
+// The status block sits ABOVE the table (rows stay, never blanked).
+const statusBlock = /\{\/\* ak-1omn:[\s\S]*?\*\/\}\s*(<div className=\{listStatus === "stale"[\s\S]*?\n        <\/div>)\s*<div className=\{style\.tableScroll\}>/.exec(tsx)?.[1] ?? "";
+check("status block found directly above the table", statusBlock.length > 0, true);
+const liveSpan = /<span className=\{style\.staleText\} role="status">([\s\S]*?)<\/span>/.exec(statusBlock);
+check("ONE role=status span, mounted unconditionally (not inside a listStatus && …), so both notes are announced",
+    Boolean(liveSpan) && (statusBlock.match(/role="status"/g) ?? []).length === 1
+    // directly after the (conditional) icons: nothing like `cond && (` in front of it
+    && /aria-hidden \/>\}\s*<span className=\{style\.staleText\} role="status">/.test(statusBlock), true);
+check("the live span's text switches between the stale and refreshing notes (empty when ready)",
+    Boolean(liveSpan) && liveSpan![1].includes('{listStatus === "stale" && <><strong>{STALE_LIST_TITLE}</strong> {STALE_LIST_DETAIL}</>}')
+    && liveSpan![1].includes('{listStatus === "refreshing" && REFRESHING_LIST_NOTE}'), true);
+check("stale: Retry refetches, and sits OUTSIDE the live span",
+    /<\/span>\s*\{listStatus === "stale" && \(\s*<button[^>]*onClick=\{\(\) => void fetchAndSetUserSecurities\(true\)\}/.test(statusBlock), true);
+check("wrapper styling: stale banner / muted refreshing note / idle",
+    statusBlock.includes('className={listStatus === "stale" ? style.staleBanner : listStatus === "refreshing" ? style.refreshingNote : style.listStatusIdle}'), true);
 check("refreshing note is muted text, not the warning hue", /\.refreshingNote \{[^}]*color: var\(--color-neutral-500\)/.test(scss) && !/\.refreshingNote \{[^}]*--stale-warn/.test(scss), true);
 check("Retry is 44px on touch", /\.staleRetry \{[\s\S]*?@media \(pointer: coarse\) \{\s*min-height:\s*44px/.test(scss), true);
 check("the context still clears listError when a refetch starts", readFileSync("src/contexts/MSNContext.tsx", "utf8").includes('payload: {[key]: {list: true, listError: false}}'), true);
