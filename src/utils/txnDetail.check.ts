@@ -40,7 +40,11 @@ check("F14 a re-pick doesn't reset the drawer (reset per referenceID, not per ob
     /setBusy\(false\);[\s\S]{0,400}\}, \[txn\?\.referenceID\]\);/.test(drawer) && !/\}, \[txn\]\);/.test(drawer), true);
 check("F13 closing saves with closing=true, and a failed closing save toasts",
     drawer.includes("if (note !== savedNote) void saveNote(true);")
-    && /const saveNote = async \(closing = false\)[\s\S]*?catch \{\s*setNoteState\("error"\);\s*if \(closing\) setPayload\(\{type: "error", message: NOTE_SAVE_ON_CLOSE_FAILED\}\);/.test(drawer), true);
+    && /const saveNote = async \(closing = false\)[\s\S]*?catch \{\s*setNoteState\("error"\);\s*if \(closing \|\| !mountedRef\.current\) setPayload\(\{type: "error", message: NOTE_SAVE_ON_CLOSE_FAILED\}\);/.test(drawer), true);
+check("A-m2 a blur save that fails after the drawer unmounted (docked, another row clicked) also toasts",
+    /const mountedRef = useRef\(false\);\s*useEffect\(\(\) => \{\s*mountedRef\.current = true;\s*return \(\) => \{\s*mountedRef\.current = false;\s*\};\s*\}, \[\]\);/.test(drawer)
+    && drawer.includes("onBlur={() => void saveNote()}")
+    && tx.includes("key={detailTx?.referenceID ?? \"none\"}"), true);
 check("F13 the toast copy", drawer.includes(`const NOTE_SAVE_ON_CLOSE_FAILED = "Couldn't save your note. Open the transaction and try again.";`), true);
 check("F16 chips say 'On this page' when the total spans more pages",
     summary.includes("const chipsPageOnly = statementsKnown && state.fileCount > data.length && data.length > 0;")

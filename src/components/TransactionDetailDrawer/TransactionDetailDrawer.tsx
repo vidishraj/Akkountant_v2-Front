@@ -150,6 +150,16 @@ const TransactionDetailDrawer: React.FC<Props> = ({txn, onClose, onAgent, onChan
     // page stays live (other dialogs may be open over it), so Esc only
     // closes the panel when focus is inside it.
     const closeRef = useRef<() => void>(onClose);
+    // fkqi review A-m2: a save started by blur (docked, clicking another row)
+    // can fail after this instance has unmounted (the page keys the drawer
+    // by referenceID), where its error state would never be seen.
+    const mountedRef = useRef(false);
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => {
+            mountedRef.current = false;
+        };
+    }, []);
     useEffect(() => {
         if (!txn) return;
         const onKey = (e: KeyboardEvent) => {
@@ -182,6 +192,7 @@ const TransactionDetailDrawer: React.FC<Props> = ({txn, onClose, onAgent, onChan
 
     // fkqi F13: a save started by closing finishes after the panel is gone,
     // so its failure would only set state nobody sees; say so in a toast.
+    // Same when the panel unmounted mid-save for any other reason (A-m2).
     const saveNote = async (closing = false) => {
         if (note === savedNote) return;
         setNoteState("saving");
@@ -194,7 +205,7 @@ const TransactionDetailDrawer: React.FC<Props> = ({txn, onClose, onAgent, onChan
             onChanged();
         } catch {
             setNoteState("error");
-            if (closing) setPayload({type: "error", message: NOTE_SAVE_ON_CLOSE_FAILED});
+            if (closing || !mountedRef.current) setPayload({type: "error", message: NOTE_SAVE_ON_CLOSE_FAILED});
         }
     };
 
