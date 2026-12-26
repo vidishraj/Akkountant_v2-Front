@@ -1,3 +1,4 @@
+import {extensionOfName, previewTypeForExtension} from './previewType';
 /**
  * ak-5tbv: pure rules for the Files (vault) page, kept free of React so
  * vaultFiles.check.ts can pin them.
@@ -128,18 +129,7 @@ export async function collectFolderTree(
  * Chrome won't render a PDF in a sandboxed iframe, so pinning the type is the
  * guard; a PDF-typed blob never runs as a page.
  */
-const PREVIEW_TYPES: Record<string, string> = {
-    pdf: 'application/pdf',
-    png: 'image/png',
-    jpg: 'image/jpeg',
-    jpeg: 'image/jpeg',
-    gif: 'image/gif',
-    bmp: 'image/bmp',
-    webp: 'image/webp',
-};
-
 export function vaultPreviewType(file: {file_extension?: string | null; original_filename?: string | null}): string | null {
-    const fromName = /\.([a-z0-9]+)$/i.exec(file.original_filename ?? '')?.[1] ?? '';
-    const ext = (file.file_extension || fromName).replace(/^\./, '').toLowerCase();
-    return Object.prototype.hasOwnProperty.call(PREVIEW_TYPES, ext) ? PREVIEW_TYPES[ext] : null;
+    // ak-yq0c (gowv n2): the shared allowlist trims the extension ('pdf ').
+    return previewTypeForExtension((file.file_extension ?? '').trim() || extensionOfName(file.original_filename));
 }

@@ -1,3 +1,4 @@
+import {allowedServedType, extensionOfName, previewTypeForExtension} from "./previewType.ts";
 // ak-wuln (BE contract ak-0bwn): what an assistant file card says about its
 // file. Pure helpers so the card's states are checkable without a browser.
 //
@@ -151,9 +152,20 @@ export function humanBytes(n: number | undefined | null): string {
 }
 
 /** A browser tab can preview it natively (the Open button shows). */
-export function isPreviewable(mime: string): boolean {
-    const m = (mime || "").toLowerCase();
-    return m.startsWith("image/") || m === "application/pdf";
+/**
+ * ak-yq0c: the type an attachment is OPENED with (a blob URL in a new tab runs
+ * on the app origin). Pinned from the name's extension via the shared
+ * allowlist (PDF / raster images); the served type only counts when it is
+ * exactly one of those. svg / html / anything else: no Open (Download works).
+ */
+export function attachmentPreviewType(mime: string | null | undefined, name?: string | null): string | null {
+    const ext = extensionOfName(name);
+    if (ext) return previewTypeForExtension(ext);
+    return allowedServedType(mime);
+}
+
+export function isPreviewable(mime: string, name?: string | null): boolean {
+    return attachmentPreviewType(mime, name) !== null;
 }
 
 /** The name the card shows: "File" when blank; masked like the chat text under Hide amounts. */

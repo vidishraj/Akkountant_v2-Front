@@ -12,7 +12,7 @@ import {
   fileKind,
   humanBytes,
   isExpiredAt,
-  isPreviewable,
+  attachmentPreviewType,
   retryText,
   saveBlobAs,
   unavailableText,
@@ -116,9 +116,10 @@ async function downloadWithAuth(url: string, filename: string): Promise<void> {
  * Opens a previewable file (PDF / image) in a new tab. The object URL is not
  * revoked: the new tab owns it; the browser cleans up on tab close.
  */
-async function previewWithAuth(url: string): Promise<void> {
+async function previewWithAuth(url: string, previewType: string): Promise<void> {
   const blob = await fetchBlob(url);
-  const objectUrl = URL.createObjectURL(blob);
+  // ak-yq0c: re-wrap with the pinned type; never open the served type.
+  const objectUrl = URL.createObjectURL(new Blob([blob], { type: previewType }));
   window.open(objectUrl, "_blank", "noopener,noreferrer");
 }
 
@@ -164,7 +165,8 @@ const FileAttachmentCard: React.FC<FileAttachmentCardProps> = ({ attachment }) =
   const kind = fileKind(attachment.mime_type, attachment.name);
   const meta = fileCardMetaLine(kind.label, humanBytes(attachment.size_bytes), attachment.row_count);
   const expiry = expiryLabel(attachment.expires_at);
-  const previewable = isPreviewable(attachment.mime_type);
+  const previewType = attachmentPreviewType(attachment.mime_type, attachment.name);
+  const previewable = previewType !== null;
   const busy = state === "downloading" || state === "opening";
   const unavailable: FileCardUnavailable | null = state === "expired" || state === "gone" ? state : null;
 
@@ -178,7 +180,7 @@ const FileAttachmentCard: React.FC<FileAttachmentCardProps> = ({ attachment }) =
     setState(action === "download" ? "downloading" : "opening");
     try {
       if (action === "download") await downloadWithAuth(attachment.url, realName);
-      else await previewWithAuth(attachment.url);
+      else if (previewType) await previewWithAuth(attachment.url, previewType);
       setState("idle");
     } catch (err) {
       setFailedAction(action);
