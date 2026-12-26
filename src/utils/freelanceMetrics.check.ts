@@ -4,7 +4,7 @@
 //     && node node_modules/.cache/freelanceMetrics.check.mjs
 // Synthetic amounts only.
 import {readFileSync} from "node:fs";
-import {currentFyMonths, homeFyReceived, isoDayLabel, monthlyAverage, readBeUnpaidTotal, readFyToDateYoy, toMonth, unpaidTotalInINR, unpaidView, yoyText, yoyTitle, yoyTone} from "./freelanceMetrics.ts";
+import {currentFyMonths, homeFyReceived, isoDayLabel, monthsElapsedInclusive, monthlyAverage, readBeUnpaidTotal, readFyToDateYoy, toMonth, unpaidTotalInINR, unpaidView, yoyText, yoyTitle, yoyTone} from "./freelanceMetrics.ts";
 
 let failures = 0;
 const check = (label: string, actual: unknown, expected: unknown): void => {
@@ -83,11 +83,23 @@ check("yoyTitle names both totals, both windows + basis", y && yoyTitle(y), "Rec
 check("yoyTitle totals go through the caller's formatter (Hide amounts)", y && yoyTitle(y, () => "₹ ••••"), "Received ₹ •••• (1 Apr 2026 to 25 Dec 2026) vs ₹ •••• (1 Apr 2025 to 25 Dec 2025): payments received in each window, whatever FY the invoice is from");
 check("yoyTitle unknown total → —", /Received — \(/.test(yoyTitle(readFyToDateYoy({...YOY, earnings: null, changePct: null})!)), true);
 check("yoy: totals read verbatim", y && [y.earnings, y.priorEarnings], [342000, 300000]);
-// Overseer: ONE basis on the Home FY tile (received this FY to date).
-check("headline = fyToDateYoy.earnings, labelled received (not fyEarnings)", homeFyReceived(y, 999999), {value: 342000, label: "Freelance received · this FY"});
-check("headline unknown received → null ('—'), never fyEarnings", homeFyReceived(readFyToDateYoy({...YOY, earnings: null, changePct: null}), 999999), {value: null, label: "Freelance received · this FY"});
-check("older BE (no fyToDateYoy) → fyEarnings, labelled paid", homeFyReceived(readFyToDateYoy(undefined), 120000), {value: 120000, label: "Freelance paid · this FY"});
-check("older BE, fyEarnings missing → null", homeFyReceived(null, undefined), {value: null, label: "Freelance paid · this FY"});
+// Review m1/m2: ONE basis on the Home FY tile only with basis "received_in_window".
+const OLD = {...YOY, basis: "received_by_cutoff"};
+const yOld = readFyToDateYoy(OLD)!;
+check("basis read verbatim", [y?.basis, yOld.basis, readFyToDateYoy({...YOY, basis: undefined})?.basis], ["received_in_window", "received_by_cutoff", null]);
+check("received_in_window: headline = earnings, received label, avg = earnings / 9 months (Apr..Dec)", homeFyReceived(y, 999999),
+    {value: 342000, label: "Freelance received · this FY", received: true, monthlyAvg: 38000});
+check("received_in_window, earnings unknown → headline + avg null", homeFyReceived(readFyToDateYoy({...YOY, earnings: null, changePct: null}), 999999),
+    {value: null, label: "Freelance received · this FY", received: true, monthlyAvg: null});
+check("received_by_cutoff (older BE c1b3aa8) → fyEarnings, paid label, caller's avg", homeFyReceived(yOld, 120000),
+    {value: 120000, label: "Freelance paid · this FY", received: false, monthlyAvg: null});
+check("no basis → paid", homeFyReceived(readFyToDateYoy({...YOY, basis: undefined}), 120000).label, "Freelance paid · this FY");
+check("no fyToDateYoy (older BE) → fyEarnings, paid", homeFyReceived(readFyToDateYoy(undefined), 120000),
+    {value: 120000, label: "Freelance paid · this FY", received: false, monthlyAvg: null});
+check("older BE, fyEarnings missing → null", homeFyReceived(null, undefined).value, null);
+check("received_by_cutoff tooltip keeps the old wording, no totals", yoyTitle(yOld),
+    "Received 1 Apr 2026 to 25 Dec 2026 vs 1 Apr 2025 to 25 Dec 2025 (payments received by each cut-off, on invoices issued in that window)");
+check("months elapsed incl. this month", [monthsElapsedInclusive("2026-04-01", "2026-04-01"), monthsElapsedInclusive("2026-04-01", "2027-03-31"), monthsElapsedInclusive("2026-04-01", "2026-03-01")], [1, 12, null]);
 check("yoyTitle explains no comparison", /No comparison/.test(yoyTitle(readFyToDateYoy({...YOY, changePct: null})!)), true);
 // Review m1: why changePct is null comes from earnings / priorEarnings.
 const noPrior = readFyToDateYoy({...YOY, priorEarnings: 0, changePct: null})!;
@@ -113,6 +125,7 @@ check("Home shows the BE note (masked under Hide amounts)", /fyYoy\?\.note[\s\S]
 check("fyToDateDelta removed from utils", /fyToDateDelta/.test(readFileSync("src/utils/freelanceMetrics.ts", "utf8")), false);
 check("Home headline goes through homeFyReceived", /homeFyReceived\(fyYoy, freelance\?\.fyEarnings\)/.test(home), true);
 check("Home tooltip totals use the Hide-aware formatter", /yoyTitle\(fyYoy, \(n\) => moneyOrUnknown\(n, false\)\)/.test(home), true);
+check("Home monthly avg: from the headline on the received basis, else by invoice month", /fyReceived\.received\s*\? <>Monthly avg \{moneyOrUnknown\(fyReceived\.monthlyAvg\)\} \(incl\. this month\)<\/>\s*: <>Monthly avg \{moneyOrUnknown\(fyMonthlyAvg\)\} by invoice month \(incl\. this month\)<\/>/.test(home), true);
 check("n1: Home colours only gain/loss", /yoyTone\(fyYoy\.pct\) === "gain" \|\| yoyTone\(fyYoy\.pct\) === "loss"/.test(home), true);
 
 // ── ak-0wny: backend-authoritative unpaid INR ──

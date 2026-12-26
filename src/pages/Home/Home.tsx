@@ -343,7 +343,8 @@ const Home = () => {
     // there's no prior base; hidden on an older BE. Never computed here.
     const fyYoy = useMemo(() => readFyToDateYoy(freelance?.fyToDateYoy), [freelance]);
     // Overseer (ak-2bns): ONE basis on this tile, money received this FY to
-    // date (fyToDateYoy.earnings); fyEarnings only on an older BE.
+    // date (fyToDateYoy.earnings), only with the received_in_window basis;
+    // otherwise fyEarnings ("paid") and the earningsByMonth average.
     const fyReceived = useMemo(() => homeFyReceived(fyYoy, freelance?.fyEarnings), [fyYoy, freelance]);
     const moneyOrUnknown = (v: number | null | undefined, compact = true): string =>
         v === null || v === undefined || !Number.isFinite(v) ? "—" : money(v, hide, compact);
@@ -833,7 +834,11 @@ const Home = () => {
                             {moneyOrUnknown(fyReceived.value)}
                         </span>
                         <span className={style.kpiSub}>
-                            Monthly avg {moneyOrUnknown(fyMonthlyAvg)} (incl. this month)
+                            {/* Review m2: on the received basis the average derives from the
+                                headline; otherwise it is earningsByMonth (invoice issue month). */}
+                            {fyReceived.received
+                                ? <>Monthly avg {moneyOrUnknown(fyReceived.monthlyAvg)} (incl. this month)</>
+                                : <>Monthly avg {moneyOrUnknown(fyMonthlyAvg)} by invoice month (incl. this month)</>}
                             {fyYoy && (
                                 <>
                                     {" · "}
