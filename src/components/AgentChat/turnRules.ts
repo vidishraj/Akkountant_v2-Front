@@ -16,8 +16,12 @@ export function tokensAfterTurn(armed: readonly string[], sentThisTurn: readonly
 /**
  * F48: whether a Confirm / Cancel click sends a request. Cancel always does
  * (with or without a token); Confirm only with a live, uncancelled token.
+ * Neither does while an attachment uploads (fkqi review B-m2): sendMessage
+ * drops a send made then, so a Confirm would arm its token and remove the
+ * card without sending, and the action would ride the user's next message.
  */
-export function decisionSends(approved: boolean, token: string | undefined, cancelled: ReadonlySet<string>): boolean {
+export function decisionSends(approved: boolean, token: string | undefined, cancelled: ReadonlySet<string>, uploading: boolean): boolean {
+    if (uploading) return false;
     if (!approved) return true;
     return typeof token === "string" && token.length > 0 && !cancelled.has(token);
 }

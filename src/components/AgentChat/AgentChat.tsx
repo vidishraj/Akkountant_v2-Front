@@ -1209,6 +1209,9 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
       // One decision per turn: the buttons are disabled while a reply
       // streams, and sendMessage would drop a send made now.
       if (isLoading) return;
+      // fkqi review B-m2: nor while an attachment uploads (sendMessage would
+      // drop the send after the token was armed and the card removed).
+      if (hasUploadingAttachment) return;
       // ak-bs32 F12: never send a confirm the BE would reject (unread date).
       if (approved && confirmBlockedReason(confirmDialog.preview) !== null) return;
       // ak-wzyv: two clicks in the same tick (two cards) both see the old
@@ -1223,7 +1226,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
       // with no usable token sends nothing (guard; the card shows no Confirm
       // then), so it must not leave "You confirmed" in the thread, nor hold
       // the in-flight ref (nothing would ever release it).
-      if (!decisionSends(approved, token, cancelledIdsRef.current)) {
+      if (!decisionSends(approved, token, cancelledIdsRef.current, hasUploadingAttachment)) {
         decisionInFlightRef.current = false;
         return;
       }
@@ -1272,7 +1275,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
       // Only this card leaves the queue; the others keep their tokens.
       setConfirmQueue((prev) => removeConfirm(prev, confirmDialog));
     },
-    [isLoading, sendMessage, messages.length]
+    [isLoading, hasUploadingAttachment, sendMessage, messages.length]
   );
 
   // ak-10f2: a decided proposal — "You confirmed/cancelled …" plus the BE
@@ -1864,7 +1867,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
                         type="button"
                         className={`${styles.confirmBtn} ${yesClass}`}
                         onClick={() => handleConfirm(confirmDialog, true)}
-                        disabled={isLoading || blockedReason !== null}
+                        disabled={isLoading || hasUploadingAttachment || blockedReason !== null}
                         aria-describedby={blockedReason ? blockedId : undefined}
                       >
                         {yesLabel}
@@ -1878,7 +1881,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
                           ? handleConfirm(confirmDialog, false)
                           : setConfirmQueue((prev) => removeConfirm(prev, confirmDialog))
                       }
-                      disabled={isLoading && Boolean(confirmDialog.confirmId)}
+                      disabled={(isLoading || hasUploadingAttachment) && Boolean(confirmDialog.confirmId)}
                     >
                       {confirmDialog.confirmId ? "Cancel" : "Dismiss"}
                     </button>

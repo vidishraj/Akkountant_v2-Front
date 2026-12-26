@@ -25,10 +25,13 @@ check("F38 already-removed (outcome) tokens are fine", tokensAfterTurn([], ["t1"
 
 // F48 decision record
 const none = new Set<string>();
-check("F48 Cancel always sends (with or without a token)", [decisionSends(false, undefined, none), decisionSends(false, "t1", new Set(["t1"]))], [true, true]);
+check("F48 Cancel always sends (with or without a token)", [decisionSends(false, undefined, none, false), decisionSends(false, "t1", new Set(["t1"]), false)], [true, true]);
 check("F48 Confirm sends only with a live, uncancelled token",
-    [decisionSends(true, "t1", none), decisionSends(true, undefined, none), decisionSends(true, "", none), decisionSends(true, "t1", new Set(["t1"]))],
+    [decisionSends(true, "t1", none, false), decisionSends(true, undefined, none, false), decisionSends(true, "", none, false), decisionSends(true, "t1", new Set(["t1"]), false)],
     [true, false, false, false]);
+check("B-m2 neither Confirm nor Cancel sends while an attachment uploads",
+    [decisionSends(true, "t1", none, true), decisionSends(false, "t1", none, true), decisionSends(false, undefined, none, true)],
+    [false, false, false]);
 
 // F34
 check("F34 send / load wait while a reply streams", [commandWaitsForReply("send_message", true), commandWaitsForReply("load_conversation", true)], [true, true]);
@@ -83,8 +86,15 @@ check("F36 buildMessagesForAPI uses historyForApi", chat.includes("return histor
 check("F38 the turn's finally drops the tokens it carried",
     /\} finally \{\s*if \(turnAbortRef\.current === turnAbort\) turnAbortRef\.current = null;[\s\S]{0,250}setConfirmedCalls\(\(prev\) => tokensAfterTurn\(prev, effectiveCalls\)\);/.test(chat), true);
 check("F48 handleConfirm returns (and releases the ref) before recording when nothing is sent",
-    /if \(!decisionSends\(approved, token, cancelledIdsRef\.current\)\) \{\s*decisionInFlightRef\.current = false;\s*return;\s*\}/.test(chat)
+    /if \(!decisionSends\(approved, token, cancelledIdsRef\.current, hasUploadingAttachment\)\) \{\s*decisionInFlightRef\.current = false;\s*return;\s*\}/.test(chat)
     && chat.indexOf("if (!decisionSends(approved, token") < chat.indexOf("setProposals((prev) => ["), true);
+check("B-m2 handleConfirm bails while uploading, before arming anything, and re-binds on it",
+    /if \(isLoading\) return;[\s\S]{0,250}if \(hasUploadingAttachment\) return;/.test(chat)
+    && chat.indexOf("if (hasUploadingAttachment) return;") < chat.indexOf("decisionInFlightRef.current = true;")
+    && chat.includes("[isLoading, hasUploadingAttachment, sendMessage, messages.length]"), true);
+check("B-m2 Confirm and token Cancel buttons are disabled while uploading",
+    chat.includes("disabled={isLoading || hasUploadingAttachment || blockedReason !== null}")
+    && chat.includes("disabled={(isLoading || hasUploadingAttachment) && Boolean(confirmDialog.confirmId)}"), true);
 check("F34 a waiting command stays on the bridge and the effect re-runs on isLoading",
     /if \(commandWaitsForReply\(command\.type, isLoading\)\) \{\s*setIsOpen\(true\);\s*return;\s*\}/.test(chat)
     && chat.includes("}, [command, clearCommand, sendMessage, switchConversation, agentType, isLoading]);"), true);
