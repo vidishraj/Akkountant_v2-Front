@@ -345,14 +345,6 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
     );
     const unpaidTotal = unpaidTotalInfo.total;
 
-    // ak-t2ps (ak-yr1w #15): no completed projects means no average, so a dash, not ₹0.00.
-    const avgInvoiceValue = useMemo((): number | null => {
-        if (!dashboardData) return 0;
-        const totalProjects = dashboardData.completedProjects;
-        if (!totalProjects) return null;
-        return dashboardData.totalEarnings / totalProjects;
-    }, [dashboardData]);
-
     // null = unknown (an unpaid currency has no rate) → rendered "—".
     const collectionRate = useMemo((): number | null => {
         if (!dashboardData || unpaidTotal === null) return null;
@@ -815,7 +807,8 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
                 </div>
             </section>
 
-            {/* 5 KPI tiles (design). */}
+            {/* KPI tiles. ak-38wg: no Avg Invoice Value; it divided all-time paid
+                money by a project count and ignored the range (the CA PDF dropped it too). */}
             <section className={ownStyles.kpiRow}>
                 <div className={`${ownStyles.kpi} ${ownStyles.kpiHero}`}>
                     <span className={ownStyles.cardLabel}>{tile.label}</span>
@@ -838,10 +831,6 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
                 <div className={ownStyles.kpi}>
                     <span className={ownStyles.cardLabel}>Active Clients</span>
                     <span className={ownStyles.kpiValue}>{dashboardData.activeClients}</span>
-                </div>
-                <div className={ownStyles.kpi}>
-                    <span className={ownStyles.cardLabel}>Avg Invoice Value</span>
-                    <span className={ownStyles.kpiValue}>{avgInvoiceValue === null ? "—" : formatBaseCurrency(avgInvoiceValue)}</span>
                 </div>
                 <div className={ownStyles.kpi}>
                     <span className={ownStyles.cardLabel}>Collection Rate</span>

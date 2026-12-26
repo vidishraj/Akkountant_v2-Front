@@ -166,6 +166,7 @@ check("fallback to FE when BE absent", unpaidView(undefined, {total: 8800, appro
 check("FE unknown → null", unpaidView(undefined, null).total, null);
 check("fallback: a null native amount → unknown, not 0", unpaidTotalInINR([{currency: "USD", amount: null}, {currency: "INR", amount: 100}], rate), null);
 check("BE total non-numeric → treated as absent (fallback)", readBeUnpaidTotal({total: "abc"}), undefined);
+check("no Avg Invoice Value tile (all-time money over a project count, range-blind)", /avgInvoiceValue|>Avg Invoice Value</.test(dash), false);
 
 if (failures > 0) {
     console.log(`\n${failures} freelanceMetrics check(s) FAILED`);
