@@ -214,8 +214,6 @@ function deriveMovers(lists: Record<string, MSNListResponse[]>): {
 
 /**
  * Computes the allocation slices (per-category current value + percentage).
- * Matches GlobalSummary's derivation exactly — we duplicate rather than
- * refactor to avoid coupling to that file's in-flight polish (ak-xob).
  */
 function deriveAllocation(
   summaries: Record<string, any>,

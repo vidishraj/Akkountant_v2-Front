@@ -17,9 +17,7 @@ interface ModalProps {
  * - Object (key→value map): Gold's per-carat price map
  * - Array of {Year, "Interest Rate"}: EPF/PPF per-year rate history
  *
- * Prop shape (`{open, onClose, title, data}`) preserved so the legacy
- * MSNSummary.tsx importer keeps TS-compiling until it's formally retired
- * in the post-chain P3 orphan-cleanup bead.
+ * Props: `{open, onClose, title, data}`.
  *
  * a11y: ak-cqfn applies FE-7's shared useModalA11y hook here (focus-
  * on-open, focus-restore, tab-trap). Esc-to-close stays inline — see

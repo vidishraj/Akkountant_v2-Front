@@ -1,12 +1,6 @@
 /**
- * Local copies of the two number formatters used across the app's dashboard
- * surfaces. Duplicated (not imported from GlobalSummary) because that file
- * has ongoing polish work (ak-xob) and pulling the exports would couple this
- * new page to that in-flight refactor. Both helpers are trivial enough that
- * the duplication is preferable to premature centralization.
- *
- * If either helper drifts in a way that matters — units, locale, precision —
- * fold both call-sites into a shared utils module after ak-xob lands.
+ * Shared money / number formatters and the app-wide Hide amounts mask,
+ * used across the dashboard, investment and freelance surfaces.
  */
 
 /**

@@ -17,7 +17,7 @@ const isValidAsset = (s: string | undefined): s is AssetSlug =>
  *
  * Reads the asset slug from the URL and syncs it into the legacy
  * `state.selectedCard` boolean record so existing readers (MSNHome, EPGHome,
- * MSNSummary, MSNContext.getContextKey, MSNCard, etc.) keep working without a
+ * MSNContext.getContextKey, etc.) keep working without a
  * full state-rewire. Unknown slugs redirect back to the landing route.
  *
  * The asset slug is the single source of truth: refresh / deep-link / browser

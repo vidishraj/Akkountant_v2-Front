@@ -58,9 +58,7 @@ import {useAppResume} from "../../hooks/useAppResume.ts";
  *   re-derive from average × qty (would break Overseer's reconcile
  *   invariant; see `utils/holdings.ts` policy chain).
  *
- * MSNSummary.tsx (EPG uses it for FE-5) is NOT touched here; the hero
- * surface is inlined in this file so EPGHome keeps working untouched until
- * FE-5 lands.
+ * The hero surface is inlined in this file.
  */
 
 const sortByCaseInsensitive = (a: string, b: string) => a.localeCompare(b);

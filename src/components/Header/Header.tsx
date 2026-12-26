@@ -776,12 +776,9 @@ const Header = () => {
                 onClose={() => setChangePasswordOpen(false)}
             />
 
-            {/* ak-2n09: the three re-wired admin dialogs. JobsDialog and
-                PortfolioVisitorsModal are the pre-existing MUI surfaces
-                mounted byte-for-byte as they were on SideBar.tsx
-                (pre-FE-1); Nocturne rewrites of those two are flagged
-                for follow-up beads. FileTimestampsDialog is new and
-                Nocturne-native. All three mount outside headerRef so
+            {/* ak-2n09: the three admin dialogs opened from the account
+                menu: JobsDialog, PortfolioVisitorsModal and
+                FileTimestampsDialog. All three mount outside headerRef so
                 their portals don't interact with the avatar-popover
                 click-outside listener. */}
             {jobsMounted && (

@@ -30,11 +30,7 @@ import ScrollFade from "../ScrollFade/ScrollFade.tsx";
  * parameterized by asset type, not forked. Routes mapped by
  * `InvestmentDetail.tsx` from `/investments/:asset` → `state.selectedCard.*`.
  *
- * Hero + metrics inlined — the legacy `MSNSummary.tsx` is NO LONGER
- * imported here (per FE-5 bead instruction). With MSNHome also stopping
- * its MSNSummary consumption in FE-4, MSNSummary has no remaining
- * importers after this bead merges and can be formally retired in the
- * post-chain P3 orphan-cleanup bead.
+ * Hero + metrics are inlined here (hero derivation in `utils/epgHero.ts`).
  *
  * §23 rule #3 — day_change_known gate: EPG assets have no intraday day
  * change by definition (contributions/accrual, not market-priced ticks),
