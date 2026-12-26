@@ -37,10 +37,10 @@ check("F23 stocks: bought / sold", uploadResult("stocks", {readFromStatement: {b
 check("F23 EPF says deposits, not Bought", uploadResult("epf", {readFromStatement: {buy: 12, sold: 0}, inserted: {buy: 12, sold: 0}}),
     {type: "success", message: "File read successfully. Added 12 deposits."});
 check("F23 NPS says contributions, and notes repeats", uploadResult("nps", {readFromStatement: {buy: 5, sold: 0}, inserted: {buy: 1, sold: 0}}),
-    {type: "success", message: "File read successfully. Added 1 contribution (4 entries were already recorded)."});
+    {type: "success", message: "File read successfully. Added 1 contribution (4 entries were already recorded or skipped)."});
 check("F23 nothing read -> warning, not success", uploadResult("epf", {readFromStatement: {buy: 0, sold: 0}, inserted: {buy: 0, sold: 0}}).type, "warning");
-check("F23 all already recorded -> info", uploadResult("stocks", {readFromStatement: {buy: 3, sold: 1}, inserted: {buy: 0, sold: 0}}),
-    {type: "info", message: "Nothing new: all 4 entries in this file were already recorded."});
+check("F23 nothing inserted -> info, recorded or skipped", uploadResult("stocks", {readFromStatement: {buy: 3, sold: 1}, inserted: {buy: 0, sold: 0}}),
+    {type: "info", message: "Nothing new was added: the 4 entries in this file were already recorded or skipped."});
 check("F23 a {} response is not 'uploaded successfully'", uploadResult("stocks", {}).type, "warning");
 check("F23 undefined details -> warning", uploadResult("nps", undefined).type, "warning");
 check("F23 legacy total_rows shape kept", uploadResult("stocks", {total_rows: 9, inserted: 7, duplicates: 2, skipped: 0}),

@@ -15,9 +15,9 @@ const check = (label: string, ok: boolean): void => {
 };
 
 const eq = {readFromStatement: {buy: 5, sold: 3}, inserted: {buy: 5, sold: 2}};
-check("equity, nothing to review: no note, not a warning", msg({...eq, unknownCostSells: 0, backDatedSells: 0}) === "File read successfully. Bought 5 · Sold 2 (1 entry was already recorded)." && uploadResult("stocks", {...eq, unknownCostSells: 0}).type === "success");
-check("older server (no new keys): same wording, no note", msg(eq) === "File read successfully. Bought 5 · Sold 2 (1 entry was already recorded).");
-check("one back-dated sell (also counted as unknown cost) is one note, not two", msg({...eq, backDatedSells: 1, unknownCostSells: 1}) === "File read successfully. Bought 5 · Sold 2 (1 entry was already recorded). 1 sale with unknown cost (1 dated before a later trade): enter the cost in Equity history.");
+check("equity, nothing to review: no note, not a warning", msg({...eq, unknownCostSells: 0, backDatedSells: 0}) === "File read successfully. Bought 5 · Sold 2 (1 entry was already recorded or skipped)." && uploadResult("stocks", {...eq, unknownCostSells: 0}).type === "success");
+check("older server (no new keys): same wording, no note", msg(eq) === "File read successfully. Bought 5 · Sold 2 (1 entry was already recorded or skipped).");
+check("one back-dated sell (also counted as unknown cost) is one note, not two", msg({...eq, backDatedSells: 1, unknownCostSells: 1}) === "File read successfully. Bought 5 · Sold 2 (1 entry was already recorded or skipped). 1 sale with unknown cost (1 dated before a later trade): enter the cost in Equity history.");
 check("never says a back-dated sell was not stored", !msg({...eq, backDatedSells: 2, unknownCostSells: 3}).includes("not stored"));
 check("unknown-cost total, with the back-dated part", uploadReviewNotes({...eq, backDatedSells: 2, unknownCostSells: 3})[0] === "3 sales with unknown cost (2 dated before a later trade): enter the cost in Equity history");
 check("unknown cost only", uploadReviewNotes({...eq, unknownCostSells: 2})[0] === "2 sales with unknown cost: enter the cost in Equity history");

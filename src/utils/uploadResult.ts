@@ -67,10 +67,12 @@ function readResult(asset: UploadAsset, details: UploadDetails | null | undefine
         if (inserted === 0) {
             return {
                 type: "info",
-                message: read ? `Nothing new: all ${plural(read, "entry", "entries")} in this file were already recorded.` : "Nothing new was added from this file.",
+                // Read-but-not-inserted covers duplicates AND rows the BE skipped
+                // (e.g. NPS/EPF rows it rejects), so don't claim they're all recorded.
+                message: read ? `Nothing new was added: the ${plural(read, "entry", "entries")} in this file were already recorded or skipped.` : "Nothing new was added from this file.",
             };
         }
-        const already = read !== null && read > inserted ? ` (${plural(read - inserted, "entry was", "entries were")} already recorded)` : "";
+        const already = read !== null && read > inserted ? ` (${plural(read - inserted, "entry was", "entries were")} already recorded or skipped)` : "";
         const added = asset === "epf"
             ? `Added ${plural(insBuy, "deposit", "deposits")}`
             : asset === "nps"
