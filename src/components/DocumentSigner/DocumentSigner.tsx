@@ -283,6 +283,11 @@ const DocumentSigner = () => {
         const n = parseFloat(v);
         if (Number.isFinite(n)) setSignaturePosition(prev => ({...prev, [k]: n}));
     };
+    // ak-38wg #10: same typed-mm rule as the signature, per text box.
+    const setTextPos = (id: string, k: 'x' | 'y', v: string) => {
+        const n = parseFloat(v);
+        if (Number.isFinite(n)) updateTextBox(id, {[k]: n});
+    };
     const replaceDocument = () => {
         if (pdfBlobUrl) URL.revokeObjectURL(pdfBlobUrl);
         setPdfFile(null);
@@ -346,7 +351,7 @@ const DocumentSigner = () => {
                         {/* F30: placement (mm) + text on page + legal + Apply. */}
                         <div className={ownStyles.placeCard}>
                             <span className={ownStyles.cardTitle}>Place signature &amp; text</span>
-                            <span className={ownStyles.hint}>Drag the signature on the page, or type exact values.</span>
+                            <span className={ownStyles.hint}>Drag the signature or text on the page, or type exact values.</span>
                             <span className={ownStyles.sub}>Position (mm)</span>
                             <div className={ownStyles.two}>
                                 <div className="field"><label htmlFor="dsig-x">X</label><input id="dsig-x" className="input" type="number" min={0} value={pos.x} onChange={(e) => setPos('x', e.target.value)}/></div>
@@ -358,11 +363,12 @@ const DocumentSigner = () => {
                                 <div className="field"><label htmlFor="dsig-h">Height</label><input id="dsig-h" className="input" type="number" min={1} value={pos.height} onChange={(e) => setPos('height', e.target.value)}/></div>
                             </div>
                             <span className={ownStyles.sub}>Text on page</span>
-                            {textBoxes.map((box) => (
-                                <div key={box.id} className={ownStyles.textRow}>
+                            {textBoxes.map((box, i) => (
+                                <React.Fragment key={box.id}>
+                                <div className={ownStyles.textRow}>
                                     <input
                                         className="input"
-                                        aria-label="Text on page"
+                                        aria-label={`Text ${i + 1} on page`}
                                         value={box.text}
                                         onChange={(e) => updateTextBox(box.id, {text: e.target.value})}
                                         placeholder="Enter text (e.g. date, address)"
@@ -381,6 +387,12 @@ const DocumentSigner = () => {
                                         <i className="ph ph-x" aria-hidden/>
                                     </button>
                                 </div>
+                                {/* ak-38wg #10: typed position, so text can be placed without a pointer drag. */}
+                                <div className={ownStyles.two}>
+                                    <div className="field"><label htmlFor={`dtext-${box.id}-x`}>Text {i + 1} X (mm)</label><input id={`dtext-${box.id}-x`} className="input" type="number" min={0} value={box.x} onChange={(e) => setTextPos(box.id, 'x', e.target.value)}/></div>
+                                    <div className="field"><label htmlFor={`dtext-${box.id}-y`}>Text {i + 1} Y (mm)</label><input id={`dtext-${box.id}-y`} className="input" type="number" min={0} value={box.y} onChange={(e) => setTextPos(box.id, 'y', e.target.value)}/></div>
+                                </div>
+                                </React.Fragment>
                             ))}
                             <button type="button" className={`btn btn-ghost ${ownStyles.btn12} ${ownStyles.addText}`} onClick={addTextBox}>
                                 <i className="ph ph-plus" aria-hidden/>

@@ -67,6 +67,18 @@ const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({ customer, ope
         panelRef: contentRef as React.RefObject<HTMLElement>,
         onBack: onClose,
     });
+    // ak-38wg #10: the email viewer is its own dialog beside the drawer panel,
+    // so the drawer's trap never reached it: focus it on open, trap Tab in it,
+    // restore focus to the email row on close; phone Back closes just the viewer.
+    useModalA11y({
+        open: viewingEmail !== null,
+        panelRef: emailViewerRef as React.RefObject<HTMLElement>,
+        onBack: () => {
+            setViewingEmail(null);
+            setEmailBodyHtml(null);
+            setEmailBodyText(null);
+        },
+    });
 
     // Esc-to-close on the detail drawer. Kept inline per useModalA11y's
     // deliberate "caller defines Esc policy" contract (the email viewer
