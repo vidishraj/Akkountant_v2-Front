@@ -20,7 +20,7 @@ import {refreshStatementAttention, useStatementAttention} from "../../services/s
 import {fetchOptedBanks} from "../../services/transactionService.ts";
 import {listVaultFiles} from "../../services/fileStorageService.ts";
 import {activityDate, activityMemo, bankDisplayName, invoiceAmount, stripInlineMarkdown} from "../../utils/displayFormat.ts";
-import {currentFyMonths, monthlyAverage, readBeUnpaidTotal, readFyToDateYoy, toMonth, unpaidTotalInINR, unpaidView, yoyText, yoyTitle, yoyTone} from "../../utils/freelanceMetrics.ts";
+import {currentFyMonths, homeFyReceived, monthlyAverage, readBeUnpaidTotal, readFyToDateYoy, toMonth, unpaidTotalInINR, unpaidView, yoyText, yoyTitle, yoyTone} from "../../utils/freelanceMetrics.ts";
 import {currencyService} from "../../services/currencyService.ts";
 import ReconciliationDialog from "../../components/ReconciliationDialog/ReconciliationDialog.tsx";
 import {formatCompact, formatCurrency, moneyColor, signedMoney} from "../../components/WealthDigest/formatters.ts";
@@ -342,6 +342,9 @@ const Home = () => {
     // BE's fyToDateYoy (received by today vs by the same day last FY). "—" when
     // there's no prior base; hidden on an older BE. Never computed here.
     const fyYoy = useMemo(() => readFyToDateYoy(freelance?.fyToDateYoy), [freelance]);
+    // Overseer (ak-2bns): ONE basis on this tile, money received this FY to
+    // date (fyToDateYoy.earnings); fyEarnings only on an older BE.
+    const fyReceived = useMemo(() => homeFyReceived(fyYoy, freelance?.fyEarnings), [fyYoy, freelance]);
     const moneyOrUnknown = (v: number | null | undefined, compact = true): string =>
         v === null || v === undefined || !Number.isFinite(v) ? "—" : money(v, hide, compact);
 
@@ -821,21 +824,13 @@ const Home = () => {
                         }}
                         className={style.kpiTile}
                     >
-                        <span className={style.kpiKicker}>Freelance paid · this FY</span>
+                        <span className={style.kpiKicker}>{fyReceived.label}</span>
                         <span className={style.kpiValue}>
-                            {/* ak-5rg0 (ak-p3id companion): bind to BE's
-                                canonical `fyEarnings` field (same
-                                aggregation as the Freelance dashboard
-                                "PAID THIS FY" tile — divergence is now
-                                impossible by construction). NO
-                                `totalEarnings` fallback: it is the stale
-                                all-time aggregation that produced the
-                                §2 divergence this arc kills; falling
-                                back to it would silently re-open the
-                                divergence on any future BE regression
-                                that drops/nulls fyEarnings. `?? 0` is
-                                the correct no-data rendering. */}
-                            {moneyOrUnknown(freelance?.fyEarnings)}
+                            {/* ak-2bns: received this FY to date, the same
+                                basis as the % beside it (fyToDateYoy). An
+                                older BE falls back to fyEarnings (ak-5rg0,
+                                no totalEarnings fallback), labelled "paid". */}
+                            {moneyOrUnknown(fyReceived.value)}
                         </span>
                         <span className={style.kpiSub}>
                             Monthly avg {moneyOrUnknown(fyMonthlyAvg)} (incl. this month)
@@ -844,7 +839,7 @@ const Home = () => {
                                     {" · "}
                                     <span
                                         style={yoyTone(fyYoy.pct) === "gain" || yoyTone(fyYoy.pct) === "loss" ? {color: moneyColor(fyYoy.pct as number, CLR_GAIN, CLR_LOSS)} : undefined}
-                                        title={yoyTitle(fyYoy)}
+                                        title={yoyTitle(fyYoy, (n) => moneyOrUnknown(n, false))}
                                     >
                                         {yoyText(fyYoy.pct)} vs same days last FY
                                     </span>

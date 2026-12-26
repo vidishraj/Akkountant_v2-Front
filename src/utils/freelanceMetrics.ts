@@ -114,11 +114,14 @@ export function unpaidTotalInINR(
 }
 
 /**
- * ak-2bns (BE ak-qhtj v2): the Home "Freelance paid · this FY" ▲/▼ comes from
- * the server's fyToDateYoy, verbatim. Basis "received_by_cutoff": payments
- * dated on or before each window's cut-off, on invoices issued in that window
- * (this FY start..today vs prior FY start..same day last year). The FE never
- * computes it (the 12-month earningsByMonth list can't reach last FY).
+ * ak-2bns (BE ak-qhtj v2, 758a840): the Home FY tile's headline and ▲/▼ come
+ * from the server's fyToDateYoy, verbatim. Basis "received_in_window":
+ * payments received in each window, whatever FY the invoice is from (this FY
+ * start..today vs prior FY start..same day last year). Its earnings can differ
+ * from fyEarnings (by invoice issue date), so the tile shows ONE basis:
+ * fyToDateYoy.earnings, falling back to fyEarnings only on an older BE
+ * (homeFyReceived). The FE never computes it (the 12-month earningsByMonth
+ * list can't reach last FY).
  */
 export interface FyYoyView {
     /** BE changePct (2dp), or null when there is no prior base → "—". */
@@ -128,6 +131,9 @@ export interface FyYoyView {
     cutoff: string;
     priorFyStart: string;
     priorCutoff: string;
+    /** Received this FY to date / in last FY's window (INR); null = unknown. */
+    earnings: number | null;
+    priorEarnings: number | null;
     /** BE footnote, shown when not null. */
     note: string | null;
     /**
@@ -160,7 +166,18 @@ export function readFyToDateYoy(raw: unknown): FyYoyView | null {
     const noComparison = pct !== null ? null
         : earnings === null || prior === null ? "unknown_total"
         : prior === 0 ? "no_prior" : null;
-    return {pct, fyStart, cutoff, priorFyStart, priorCutoff, note, noComparison};
+    return {pct, fyStart, cutoff, priorFyStart, priorCutoff, earnings, priorEarnings: prior, note, noComparison};
+}
+
+/**
+ * The Home FY tile headline (Overseer, ak-2bns): money received this FY to
+ * date = fyToDateYoy.earnings (null → unknown, "—"); fyEarnings only when
+ * fyToDateYoy is absent (older BE), labelled "paid" since its basis differs.
+ */
+export function homeFyReceived(yoy: FyYoyView | null, fyEarnings: unknown): {value: number | null; label: string} {
+    if (yoy) return {value: yoy.earnings, label: "Freelance received · this FY"};
+    const v = typeof fyEarnings === "number" && Number.isFinite(fyEarnings) ? fyEarnings : null;
+    return {value: v, label: "Freelance paid · this FY"};
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -189,9 +206,12 @@ export function yoyText(pct: number | null): string {
     return `${pct >= 0 ? "▲" : "▼"} ${n}%`;
 }
 
-/** Tooltip: the exact windows and the basis. */
-export function yoyTitle(v: FyYoyView): string {
-    const base = `Received ${isoDayLabel(v.fyStart)} to ${isoDayLabel(v.cutoff)} vs ${isoDayLabel(v.priorFyStart)} to ${isoDayLabel(v.priorCutoff)} (payments received by each cut-off, on invoices issued in that window)`;
+const inr = (n: number | null): string => (n === null ? "—" : `₹${n.toLocaleString("en-IN", {maximumFractionDigits: 2})}`);
+
+/** Tooltip: both totals, the exact windows and the basis. `fmt` formats a
+ *  total (Home passes its Hide-amounts-aware formatter); null → "—". */
+export function yoyTitle(v: FyYoyView, fmt: (n: number | null) => string = inr): string {
+    const base = `Received ${fmt(v.earnings)} (${isoDayLabel(v.fyStart)} to ${isoDayLabel(v.cutoff)}) vs ${fmt(v.priorEarnings)} (${isoDayLabel(v.priorFyStart)} to ${isoDayLabel(v.priorCutoff)}): payments received in each window, whatever FY the invoice is from`;
     if (v.pct !== null) return base;
     if (v.noComparison === "unknown_total") return `${base}. No comparison: a total is unknown (an invoice couldn't be converted to INR).`;
     if (v.noComparison === "no_prior") return `${base}. No comparison: nothing received in last FY's window.`;
