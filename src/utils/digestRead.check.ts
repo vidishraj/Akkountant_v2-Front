@@ -54,6 +54,12 @@ check("W7: the context's failed load goes through digestAfterLoadError (no bare 
 check("W7: the page keeps rendering the digest under the transient banner",
     /\{error && !pastDigest && \(\s*<DigestTransientErrorBanner/.test(readFileSync("src/pages/WealthDigest/WealthDigest.tsx", "utf8")), true);
 
+// ak-alg5 W5: the banners quote the BE run time (wealth_digest_constants.py
+// WEALTH_DIGEST_RUN_AT_IST = (11, 0)), not the old 8 a.m. / 6 a.m. guesses.
+const banners = readFileSync("src/components/WealthDigest/DigestStateBanners.tsx", "utf8");
+check("W5: banners say 11 a.m. IST", (banners.match(/11&nbsp;a\.m\. IST/g) ?? []).length, 3);
+check("W5: no stale 8 a.m. / 6 a.m. / early-morning copy", /[68]&nbsp;a\.m\.|early morning|tomorrow morning|runs each\s+morning/.test(banners), false);
+
 if (failures > 0) {
     console.log(`\n${failures} digestRead check(s) FAILED`);
     process.exit(1);

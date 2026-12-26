@@ -81,7 +81,9 @@ export const DigestEmptyBanner: React.FC<{latestDate: string | null}> = ({latest
     <Banner
         severity="info"
         icon="ph-hourglass-medium"
-        title={<>Today's digest hasn't arrived yet. It usually lands by 8&nbsp;a.m. IST.</>}
+        // ak-alg5 W5: the digest job runs at 11:00 IST (BE services/tasks/wealth_digest_constants.py
+        // WEALTH_DIGEST_RUN_AT_IST = (11, 0)), so it lands shortly after 11 a.m., not by 8.
+        title={<>Today's digest hasn't arrived yet. It usually lands shortly after 11&nbsp;a.m. IST.</>}
         body={
             latestDate
                 ? `Last successful digest: ${formatDigestDateLabel(latestDate)}. The tiles below show your live portfolio.`
@@ -92,8 +94,8 @@ export const DigestEmptyBanner: React.FC<{latestDate: string | null}> = ({latest
 
 /**
  * ak-52lq (ak-ms4l F1): the digest pipeline has stopped (GET /dataFreshness
- * says the WealthDigest source is stale). Replaces the "usually lands by
- * 8 a.m." banner, which played down a multi-day outage.
+ * says the WealthDigest source is stale). Replaces the "usually lands
+ * shortly after 11 a.m." banner, which played down a multi-day outage.
  */
 export const DigestNotUpdatingBanner: React.FC<{text: string}> = ({text}) => (
     <Banner
@@ -149,12 +151,12 @@ export const DigestZeroEmpty: React.FC = () => (
     <FullEmpty icon="ph-sun-horizon" title="You don't have a wealth digest yet">
         <p className={style.notConfiguredBody}>
             Wealth Digest is set up for your account, but the daily task hasn't generated
-            a digest yet. It usually runs in the early morning (around 6&nbsp;a.m. IST).
+            a digest yet. It runs once a day at 11&nbsp;a.m. IST.
             Once it produces the first summary, this page will populate automatically.
         </p>
         <p className={style.notConfiguredBody}>
             {/* ak-woby (yr1w W7): user-facing wording (was the task / scheduler name). */}
-            If nothing shows up by tomorrow morning, the daily digest run may have stopped.
+            If nothing shows up by tomorrow afternoon, the daily digest run may have stopped.
         </p>
     </FullEmpty>
 );
@@ -163,8 +165,8 @@ export const DigestNotConfigured: React.FC = () => (
     <FullEmpty icon="ph-gear-six" title="Wealth Digest isn't set up yet">
         <p className={style.notConfiguredBody}>
             Set the <code>WEALTH_DIGEST_USER_ID</code> environment variable on the server
-            to enable daily digests for your account. Once configured, the task runs each
-            morning and this page picks up the output automatically.
+            to enable daily digests for your account. Once configured, the task runs daily
+            at 11&nbsp;a.m. IST and this page picks up the output automatically.
         </p>
         <p className={style.notConfiguredBody}>
             The pipeline reads that ID at task-run time to know whose summary to build.
