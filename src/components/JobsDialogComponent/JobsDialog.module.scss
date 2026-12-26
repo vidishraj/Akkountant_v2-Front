@@ -375,3 +375,16 @@ button.stripDay {
     }
   }
 }
+
+/* ak-mly8: cancel-jobs confirm. Layout is the shared Nocturne .dialog*;
+   this adds the stacking above the Jobs dialog and the loss accent. */
+.cancelConfirmBackdrop { z-index: 1300; }
+.cancelConfirmPanel { width: min(420px, 100%); }
+.cancelConfirmTitle { display: flex; align-items: center; gap: 8px; }
+.cancelConfirmIcon { color: $loss; }
+.cancelConfirmDanger {
+    color: $loss;
+    border-color: color-mix(in srgb, #{$loss} 60%, transparent);
+
+    &:disabled { opacity: 0.45; cursor: not-allowed; }
+}

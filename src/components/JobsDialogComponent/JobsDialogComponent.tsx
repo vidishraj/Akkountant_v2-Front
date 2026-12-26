@@ -46,6 +46,8 @@ import {
     viewForStatus,
 } from '../../utils/jobDetails.ts';
 import cardStyles from './JobsDialog.module.scss';
+import JobCancelConfirm from './JobCancelConfirm.tsx';
+import type {JobCancelRequest} from './jobCancel.ts';
 
 /**
  * Jobs Management (account menu). ak-71dv slice 7: layout per
@@ -282,36 +284,54 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
         if (cur) await loadDetails(title, cur.view, cur.page, true);
     };
 
-    const handleCancelJob = async (jobId: number, title: string) => {
-        try {
-            const response = await cancelJob(jobId);
-            if (response.status === 'success') {
-                setPayload({type: "success", message: response.message});
-                await afterCancel(title);
-            }
-        } catch (error) {
-            setPayload({type: "error", message: "Failed to cancel job"});
-            console.error("Error canceling job:", error);
-        }
+    // ak-mly8: Cancel and Cancel selected only open the confirm; the BE call
+    // runs from runCancel once the user confirms (one at a time).
+    const [cancelRequest, setCancelRequest] = useState<JobCancelRequest | null>(null);
+    const [cancelBusy, setCancelBusy] = useState(false);
+    const cancelBusyRef = useRef(false);
+
+    const handleCancelJob = (jobId: number, title: string) => {
+        setCancelRequest({title, ids: [jobId], kind: "one"});
     };
 
-    const handleCancelSelected = async (title: string) => {
+    const handleCancelSelected = (title: string) => {
         const ids = Array.from(expanded[title]?.selected ?? []);
         if (ids.length === 0) {
             setPayload({type: "warning", message: "Select jobs to cancel"});
             return;
         }
+        setCancelRequest({title, ids, kind: "bulk"});
+    };
+
+    const runCancel = async () => {
+        const req = cancelRequest;
+        if (!req || cancelBusyRef.current) return;
+        cancelBusyRef.current = true;
+        setCancelBusy(true);
         try {
-            const response = await cancelJobsBulk(ids);
-            if (response.status === 'success') {
-                setPayload({type: "success", message: `${response.message} (${ids.length} job${ids.length > 1 ? 's' : ''})`});
-                await afterCancel(title);
+            if (req.kind === "one") {
+                const response = await cancelJob(req.ids[0]);
+                if (response.status === 'success') {
+                    setPayload({type: "success", message: response.message});
+                    await afterCancel(req.title);
+                }
+            } else {
+                const response = await cancelJobsBulk(req.ids);
+                if (response.status === 'success') {
+                    setPayload({type: "success", message: `${response.message} (${req.ids.length} job${req.ids.length > 1 ? 's' : ''})`});
+                    await afterCancel(req.title);
+                }
             }
         } catch (error) {
-            setPayload({type: "error", message: "Failed to cancel selected jobs"});
+            setPayload({type: "error", message: req.kind === "one" ? "Failed to cancel job" : "Failed to cancel selected jobs"});
             console.error("Error canceling jobs:", error);
+        } finally {
+            cancelBusyRef.current = false;
+            setCancelBusy(false);
+            setCancelRequest(null);
         }
     };
+    const closeCancelConfirm = useCallback(() => setCancelRequest(null), []);
 
     // fkqi F44: one start at a time (a double tap used to send two; the
     // BE's already-running guard is per worker).
@@ -424,7 +444,7 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
                         <button
                             type="button"
                             className={`btn btn-secondary ${cardStyles.cancelSelected}`}
-                            onClick={() => void handleCancelSelected(job.title)}
+                            onClick={() => handleCancelSelected(job.title)}
                             disabled={d.selected.size === 0}
                         >
                             Cancel selected
@@ -502,7 +522,7 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
                                                 <button
                                                     type="button"
                                                     className={`btn btn-icon ${cardStyles.rowIconBtn}`}
-                                                    onClick={() => void handleCancelJob(r.id, job.title)}
+                                                    onClick={() => handleCancelJob(r.id, job.title)}
                                                     aria-label={`Cancel job ${r.id}`}
                                                     title="Cancel job"
                                                 >
@@ -581,6 +601,7 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
             onRefresh={() => void loadJobsSummary(true)}
             refreshing={loading}
             fullScreenOnPhone
+            locked={cancelRequest !== null}
         >
             {Object.values(activeRuns).map((run) => {
                 const meta = RUN_META(run.status);
@@ -659,6 +680,12 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
                     </section>
                 );
             })}
+            <JobCancelConfirm
+                request={cancelRequest}
+                busy={cancelBusy}
+                onConfirm={() => void runCancel()}
+                onCancel={closeCancelConfirm}
+            />
         </AccountDialogShell>
     );
 };
