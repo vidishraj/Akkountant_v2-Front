@@ -10,14 +10,17 @@
 // nodes: the mask goes where a region starts, the rest of the region is
 // dropped. Elements, attributes (link hrefs) and the markdown structure are
 // untouched. The model still receives full values; this is display only.
+// Image alt text is shown as a "[Image: <alt>]" label (SafeImage), so an
+// img's alt is masked too (on its own, like a block).
 
-import {maskAmountRegions, MONEY_MASK} from "./maskAmounts.ts";
+import {maskAmountRegions, maskByRegions, MONEY_MASK} from "./maskAmounts.ts";
 
 /** The slice of a hast node this plugin reads (no hast dependency needed). */
 export interface HastLike {
     type: string;
     value?: string;
     tagName?: string;
+    properties?: Record<string, unknown>;
     children?: HastLike[];
 }
 
@@ -46,6 +49,11 @@ function maskBlock(block: HastLike): void {
                 segs.push({node: n, start: text.length});
                 text += n.value;
             } else if (n.type === "element" && n.tagName === "br") {
+                text += BREAK;
+            } else if (n.type === "element" && n.tagName === "img") {
+                // Rendered as a "[Image: <alt>]" label: mask the alt on its own.
+                const alt = n.properties?.alt;
+                if (typeof alt === "string" && n.properties) n.properties.alt = maskByRegions(alt);
                 text += BREAK;
             } else if (n.type === "element" && n.tagName && INLINE.has(n.tagName)) {
                 walk(n.children);

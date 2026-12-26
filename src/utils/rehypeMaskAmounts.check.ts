@@ -77,6 +77,13 @@ check("no digits left in the masked money reply", /\d/.test(text(render("**₹4,
 check("plain reading text untouched", text(render("Up 4.1% in 2026 across 12 holdings, 3x leverage.")), "Up 4.1% in 2026 across 12 holdings, 3x leverage.");
 check("a line break keeps two amounts apart", text(render("₹1,200  \n₹300")).replace(/\n/g, "|"), `${M}|${M}`);
 check("a nested list keeps its own amounts", text(render("- ₹1,200\n  - ₹300")).replace(/\n/g, "|").split("|").filter(Boolean), [M, M]);
+// Image alt text renders as an "[Image: <alt>]" label (link for http src, span otherwise).
+const imgHttp = render("See ![₹4,500 paid](https://img.example/r.png?amt=4500) here");
+check("image alt (http src): label masked, href untouched", [text(imgHttp), imgHttp.includes("amt=4500")], [`See [Image: ${M} paid] here`, true]);
+check("image alt (non-URL src): label masked", text(render("![Rent 42,000.00 due](receipt.png)")), `[Image: Rent ${M} due]`);
+check("image alt: no digits from the alt reach the page", /\d/.test(text(render("![₹4,500 paid](https://img.example/r.png)"))), false);
+check("image alt without money kept", text(render("![Nov 2026 chart](chart.png)")), "[Image: Nov 2026 chart]");
+check("image alt, toggle off: full value", text(render("![₹4,500 paid](receipt.png)", false)), "[Image: ₹4,500 paid]");
 check("toggle off: full values (the assistant and the user see them)", text(render("Paid ₹**4500** today", false)), "Paid ₹4500 today");
 
 // 3. Wiring: every chat markdown render masks after rendering, not before.
