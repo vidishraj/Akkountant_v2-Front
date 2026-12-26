@@ -69,6 +69,11 @@ const BE_CASES: {items: [number, number][]; tax: number; lines: string[]; subtot
     {items: [[0.01, 0.5]], tax: 2.675, lines: ["0.01"], subtotal: "0.01", taxAmount: "0.00", total: "0.01"},
     {items: [[100, 0.005]], tax: 0, lines: ["1.00"], subtotal: "1.00", taxAmount: "0.00", total: "1.00"},
     {items: [[1.005, 100]], tax: 0, lines: ["101.00"], subtotal: "101.00", taxAmount: "0.00", total: "101.00"},
+    // Review nit: mixed debit + credit lines (credits as negative qty or rate).
+    {items: [[1, 5000], [-1, 1234.565]], tax: 18, lines: ["5000.00", "-1234.57"], subtotal: "3765.43", taxAmount: "677.78", total: "4443.21"},
+    {items: [[2, 999.995], [-3, 0.125], [1, -50.005]], tax: 12.5, lines: ["2000.00", "-0.39", "-50.01"], subtotal: "1949.60", taxAmount: "243.70", total: "2193.30"},
+    {items: [[1, 100], [-2, 75.255]], tax: 18, lines: ["100.00", "-150.52"], subtotal: "-50.52", taxAmount: "-9.09", total: "-59.61"},
+    {items: [[1, 0.05], [-1, 0.05], [1, 0.1]], tax: 5, lines: ["0.05", "-0.05", "0.10"], subtotal: "0.10", taxAmount: "0.01", total: "0.11"},
 ];
 const num = (s: string) => Number(s) || 0; // "-0.00" → 0
 BE_CASES.forEach((c, i) => {
