@@ -193,11 +193,9 @@ const InvoiceFormTab = ({
      * them before send and the server returns authoritative 2dp
      * recomputes that overwrite these preview values.
      *
-     * IEEE-754 float artefacts (3 × 10.10 → 30.299999999999997) are
-     * acceptable here because they never persist; the backend uses
-     * Decimal arithmetic for the source-of-truth values.
+     * The preview PDF prints these, so recalcInvoice (utils/invoiceFill,
+     * checked there) uses the backend's exact 2dp rule, not raw floats.
      */
-    // ak-0und: the same preview math, now in utils/invoiceFill (checked there).
     const recalculate = useCallback((data: InvoiceData): InvoiceData => recalcInvoice(data), []);
 
     const validate = useCallback((data: InvoiceData): string[] => {

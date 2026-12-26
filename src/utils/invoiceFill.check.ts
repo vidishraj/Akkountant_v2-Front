@@ -35,6 +35,23 @@ check("tax = subtotal × rate", r2(rc.tax!.amount), r2(130.3 * 0.18));
 check("total = subtotal + tax", r2(rc.total), r2(rc.subtotal + rc.tax!.amount));
 check("no tax rate → 0 tax", recalcInvoice({...base(), items: [{description: "x", quantity: 2, rate: 5, amount: 0}]}).total, 10);
 
+// ── ak-38wg #9: the backend's 2dp rule (money_utils.recompute_invoice_totals) ──
+const line = (quantity: number, rate: number) => ({description: "l", quantity, rate, amount: 0});
+const feet = recalcInvoice({...base(), items: [line(1.5, 333.33), line(1.5, 333.33), line(1.5, 333.33)], tax: {rate: 18, amount: 0}});
+check("each line q2(qty × rate): 1.5 × 333.33 = 499.995 → 500", feet.items.map((i) => i.amount), [500, 500, 500]);
+check("subtotal = Σ rounded lines (1500, not 1499.985)", feet.subtotal, 1500);
+check("tax on the rounded subtotal", feet.tax, {rate: 18, amount: 270});
+check("total = subtotal + tax", feet.total, 1770);
+check("half-up tie exact (1 × 1.005 → 1.01; float rounding gives 1.00)", recalcInvoice({...base(), items: [line(1, 1.005)]}).items[0].amount, 1.01);
+check("float product drift absent (3 × 10.1 → 30.3 exactly)", recalcInvoice({...base(), items: [line(3, 10.1)]}).items[0].amount, 30.3);
+check("tax tie half-up (0.10 × 5% = 0.005 → 0.01)", recalcInvoice({...base(), items: [line(1, 0.1)], tax: {rate: 5, amount: 0}}).tax!.amount, 0.01);
+check("tax rate q2'd first (18.005% → 18.01%)", recalcInvoice({...base(), items: [line(1, 10000)], tax: {rate: 18.005, amount: 0}}).tax!.amount, 1801);
+check("negative line ties away from zero (-1 × 0.125 → -0.13)", recalcInvoice({...base(), items: [line(-1, 0.125)]}).items[0].amount, -0.13);
+check("exponent repr (rate 1e-7 → 0)", recalcInvoice({...base(), items: [line(1, 1e-7)]}).items[0].amount, 0);
+check("large exponent repr (1e21 × 1)", recalcInvoice({...base(), items: [line(1, 1e21)]}).items[0].amount, 1e21);
+check("NaN / missing qty → 0 line", recalcInvoice({...base(), items: [line(NaN, 5), {description: "m", rate: 5, amount: 0} as never]}).subtotal, 0);
+check("crore-scale stays exact", recalcInvoice({...base(), items: [line(7, 1428571.43)], tax: {rate: 18, amount: 0}}).total, 11800000.01);
+
 // ── due gap ──
 check("gap 30 days", dueGapDays("2026-09-01", "2026-10-01"), 30);
 check("gap across DST-free UTC math", dueGapDays("2026-03-01", "2026-03-31"), 30);
