@@ -89,7 +89,7 @@ check("P3-14 failed plain-text turn offers Try again", /retryText: retryTextFor\
     && !/msg\.retryText|retryTurnBtn/.test(chat));
 const toastSrc = read("src/components/NotificationBanner/NotificationBanner.tsx");
 check("P3-15 identical toasts don't stack", /prev\.some\(\(t\) => t\.tone === item\.tone && t\.message === item\.message\)/.test(toastSrc));
-check("P3-15 no \"Please try again!\" copy", !/Please try again!/.test(read("src/contexts/MSNContext.tsx") + read("src/pages/Transactions/Transactions.tsx") + read("src/pages/Jobs/Jobs.tsx")));
+check("P3-15 no \"Please try again!\" copy", !/Please try again!/.test(read("src/contexts/MSNContext.tsx") + read("src/pages/Transactions/Transactions.tsx")));  // fkqi F39: pages/Jobs/Jobs.tsx (dead) deleted
 const tx = read("src/pages/Transactions/Transactions.tsx");
 check("P3-16 empty money tile note wraps", /holdings\.value === null \? style\.heroSubWrap/.test(tx));
 check("P3-17 no dev jargon in the category footnote", !/BE tagging pending/.test(tx));

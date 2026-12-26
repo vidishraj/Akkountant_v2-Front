@@ -78,45 +78,7 @@ export async function fetchCalendarTransactions(
 
 
 /**
- * Trigger async email scan — returns scan_id immediately.
- */
-export async function triggerEmailCheck(dateTo: string,
-                                        dateFrom: string,
-                                        clearCache = false): Promise<any> {
-    const options = clearCache ? withCacheCleared({dateTo, dateFrom}) : {params: {dateTo, dateFrom}};
-    return queueRequest(() => axios.get('/readEmails', options).then((res) => res));
-}
-
-/**
- * Poll email scan progress by scan_id.
- */
-export async function getEmailScanStatus(scanId: string): Promise<any> {
-    return axios.get('/readEmails/status', {params: {scan_id: scanId}}).then((res) => res.data);
-}
-
-/**
- * Trigger statement check for a date from and date to
- */
-export async function triggerStatementCheck(dateTo: string,
-                                            dateFrom: string,
-                                            clearCache = false): Promise<any> {
-    const options = clearCache ? withCacheCleared({dateTo, dateFrom}) : {params: {dateTo, dateFrom}};
-    return queueRequest(() => axios.get('/readStatements', options).then((res) => res));
-
-}
-
-/**
- * Fetch statement periods (coverage data) for the user, optionally filtered by bank.
- */
-export async function fetchStatementPeriods(bank?: string): Promise<any> {
-    const params = bank ? {bank} : {};
-    return queueRequest(() =>
-        axios.get('/statementPeriods', {params}).then((res) => res.data)
-    );
-}
-
-/**
- * Trigger statement check for a date from and date to
+ * Download a stored statement file (blob).
  */
 export async function downloadFile(fileId: string): Promise<any> {
     // ak-t7ax: ship the Firebase ID-token JWT (no raw-uid fallback since

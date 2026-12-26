@@ -10,7 +10,7 @@ import { isNonTerminalError, normalizeSseEvent } from "../utils/sseFrames.ts";
 export type AgentType = "investment" | "transaction" | "freelance" | "main";
 
 export interface AgentMessage {
-  role: "user" | "assistant" | "partial_assistant";
+  role: "user" | "assistant";
   content: string | object[];
   /** ak-wzyv: a user history turn that was sent with attachments. The BE
    *  keeps its attachment confirm gate closed while one is in the window,
@@ -25,7 +25,6 @@ export interface SSEEvent {
     | "confirm"
     | "done"
     | "error"
-    | "partial_assistant"
     | "conversation_id"
     | "file_attachment"
     | "outcome"
@@ -291,7 +290,6 @@ interface StreamCallbacks {
   // ak-bs32 F8: the caller aborted the turn (Stop). Terminal, like onDone /
   // onError; nothing else fires after it.
   onStopped?: () => void;
-  onPartialAssistant?: (content: object[]) => void;
   // Fires once per stream, BEFORE any other event, with the conversation id the
   // backend assigned (auto-create) or echoed (existing convo). FE uses this to
   // pin the id for subsequent turns + show the conversation in the history list.
@@ -357,20 +355,6 @@ export async function getConversation(
   const res = await authedFetch(`agent/conversations/${id}`);
   if (!res.ok) {
     throw new AgentApiError(res.status, `getConversation failed: ${res.status}`);
-  }
-  return res.json();
-}
-
-export async function createConversation(
-  agentType: AgentType,
-  title?: string
-): Promise<Conversation> {
-  const res = await authedFetch("agent/conversations", {
-    method: "POST",
-    body: JSON.stringify({ agent_type: agentType, ...(title ? { title } : {}) }),
-  });
-  if (!res.ok) {
-    throw new AgentApiError(res.status, `createConversation failed: ${res.status}`);
   }
   return res.json();
 }
@@ -578,11 +562,6 @@ export async function streamAgentChat(
                 ...(typeof event.revoked === "boolean" ? { revoked: event.revoked } : {}),
               });
             }
-            break;
-          case "partial_assistant":
-            callbacks.onPartialAssistant?.(
-              (event as unknown as { content: object[] }).content || []
-            );
             break;
           case "done":
             settle.done(event.mutations || []);

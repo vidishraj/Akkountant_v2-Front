@@ -1,7 +1,12 @@
 // Checks for AgentChat/consultStep.ts (ak-zc6n, BE ak-4lb5). No test runner:
 //   npx esbuild src/components/AgentChat/consultStep.check.ts --bundle --platform=node --format=esm \
 //     --outfile=node_modules/.cache/consultStep.check.mjs && node node_modules/.cache/consultStep.check.mjs
-import { consultStep, durationLabel, pageDataMutations, stepText } from "./consultStep.ts";
+import { consultStep, durationLabel, pageDataMutations } from "./consultStep.ts";
+
+// fkqi F39: stepText was unused in the app (deleted); the check keeps a local
+// formatter so "two consults stay two steps" still reads the label + note.
+type StepLike = string | { label: string; note?: string };
+const stepText = (s: StepLike): string => (typeof s === "string" ? s : s.note ? `${s.label} · ${s.note}` : s.label);
 import { confirmReasonNote } from "./confirmPreviewFormat.ts";
 
 let failures = 0;
@@ -43,7 +48,6 @@ check("no duration → label without it", consultStep(ev({ duration_ms: undefine
 // Two consults to the same agent are two steps (each is its own question).
 const steps = [consultStep(ev({})), consultStep(ev({ status: "timeout", duration_ms: 30000 }))];
 check("two consults to one agent stay two steps", steps.map(stepText), ["Consulted Transactions · 4.2s", "Consulted Transactions · 30.0s · timed out"]);
-check("legacy string step text unchanged", stepText("Fetching invoices"), "Fetching invoices");
 
 // BE ak-4lb5 addendum: a write after a consult always asks, with this reason.
 check("consult_in_turn → confirm-card note", confirmReasonNote("consult_in_turn")?.text, "This change follows data from another assistant. Check the details before applying.");

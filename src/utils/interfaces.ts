@@ -10,7 +10,6 @@ export interface DateRange {
 export interface Filter {
     bank?: string;
     details?: string;
-    tag?: string;
     dateRange?: DateRange;
 
     [key: string]: any;

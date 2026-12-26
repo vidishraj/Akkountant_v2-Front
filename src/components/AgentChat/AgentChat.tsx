@@ -430,8 +430,6 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
   const [activeConversationId, setActiveConversationId] = useState<number | null>(null);
   const [conversationsLoading, setConversationsLoading] = useState(false);
   const [conversationsError, setConversationsError] = useState<ConversationsErrorKind | null>(null);
-  // Store partial assistant content for conversation continuity after confirm
-  const partialAssistantRef = useRef<object[] | null>(null);
 
   const [pendingAttachments, setPendingAttachments] = useState<PendingAttachment[]>([]);
 
@@ -612,7 +610,6 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
     setConfirmQueue([]);  // ak-ds0q
     setProposals([]);
     setIngestNotices([]);
-    partialAssistantRef.current = null;
     setPendingAttachments([]);
     void refreshConversations(agentType);
   }, [agentType, refreshConversations]);
@@ -626,7 +623,6 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
     setConfirmQueue([]);  // ak-ds0q: cards belong to the conversation they came from
     setProposals([]);
     setIngestNotices([]);
-    partialAssistantRef.current = null;
     setPendingAttachments([]);
   }, [isLoading]);
 
@@ -644,7 +640,6 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
       setConfirmQueue([]);  // ak-ds0q: cards belong to the conversation they came from
       setProposals([]);
       setIngestNotices([]);
-      partialAssistantRef.current = null;
       setPendingAttachments([]);
       setConversationsError(null);
       try {
@@ -680,7 +675,6 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
         setConfirmQueue([]);  // ak-ds0q: cards belong to the conversation they came from
         setProposals([]);
         setIngestNotices([]);
-        partialAssistantRef.current = null;
         setPendingAttachments([]);
       }
       try {
@@ -905,15 +899,6 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
         { role: "user", content: messageText },
       ];
 
-      // If we have a partial assistant message from a confirm flow, include it
-      if (partialAssistantRef.current) {
-        // Insert partial_assistant before the latest user message
-        apiMessages.splice(apiMessages.length - 1, 0, {
-          role: "partial_assistant",
-          content: partialAssistantRef.current,
-        });
-        partialAssistantRef.current = null;
-      }
 
       // ak-zwp0 F7: what Try again resends if this turn fails.
       const failedTurn: FailedTurn = {
@@ -1056,9 +1041,6 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
             // Terminal for this id: never send it again (ak-2ye9 delta 5;
             // matters most when ak-u8c4 reports revoked:false).
             cancelledIdsRef.current.add(outcome.confirmId);
-          },
-          onPartialAssistant: (content) => {
-            partialAssistantRef.current = content;
           },
           onDone: (mutations) => {
             setActiveTool(null);

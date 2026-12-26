@@ -816,7 +816,6 @@ const Transactions = () => {
             Filter: {
                 bank: state.bank || undefined,
                 details: state.searchTerm || undefined,
-                tag: state.month || undefined,
                 // ak-f5vf: "all" → omit the clause (BE applies no source filter).
                 source: state.source && state.source !== "all" ? state.source : undefined,
                 dateRange: state.startDate || state.endDate

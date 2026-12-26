@@ -75,8 +75,3 @@ export function consultStep(e: ConsultEvent): StepItem {
     return {label, ok: false, note: STATUS_NOTE[status] ?? "didn't complete"};
 }
 
-/** Plain text of a step (for aria / masking). */
-export function stepText(s: Step): string {
-    if (typeof s === "string") return s;
-    return s.note ? `${s.label} · ${s.note}` : s.label;
-}
