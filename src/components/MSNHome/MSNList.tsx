@@ -439,12 +439,13 @@ const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey
                                         <span
                                             role="cell"
                                             className={`${style.num} ${style.wideOnly} ${style.warn}`}
-                                            data-tap-tip=""
-                                            title={unknownReason.note}
                                         >
-                                            {unknownReason.label}
+                                            {/* ak-xhhw review n2: only the text is a tip target; the rest of the cell still expands the row. */}
+                                            <span data-tap-tip="" title={unknownReason.note}>{unknownReason.label}</span>
                                         </span>
-                                        <span role="cell" className={`${style.num} ${style.muted}`} data-tap-tip="" title={unknownReason.label}>—</span>
+                                        <span role="cell" className={`${style.num} ${style.muted}`}>
+                                            <span data-tap-tip="" title={unknownReason.label}>—</span>
+                                        </span>
                                         <span role="cell" className={`${style.num} ${style.wideOnly} ${style.muted}`}>—</span>
                                         <span role="cell" className={`${style.num} ${style.muted}`}>—</span>
                                     </>

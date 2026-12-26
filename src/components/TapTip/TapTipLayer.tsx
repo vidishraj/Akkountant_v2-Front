@@ -1,10 +1,10 @@
 import React, {useEffect, useLayoutEffect, useRef, useState} from "react";
 import styles from "./TapTip.module.scss";
-import {placeTapTip, TAP_TIP_ATTR, tapTipText} from "./tapTip.ts";
+import {makeTapTipClick, placeTapTip} from "./tapTip.ts";
 
 /**
  * ak-xhhw (cgxj P3-B B1): app-wide tap equivalent for hover-only `title=`
- * info. On a touch screen, a tap on an element marked `data-tap-tip` shows
+ * info. A finger tap (per event, review n3) on an element marked `data-tap-tip` shows
  * its text in a bubble (and does not reach the element's ancestors, so a
  * tag inside an expandable row shows its note instead of toggling the row).
  * The next tap anywhere, a scroll, a resize, Escape or 6s closes it. Mouse
@@ -20,9 +20,6 @@ interface Tip {
     target: Element;
 }
 
-const isTouch = (): boolean =>
-    typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
-
 const TapTipLayer: React.FC = () => {
     const [tip, setTip] = useState<Tip | null>(null);
     const [pos, setPos] = useState<{left: number; top: number} | null>(null);
@@ -31,20 +28,25 @@ const TapTipLayer: React.FC = () => {
     tipRef.current = tip;
 
     useEffect(() => {
-        const onClick = (e: MouseEvent) => {
-            if (!isTouch()) return;
-            const el = (e.target as Element | null)?.closest?.(`[${TAP_TIP_ATTR}]`);
-            const open = tipRef.current;
-            if (!el) {
-                if (open) setTip(null);
-                return;
-            }
-            const text = tapTipText(el);
-            if (!text) return;
-            e.stopPropagation();
-            e.preventDefault();
-            setTip(open && open.target === el ? null : {text, target: el});
+        let lastPointer: string | undefined;
+        const onPointerDown = (e: PointerEvent) => {
+            lastPointer = e.pointerType;
         };
+        const handle = makeTapTipClick<Element>({
+            lastPointerType: () => lastPointer,
+            isOpen: () => !!tipRef.current,
+            show: (text, el) => {
+                const open = tipRef.current;
+                setTip(open && open.target === el ? null : {text, target: el});
+            },
+            close: () => setTip(null),
+        });
+        const onClick = (e: MouseEvent) => handle({
+            target: e.target as Element | null,
+            pointerType: (e as PointerEvent).pointerType,
+            stopPropagation: () => e.stopPropagation(),
+            preventDefault: () => e.preventDefault(),
+        });
         const close = () => {
             if (tipRef.current) setTip(null);
         };
@@ -53,11 +55,13 @@ const TapTipLayer: React.FC = () => {
         };
         // Capture: runs before React's root listeners, so stopPropagation
         // keeps the tap from the row/button the tip element sits in.
+        document.addEventListener("pointerdown", onPointerDown, true);
         document.addEventListener("click", onClick, true);
         window.addEventListener("scroll", close, {capture: true, passive: true});
         window.addEventListener("resize", close);
         document.addEventListener("keydown", onKey);
         return () => {
+            document.removeEventListener("pointerdown", onPointerDown, true);
             document.removeEventListener("click", onClick, true);
             window.removeEventListener("scroll", close, {capture: true});
             window.removeEventListener("resize", close);

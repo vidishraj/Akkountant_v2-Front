@@ -4,7 +4,7 @@
 //     --outfile=/tmp/tapTip.check.mjs && node /tmp/tapTip.check.mjs
 // Run from the repo root.
 import {readFileSync} from "node:fs";
-import {placeTapTip, tapTipText, TIP_GAP, TIP_MARGIN} from "./tapTip.ts";
+import {makeTapTipClick, placeTapTip, tapTipText, TIP_GAP, TIP_MARGIN} from "./tapTip.ts";
 
 let failures = 0;
 const check = (label: string, ok: boolean, detail = ""): void => {
@@ -33,11 +33,46 @@ check("place: clamped inside the right edge", p3.left === 390 - TIP_MARGIN - 200
 const p4 = placeTapTip({left: 0, top: 100, width: 16, height: 16}, tip, vp);
 check("place: clamped inside the left edge", p4.left === TIP_MARGIN, JSON.stringify(p4));
 
+// ── behaviour: the click handler (review n1/n3, per-tap pointer type) ──
+type El = {getAttribute(n: string): string | null};
+const run = (pointerType: string | undefined, onTag: boolean, opts: {last?: string; open?: boolean} = {}) => {
+    const tag: El = attrs({"data-tap-tip": "", title: "note"});
+    const r = {shown: "", closed: false, stopped: false, prevented: false};
+    const h = makeTapTipClick<El>({
+        lastPointerType: () => opts.last,
+        isOpen: () => !!opts.open,
+        show: (t) => { r.shown = t; },
+        close: () => { r.closed = true; },
+    });
+    h({
+        target: {closest: () => (onTag ? tag : null)},
+        pointerType,
+        stopPropagation: () => { r.stopped = true; },
+        preventDefault: () => { r.prevented = true; },
+    });
+    return r;
+};
+const mouse = run("mouse", true);
+check("mouse click on a tag is NOT swallowed (reaches the row/button, no bubble)", !mouse.stopped && !mouse.prevented && mouse.shown === "");
+const finger = run("touch", true);
+check("finger tap on a tag shows the tip and is consumed", finger.shown === "note" && finger.stopped && finger.prevented);
+const pen = run("pen", true);
+check("pen (hovers) keeps the native tooltip", !pen.stopped && pen.shown === "");
+const kbd = run("", true);
+check("keyboard click (no pointer) is not swallowed", !kbd.stopped && kbd.shown === "");
+const legacyTouch = run(undefined, true, {last: "touch"});
+check("non-PointerEvent click falls back to the last pointerdown (touch)", legacyTouch.shown === "note" && legacyTouch.stopped);
+const legacyMouse = run(undefined, true, {last: "mouse"});
+check("non-PointerEvent click falls back to the last pointerdown (mouse)", !legacyMouse.stopped);
+const away = run("touch", false, {open: true});
+check("finger tap elsewhere closes an open tip and is not swallowed", away.closed && !away.stopped);
+
 // ── wiring ──
 const layer = read("src/components/TapTip/TapTipLayer.tsx");
-check("layer: touch only", layer.includes('matchMedia?.("(pointer: coarse)")'));
+check("layer: no device-level pointer:coarse gate (decided per tap)", !layer.includes("(pointer: coarse)") && layer.includes("makeTapTipClick"));
+check("layer: tracks pointerdown type for the fallback", layer.includes('document.addEventListener("pointerdown", onPointerDown, true)'));
 check("layer: capture-phase click so the row/button under it is not toggled",
-    layer.includes('document.addEventListener("click", onClick, true)') && layer.includes("e.stopPropagation()"));
+    layer.includes('document.addEventListener("click", onClick, true)') && layer.includes("stopPropagation: () => e.stopPropagation()"));
 check("layer: announced to screen readers", layer.includes('role="status"'));
 check("main mounts the layer once", (read("src/main.tsx").match(/<TapTipLayer\/>/g) ?? []).length === 1);
 
@@ -63,6 +98,8 @@ check("MSNList: T+1 tag tappable", tagged(msn, "title={`${formatQuantity(buyQuan
 check("MSNList: sources-disagree icon tappable", tagged(msn, 'title="Sources disagree'));
 check("MSNList: stale chip tappable", tagged(msn, "title={staleNote(staleInfo.priceAsOf)}"));
 check("MSNList: unpriced reason tappable", tagged(msn, "title={unknownReason.note}") && tagged(msn, "title={unknownReason.label}"));
+check("MSNList: unpriced cells themselves are not tip targets (rest of the cell expands the row)",
+    !/role="cell"[^>]*data-tap-tip/.test(msn));
 check("Jobs: no-run strip days tappable (run days are buttons that open the day)", tagged(jobs, "title={`${label}: no runs`}"));
 
 const homeCss = read("src/pages/Home/Home.module.scss");

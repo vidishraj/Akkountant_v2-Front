@@ -41,3 +41,50 @@ export function placeTapTip(
     const top = fitsBelow || above < TIP_MARGIN ? below : above;
     return {left, top};
 }
+
+/**
+ * Review n3: decide per tap from the event's own pointer, not the device's
+ * primary pointer, so a mouse on a tablet is never swallowed and a finger on
+ * a touch laptop gets the tip. `click` is a PointerEvent in current browsers;
+ * where it is not, the last pointerdown's type stands in. Keyboard clicks
+ * (no pointer) and pens (they hover) keep the native behaviour.
+ */
+export const isTouchTap = (pointerType: string | undefined): boolean => pointerType === "touch";
+
+interface TipTarget {
+    getAttribute(name: string): string | null;
+}
+
+export interface TapClick {
+    target: {closest?: (sel: string) => TipTarget | null} | null;
+    pointerType?: string;
+    stopPropagation(): void;
+    preventDefault(): void;
+}
+
+/**
+ * The layer's click handler, DOM-free so the check can drive it.
+ * show(text, el) opens/toggles, close() closes; isOpen() tells whether a tip
+ * is up; lastPointerType() is the fallback for non-PointerEvent clicks.
+ */
+export function makeTapTipClick<T extends TipTarget>(opts: {
+    lastPointerType: () => string | undefined;
+    isOpen: () => boolean;
+    show: (text: string, el: T) => void;
+    close: () => void;
+}): (e: TapClick) => void {
+    return (e) => {
+        const type = e.pointerType || opts.lastPointerType();
+        if (!isTouchTap(type)) return;
+        const el = e.target?.closest?.(`[${TAP_TIP_ATTR}]`) as T | null | undefined;
+        if (!el) {
+            if (opts.isOpen()) opts.close();
+            return;
+        }
+        const text = tapTipText(el);
+        if (!text) return;
+        e.stopPropagation();
+        e.preventDefault();
+        opts.show(text, el);
+    };
+}
