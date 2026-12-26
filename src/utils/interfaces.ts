@@ -305,10 +305,8 @@ export interface MSNListResponse {
     // policy — see the `buyPrice` policy-chain comment above for the full
     // three-anchor history). BE uses this to compute the row-level
     // `invested` / `unrealized_pnl` / `current_value` / `day_change_amount`
-    // folded values. Pre-2026-09-11 this was cross-check-only;
-    // `getCostBasisDivergence` still surfaces the delta vs `buyPrice` as a
-    // visible hint on rows where broker and statement diverge (informational
-    // only — doesn't feed math).
+    // folded values. Pre-2026-09-11 this was cross-check-only (ak-ck2 removed
+    // the FE's divergence-vs-buyPrice hint).
     average_price?: number;
     // Broker's own price. DO NOT RENDER — the live NSE feed (`info.lastPrice`) remains
     // the pricing source; this exists purely for backend-side comparison until the

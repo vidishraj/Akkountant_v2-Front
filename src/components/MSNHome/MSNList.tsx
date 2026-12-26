@@ -5,7 +5,6 @@ import {useMSNContext} from "../../contexts/MSNContext.tsx";
 import {
     formatCurrency,
     formatQuantity,
-    getCostBasisDivergence,
     getDayChange,
     getPendingValue,
     getPledgeInfo,
@@ -17,7 +16,6 @@ import {
     getT1Quantity,
     getTotalQuantity,
     isDayChangeKnown,
-    type CostBasisDivergence,
     type DayChange,
     type PledgeInfo,
     getRowStale,
@@ -95,7 +93,6 @@ interface ComputedStock {
     /** ak-o8p5: the row's day-change ₹ / % / direction from one source. */
     dayDisplay: RowDayChangeDisplay;
     pledge: PledgeInfo | null;
-    costBasisDivergence: CostBasisDivergence | null;
 }
 
 /**
@@ -185,7 +182,6 @@ const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey
             // ak-o8p5: ONE source for the row's ₹, % and colour.
             const dayDisplay = getRowDayChangeDisplay(stock, pChange);
             const pledge = getPledgeInfo(stock);
-            const costBasisDivergence = getCostBasisDivergence(stock);
 
             return {
                 stock,
@@ -209,7 +205,6 @@ const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey
                 rowDayChangeAmount,
                 dayDisplay,
                 pledge,
-                costBasisDivergence,
             };
         });
     }, [list, state.selectedCard]);
@@ -485,7 +480,6 @@ const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey
                                     details={stock}
                                     displayName={buyCode}
                                     pledge={item.pledge}
-                                    costBasisDivergence={item.costBasisDivergence}
                                     onAsk={() => onAsk(buyCode)}
                                     onDelete={onDelete ? () => onDelete(stock, buyCode) : undefined}
                                     deleteBusy={deletingKey === rowKey}

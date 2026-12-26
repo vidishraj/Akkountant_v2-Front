@@ -15,7 +15,6 @@ import {
     unpricedReason,
     npsWeekChange,
     toUnits,
-    type CostBasisDivergence,
     type PledgeInfo,
 } from "../../utils/holdings.ts";
 import {staleNote} from "../../utils/portfolioTotals.ts";
@@ -32,7 +31,6 @@ interface MSNDetailsProps {
     /** Name as shown on the table row (scheme name for MF/NPS). */
     displayName: string;
     pledge?: PledgeInfo | null;
-    costBasisDivergence?: CostBasisDivergence | null;
     onAsk?: () => void;
     /** ak-b9xp: row "Delete…" (preview → type-DELETE dialog in MSNHome). */
     onDelete?: () => void;
@@ -79,7 +77,7 @@ export interface Transaction {
  * `getRowCurrentValue` / `getRowInvested` / `getRowUnrealizedPnL` /
  * `getT1Quantity`, preserving Overseer's reconcile invariant.
  */
-const MSNDetails: React.FC<MSNDetailsProps> = ({details, displayName, pledge, costBasisDivergence, onAsk, onDelete, deleteBusy, kiteUnverifiable, onDeleteUnchecked}) => {
+const MSNDetails: React.FC<MSNDetailsProps> = ({details, displayName, pledge, onAsk, onDelete, deleteBusy, kiteUnverifiable, onDeleteUnchecked}) => {
     const {state, fetchTransactions, getServiceType, getContextKey} = useMSNContext();
     const isMfOrNps = state.selectedCard.mf || state.selectedCard.nps;
     const [activeTab, setActiveTab] = useState<number>(0);
@@ -237,19 +235,9 @@ const MSNDetails: React.FC<MSNDetailsProps> = ({details, displayName, pledge, co
             text: `${formatQuantity(toUnits(details.buyQuant))} settled · ${formatQuantity(t1)} pending (T+1) · included in the figures above.`,
         });
     }
-    if (costBasisDivergence) {
-        // ak-amhf: neutral wording. For Kite-synced rows the BE values the
-        // holding at Kite's average_price (StocksService Path A), so calling
-        // the recorded price "our basis used for all P&L" would be untrue.
-        notes.push({
-            icon: "ph-info",
-            tone: "muted",
-            text:
-                `Broker average is ₹${formatCurrency(costBasisDivergence.broker)} ` +
-                `(${costBasisDivergence.percent >= 0 ? "+" : "−"}${Math.abs(costBasisDivergence.percent).toFixed(2)}% ` +
-                `vs the recorded buy price ₹${formatCurrency(costBasisDivergence.ours)}). Informational cross-check.`,
-        });
-    }
+    // ak-ck2: no broker-vs-recorded basis note. Kite's average_price is the
+    // canonical basis (Overseer 2026-09-04) and a sync flattens the recorded
+    // price to it, so the gap was only ever a transient pre-sync artefact.
     if (pledge && (pledge.pledged > 0 || pledge.authorised > 0)) {
         const parts: string[] = [];
         if (pledge.pledged > 0) parts.push(`${formatQuantity(pledge.pledged)} pledged`);

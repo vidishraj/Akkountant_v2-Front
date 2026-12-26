@@ -30,17 +30,13 @@
 //  3. Broker's `average_price` is now AUTHORITATIVE for KITE-ENRICHED stock
 //     cost basis (post-2026-09-11 ak-yz9c). `buyPrice` remains DB-
 //     authoritative for the statement pipeline but is display-advisory on
-//     the Kite view. `getCostBasisDivergence` still surfaces the delta as a
-//     cross-check hint on rows where broker and statement diverge —
-//     informational, does not feed any math. BE-side verification of Kite's
+//     the Kite view. (ak-ck2 removed the broker-vs-statement divergence
+//     hint: under flatten-on-sync the gap is transient.) BE-side verification of Kite's
 //     blended-avg semantic (Kite docs + T+2 empirical) recorded in
 //     `Akkountant-v2/tests/test_kite_holdings_fields.py` module docstring;
 //     see there for the authority citation.
 import {MSNListResponse} from "./interfaces.ts";
 import {isMoneyMasked, MONEY_DIGITS_MASK} from "../components/WealthDigest/formatters.ts";
-
-/** Broker average-price divergence (fraction) at/above which we surface a cross-check hint. */
-export const COST_BASIS_DIVERGENCE_THRESHOLD_PCT = 1;
 
 const toFiniteNumber = (value: unknown): number => {
     const parsed = typeof value === "number" ? value : Number(value);
@@ -425,35 +421,6 @@ export const getPledgeInfo = (row: MSNListResponse): PledgeInfo | null => {
     const authorised = Math.max(0, toFiniteNumber(row?.authorised_quantity));
     if (pledged <= 0 && authorised <= 0) return null;
     return {pledged, authorised};
-};
-
-export interface CostBasisDivergence {
-    /** DB-truthed statement-derived cost basis (display-advisory post-2026-09-11). */
-    ours: number;
-    /** Broker (Kite) average price — authoritative for Kite-view P&L post-2026-09-11. */
-    broker: number;
-    /** broker - ours, in ₹. */
-    difference: number;
-    /** Divergence relative to the statement basis, in %. */
-    percent: number;
-}
-
-/**
- * Informational cross-check between the statement-derived cost basis and Kite's
- * broker average. Returns null unless both are usable and they diverge by more
- * than the threshold. Post-2026-09-11 (ak-yz9c), Kite avg is authoritative — this
- * helper still surfaces the delta as a visible hint on rows where broker and
- * statement diverge (typically after corporate actions), but the delta is
- * informational only and doesn't feed any math.
- */
-export const getCostBasisDivergence = (row: MSNListResponse): CostBasisDivergence | null => {
-    const ours = toFiniteNumber(row?.buyPrice);
-    const broker = toFiniteNumber(row?.average_price);
-    if (ours <= 0 || broker <= 0) return null;
-    const difference = broker - ours;
-    const percent = (difference / ours) * 100;
-    if (Math.abs(percent) <= COST_BASIS_DIVERGENCE_THRESHOLD_PCT) return null;
-    return {ours, broker, difference, percent};
 };
 
 /** ak-owvz: null / undefined / non-numeric → "—" (never throws, never "0"). */

@@ -4,11 +4,11 @@
 //     npm run check:holdings
 // It is bundled with esbuild and executed by node; a non-zero exit means a broken
 // invariant. Keep it dependency-free so it stays runnable.
+import {readFileSync} from "node:fs";
 import {
     formatQuantity,
     formatUnits,
     toUnits,
-    getCostBasisDivergence,
     getDayChange,
     getPendingValue,
     getPledgeInfo,
@@ -304,17 +304,15 @@ check(
 );
 check("explicit zeros -> nothing to show", getPledgeInfo(row({collateral_quantity: 0, authorised_quantity: 0})), null);
 
-// --- cost-basis cross-check ---------------------------------------------------
-check("no broker average -> no hint", getCostBasisDivergence(row()), null);
-check("divergence within threshold -> no hint", getCostBasisDivergence(row({average_price: 2380.15 * 1.005})), null);
-const divergence = getCostBasisDivergence(row({average_price: 2380.15 * 1.05}));
-check("5% divergence surfaced", divergence && Math.round(divergence.percent * 100) / 100, 5);
-check(
-    "broker below our basis keeps a negative sign",
-    (getCostBasisDivergence(row({average_price: 2000}))?.difference ?? 0) < 0,
-    true,
-);
-check("zero cost basis -> no hint", getCostBasisDivergence(row({buyPrice: 0, average_price: 2000})), null);
+// --- ak-ck2: the cost-basis divergence hint is gone (Kite average_price is canonical) ---
+{
+    const src = ["src/utils/holdings.ts", "src/components/MSNHome/MSNList.tsx", "src/components/MSNHome/MSNDetails.tsx"]
+        .map((f) => readFileSync(f, "utf8")).join("\n");
+    check("no getCostBasisDivergence / CostBasisDivergence left in holdings, MSNList, MSNDetails",
+        /getCostBasisDivergence|CostBasisDivergence|COST_BASIS_DIVERGENCE/.test(src), false);
+    check("MSNDetails no longer renders the 'Broker average is' note",
+        readFileSync("src/components/MSNHome/MSNDetails.tsx", "utf8").includes("Broker average is"), false);
+}
 
 // --- formatting ---------------------------------------------------------------
 check("whole quantities render without decimals", formatQuantity(150), "150");
