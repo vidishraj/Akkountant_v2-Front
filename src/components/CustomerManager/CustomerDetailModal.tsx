@@ -427,7 +427,20 @@ const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({ customer, ope
                                     srcDoc={withEmailBodyCsp(emailBodyHtml)}
                                     className={styles.emailIframe}
                                     sandbox={EMAIL_IFRAME_SANDBOX}
-                                    onLoad={(e) => hardenEmailLinks(e.currentTarget)}
+                                    onLoad={(e) => {
+                                        hardenEmailLinks(e.currentTarget);
+                                        // Keys inside the body don't reach the page's Esc
+                                        // handler either; the frame is same-origin (no
+                                        // scripts), so listen on its document. Each load is
+                                        // a new document, so this never stacks.
+                                        e.currentTarget.contentDocument?.addEventListener('keydown', (ev) => {
+                                            if (ev.key !== 'Escape') return;
+                                            ev.preventDefault();
+                                            setViewingEmail(null);
+                                            setEmailBodyHtml(null);
+                                            setEmailBodyText(null);
+                                        });
+                                    }}
                                     title="Email content"
                                 />
                             ) : emailBodyText ? (

@@ -66,6 +66,8 @@ check("m1: sentinel is tab-focusable and comes after the iframe", (() => {
     const i = cdm.indexOf('title="Email content"'), j = cdm.indexOf("styles.focusSentinel");
     return i > 0 && j > i && /tabIndex=\{0\}\s*className=\{styles\.focusSentinel\}/.test(cdm);
 })(), true);
+check("Esc with focus inside the email body closes the viewer (listener on the frame's document)",
+    /contentDocument\?\.addEventListener\('keydown', \(ev\) => \{\s*if \(ev\.key !== 'Escape'\) return;\s*ev\.preventDefault\(\);\s*setViewingEmail\(null\);/.test(cdm), true);
 
 // ── review m2: typed X/Y obey the drag bounds ──
 check("m2: text x clamps to 2..W-10, y to 2..H-5 (A4)", [clampTextPos(-5, -5, A4_MM), clampTextPos(500, 500, A4_MM), clampTextPos(50, 60, A4_MM)], [{x: 2, y: 2}, {x: 200, y: 292}, {x: 50, y: 60}]);
