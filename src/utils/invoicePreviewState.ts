@@ -67,11 +67,20 @@ export type PreviewView =
     | {kind: "empty"}
     | {kind: "issues"; issues: string[]}
     | {kind: "unavailable"}
-    | {kind: "preview"; invoice: InvoiceData; staleIssues: string[]};
+    /** staleIssues: the form moved on and fails validation (preview is old).
+     *  savedIssues: list Preview of a saved invoice today's validator rejects. */
+    | {kind: "preview"; invoice: InvoiceData; staleIssues: string[]; savedIssues: string[]};
 
 /** What to render. `isNew`: a blank new invoice (not edit, not duplicate). */
 export function previewView(s: PreviewState, isNew: boolean): PreviewView {
-    if (s.snapshot) return {kind: "preview", invoice: s.snapshot, staleIssues: s.current ? [] : s.issues};
+    if (s.snapshot) {
+        return {
+            kind: "preview",
+            invoice: s.snapshot,
+            staleIssues: s.current ? [] : s.issues,
+            savedIssues: s.current && s.followDraft ? s.issues : [],
+        };
+    }
     if (s.loading) return {kind: "loading"};
     if (isNew) return {kind: "empty"};
     return s.issues.length ? {kind: "issues", issues: s.issues} : {kind: "unavailable"};

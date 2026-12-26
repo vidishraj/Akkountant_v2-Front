@@ -16,7 +16,7 @@ interface InvoicePDFPreviewProps {
 }
 
 const InvoicePDFPreview = ({invoiceData: savedInvoice, view: viewProp, onBackToEditing}: InvoicePDFPreviewProps) => {
-    const view: PreviewView = viewProp ?? (savedInvoice ? {kind: 'preview', invoice: savedInvoice, staleIssues: []} : {kind: 'empty'});
+    const view: PreviewView = viewProp ?? (savedInvoice ? {kind: 'preview', invoice: savedInvoice, staleIssues: [], savedIssues: []} : {kind: 'empty'});
     const invoiceData = view.kind === 'preview' ? view.invoice : null;
     const [loading, setLoading] = useState(false);
     const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -40,6 +40,7 @@ const InvoicePDFPreview = ({invoiceData: savedInvoice, view: viewProp, onBackToE
     }, []);
 
     const handleDownloadPDF = async () => {
+        if (view.kind === 'preview' && view.staleIssues.length > 0) return;
         if (!invoiceData) {
             setPayload({
                 type: 'error',
@@ -155,6 +156,10 @@ const InvoicePDFPreview = ({invoiceData: savedInvoice, view: viewProp, onBackToE
     // ak-ds0q review M2: the shared formatter (one symbol map, per-currency grouping).
     const total = formatMoney(invoiceData.total, invoiceData.currency);
     const staleIssues = view.kind === 'preview' ? view.staleIssues : [];
+    const savedIssues = view.kind === 'preview' ? view.savedIssues : [];
+    // ak-38wg review m5: an out-of-date preview is the last VALID draft, which
+    // can carry superseded amounts, so it can't be downloaded.
+    const staleReason = staleIssues.length > 0 ? 'Download is off while the preview is out of date. Fix the issues in Invoice details first.' : undefined;
 
     return (
         <>
@@ -178,10 +183,16 @@ const InvoicePDFPreview = ({invoiceData: savedInvoice, view: viewProp, onBackToE
                     <span className={styles.pdfKey}>Client</span><span>{invoiceData.to.company || invoiceData.to.name || '—'}</span>
                     <span className={styles.pdfKey}>Total</span><span>{total}</span>
                 </div>
-                <button type="button" className={`btn btn-primary ${styles.btn125}`} onClick={handleDownloadPDF} disabled={loading}>
+                <button type="button" className={`btn btn-primary ${styles.btn125}`} onClick={handleDownloadPDF} disabled={loading || !!staleReason} title={staleReason} aria-describedby={staleReason ? 'pdf-download-off' : undefined}>
                     <i className="ph ph-download-simple" aria-hidden/>
                     {loading ? 'Working…' : 'Download PDF'}
                 </button>
+                {staleReason && <span id="pdf-download-off" className={styles.subLabel}>{staleReason}</span>}
+                {savedIssues.length > 0 && (
+                    <span className={styles.subLabel} role="note">
+                        This saved invoice has {issueCount(savedIssues.length)} to fix the next time you edit it.
+                    </span>
+                )}
                 {backButton}
                 <span className={styles.subLabel}>The downloaded PDF is full A4 quality; use browser zoom to resize the preview.</span>
             </aside>

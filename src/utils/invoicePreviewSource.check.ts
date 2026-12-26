@@ -31,7 +31,7 @@ const bad = (d: InvoiceData, errors: string[]): DraftUpdate => ({valid: null, dr
 const run = (s: PreviewState, ...es: PreviewEvent[]): PreviewState => es.reduce(previewReducer, s);
 const kind = (s: PreviewState, isNew: boolean) => {
     const v = previewView(s, isNew);
-    return v.kind === "preview" ? {kind: v.kind, project: v.invoice.projectName, stale: v.staleIssues} : v;
+    return v.kind === "preview" ? {kind: v.kind, project: v.invoice.projectName, stale: v.staleIssues, ...(v.savedIssues.length ? {saved: v.savedIssues} : {})} : v;
 };
 
 // (c) new invoice
@@ -56,9 +56,17 @@ check("duplicate with issues → issues list, not 'No invoice yet'", kind(run(fr
 // List Preview: the saved invoice shows even if today's validator rejects it
 const listPreview = initialPreviewState(true, true);
 const shown = run(listPreview, {type: "loaded", update: bad(inv("Old saved"), ["Select a customer"])});
-check("list Preview: saved invoice shown even when invalid today, no out-of-date banner", kind(shown, false), {kind: "preview", project: "Old saved", stale: []});
-check("list Preview: a late re-validation (seller profile) still follows the saved copy", kind(run(shown, {type: "draft", update: bad(inv("Old saved (stamped)"), ["Select a customer"])}), false), {kind: "preview", project: "Old saved (stamped)", stale: []});
+check("list Preview: saved invoice shown even when invalid today, no out-of-date banner (n5: quiet saved-issues note)", kind(shown, false), {kind: "preview", project: "Old saved", stale: [], saved: ["Select a customer"]});
+check("list Preview of a valid saved invoice: no note", kind(run(listPreview, {type: "loaded", update: ok(inv("Good"))}), false), {kind: "preview", project: "Good", stale: []});
+// Review n4: interim drafts while the invoice loads are ignored, VALID or not
+// and in list-Preview follow mode too (else a blank PDF flashes first).
+check("n4: list Preview loading ignores an interim invalid draft", kind(run(listPreview, {type: "draft", update: bad(inv(""), ["Select a customer"])}), false), {kind: "loading"});
+check("n4: list Preview loading ignores an interim VALID draft", kind(run(listPreview, {type: "draft", update: ok(inv("Interim"))}), false), {kind: "loading"});
+check("n4: Edit loading ignores an interim VALID draft", kind(run(editing, {type: "draft", update: ok(inv("Interim"))}), false), {kind: "loading"});
+check("n4: the load result wins over interim drafts", kind(run(listPreview, {type: "draft", update: ok(inv("Interim"))}, {type: "loaded", update: ok(inv("Saved"))}), false), {kind: "preview", project: "Saved", stale: []});
+check("list Preview: a late re-validation (seller profile) still follows the saved copy", kind(run(shown, {type: "draft", update: bad(inv("Old saved (stamped)"), ["Select a customer"])}), false), {kind: "preview", project: "Old saved (stamped)", stale: [], saved: ["Select a customer"]});
 const thenEdited = run(shown, {type: "formOpened"}, {type: "draft", update: bad(inv("Typed"), ["Select a customer", "Project name is required"])});
+check("after Back to editing the saved-issues note gives way to normal rules", kind(run(shown, {type: "formOpened"}), false), {kind: "preview", project: "Old saved", stale: []});
 check("list Preview → Back to editing → edits: normal rules (kept + flagged)", kind(thenEdited, false), {kind: "preview", project: "Old saved", stale: ["Select a customer", "Project name is required"]});
 check("reset (another invoice) starts over", kind(run(typo, {type: "reset", editing: true, fromPreview: false}), false), {kind: "loading"});
 
@@ -69,6 +77,8 @@ check("a stale load (moved to another invoice) is ignored", /if \(invoiceId === 
 check("the form reports its edit load, success and failure", /onEditLoad\?\.\(invoiceId, updateFormData\(invoice\)\);/.test(form) && /catch \{\s*onEditLoad\?\.\(invoiceId, null\);/.test(form), true);
 check("the form hands up every draft with its errors", /onInvoiceDataChange\(recalculated, update\)/.test(form) && /onInvoiceDataChange\(null, update\)/.test(form), true);
 const pdf = readFileSync("src/components/InvoiceCreator/InvoicePDFPreview.tsx", "utf8");
+check("m5: Download is disabled while the preview is out of date, with the reason", /disabled=\{loading \|\| !!staleReason\} title=\{staleReason\} aria-describedby=\{staleReason \? 'pdf-download-off' : undefined\}/.test(pdf) && /const staleReason = staleIssues\.length > 0 \?/.test(pdf) && /if \(view\.kind === 'preview' && view\.staleIssues\.length > 0\) return;/.test(pdf), true);
+check("n5: list Preview notes a saved invoice's issues quietly", pdf.includes("This saved invoice has {issueCount(savedIssues.length)} to fix the next time you edit it."), true);
 check("preview renders the banner, issues list, loading and new-invoice prompt", ["Preview is out of date: {issueCount(staleIssues.length)}", "This invoice has {issueCount(view.issues.length)} to fix before it can be previewed", "Loading invoice…", "No invoice to preview yet"].every((t) => pdf.includes(t)), true);
 
 if (failures > 0) {
