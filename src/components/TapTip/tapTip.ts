@@ -46,10 +46,13 @@ export function placeTapTip(
  * Review n3: decide per tap from the event's own pointer, not the device's
  * primary pointer, so a mouse on a tablet is never swallowed and a finger on
  * a touch laptop gets the tip. `click` is a PointerEvent in current browsers;
- * where it is not, the last pointerdown's type stands in. Keyboard clicks
- * (no pointer) and pens (they hover) keep the native behaviour.
+ * where it is not (pointerType undefined), the last pointerdown's type stands
+ * in. A keyboard click reports "" and keeps the native behaviour, even after
+ * an earlier finger tap. Pens count as touch: iPadOS shows no title tooltip
+ * for them either.
  */
-export const isTouchTap = (pointerType: string | undefined): boolean => pointerType === "touch";
+export const isTouchTap = (pointerType: string | undefined): boolean =>
+    pointerType === "touch" || pointerType === "pen";
 
 interface TipTarget {
     getAttribute(name: string): string | null;
@@ -74,7 +77,7 @@ export function makeTapTipClick<T extends TipTarget>(opts: {
     close: () => void;
 }): (e: TapClick) => void {
     return (e) => {
-        const type = e.pointerType || opts.lastPointerType();
+        const type = e.pointerType ?? opts.lastPointerType();
         if (!isTouchTap(type)) return;
         const el = e.target?.closest?.(`[${TAP_TIP_ATTR}]`) as T | null | undefined;
         if (!el) {

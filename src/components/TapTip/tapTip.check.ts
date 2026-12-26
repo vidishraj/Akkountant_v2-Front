@@ -57,9 +57,11 @@ check("mouse click on a tag is NOT swallowed (reaches the row/button, no bubble)
 const finger = run("touch", true);
 check("finger tap on a tag shows the tip and is consumed", finger.shown === "note" && finger.stopped && finger.prevented);
 const pen = run("pen", true);
-check("pen (hovers) keeps the native tooltip", !pen.stopped && pen.shown === "");
+check("pen tap shows the tip (iPadOS shows no title tooltip for pens)", pen.shown === "note" && pen.stopped);
 const kbd = run("", true);
 check("keyboard click (no pointer) is not swallowed", !kbd.stopped && kbd.shown === "");
+const kbdAfterTouch = run("", true, {last: "touch"});
+check("keyboard click after an earlier finger tap is still not swallowed", !kbdAfterTouch.stopped && kbdAfterTouch.shown === "");
 const legacyTouch = run(undefined, true, {last: "touch"});
 check("non-PointerEvent click falls back to the last pointerdown (touch)", legacyTouch.shown === "note" && legacyTouch.stopped);
 const legacyMouse = run(undefined, true, {last: "mouse"});
