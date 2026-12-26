@@ -4,14 +4,20 @@ import {generateInvoicePDFLocal} from '../../services/freelanceService';
 import {useMessage} from '../../contexts/MessageContext';
 import styles from './InvoiceForm.module.scss';
 import {formatMoney} from '../../utils/currencySymbol';
+import {issueCount, type PreviewView} from '../../utils/invoicePreviewState';
 
 interface InvoicePDFPreviewProps {
-    invoiceData: InvoiceData | null;
+    /** A saved invoice to show (dashboard). Create passes `view` instead. */
+    invoiceData?: InvoiceData | null;
+    /** ak-38wg: Create › PDF preview state (see utils/invoicePreviewState). */
+    view?: PreviewView;
     /** ak-0und: "Back to editing" in the PDF Controls aside (Create only). */
     onBackToEditing?: () => void;
 }
 
-const InvoicePDFPreview = ({invoiceData, onBackToEditing}: InvoicePDFPreviewProps) => {
+const InvoicePDFPreview = ({invoiceData: savedInvoice, view: viewProp, onBackToEditing}: InvoicePDFPreviewProps) => {
+    const view: PreviewView = viewProp ?? (savedInvoice ? {kind: 'preview', invoice: savedInvoice, staleIssues: []} : {kind: 'empty'});
+    const invoiceData = view.kind === 'preview' ? view.invoice : null;
     const [loading, setLoading] = useState(false);
     const [previewUrl, setPreviewUrl] = useState<string | null>(null);
     const [showFallback, setShowFallback] = useState(false);
@@ -98,6 +104,41 @@ const InvoicePDFPreview = ({invoiceData, onBackToEditing}: InvoicePDFPreviewProp
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [invoiceData]);
 
+    const backButton = onBackToEditing && (
+        <button type="button" className={`btn btn-secondary ${styles.btn125}`} onClick={onBackToEditing}>
+            <i className="ph ph-pencil-simple" aria-hidden/>
+            Back to editing
+        </button>
+    );
+
+    if (view.kind === 'loading') {
+        return (
+            <div className={styles.previewEmpty} role="status">
+                <i className={`ph ph-file-pdf ${styles.previewEmptyIcon}`} aria-hidden/>
+                <span className={styles.panelTitle}>Loading invoice…</span>
+            </div>
+        );
+    }
+
+    if (view.kind === 'issues' || view.kind === 'unavailable') {
+        return (
+            <div className={styles.previewEmpty}>
+                <i className={`ph ph-file-pdf ${styles.previewEmptyIcon}`} aria-hidden/>
+                {view.kind === 'issues' ? (
+                    <>
+                        <span className={styles.panelTitle}>This invoice has {issueCount(view.issues.length)} to fix before it can be previewed</span>
+                        <ul className={styles.previewIssues}>
+                            {view.issues.map((issue, i) => <li key={i} className={styles.errorItem}>{issue}</li>)}
+                        </ul>
+                    </>
+                ) : (
+                    <span className={styles.panelTitle}>This invoice couldn't be loaded</span>
+                )}
+                {backButton}
+            </div>
+        );
+    }
+
     if (!invoiceData) {
         return (
             <div className={styles.previewEmpty}>
@@ -106,20 +147,28 @@ const InvoicePDFPreview = ({invoiceData, onBackToEditing}: InvoicePDFPreviewProp
                 <span className={styles.subLabel}>
                     Fill in the required fields in Invoice details (a customer, project, both parties and every line's description), then come back here.
                 </span>
-                {onBackToEditing && (
-                    <button type="button" className={`btn btn-secondary ${styles.btn125}`} onClick={onBackToEditing}>
-                        <i className="ph ph-pencil-simple" aria-hidden/>
-                        Back to editing
-                    </button>
-                )}
+                {backButton}
             </div>
         );
     }
 
     // ak-ds0q review M2: the shared formatter (one symbol map, per-currency grouping).
     const total = formatMoney(invoiceData.total, invoiceData.currency);
+    const staleIssues = view.kind === 'preview' ? view.staleIssues : [];
 
     return (
+        <>
+        {staleIssues.length > 0 && (
+            <div className={`${styles.errorBox} ${styles.staleBanner}`} role="status">
+                <div>
+                    <span className={styles.errorTitle}>Preview is out of date: {issueCount(staleIssues.length)}</span>
+                    <ul className={styles.previewIssues}>
+                        {staleIssues.map((issue, i) => <li key={i} className={styles.errorItem}>{issue}</li>)}
+                    </ul>
+                </div>
+                {backButton}
+            </div>
+        )}
         <div className={styles.previewLayout}>
             <aside className={styles.pdfControls}>
                 <span className={styles.panelTitle}>PDF Controls</span>
@@ -133,12 +182,7 @@ const InvoicePDFPreview = ({invoiceData, onBackToEditing}: InvoicePDFPreviewProp
                     <i className="ph ph-download-simple" aria-hidden/>
                     {loading ? 'Working…' : 'Download PDF'}
                 </button>
-                {onBackToEditing && (
-                    <button type="button" className={`btn btn-secondary ${styles.btn125}`} onClick={onBackToEditing}>
-                        <i className="ph ph-pencil-simple" aria-hidden/>
-                        Back to editing
-                    </button>
-                )}
+                {backButton}
                 <span className={styles.subLabel}>The downloaded PDF is full A4 quality; use browser zoom to resize the preview.</span>
             </aside>
             <div className={styles.pdfPane}>
@@ -168,6 +212,7 @@ const InvoicePDFPreview = ({invoiceData, onBackToEditing}: InvoicePDFPreviewProp
                 )}
             </div>
         </div>
+        </>
     );
 };
 

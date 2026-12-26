@@ -3,6 +3,8 @@
 //   npx esbuild src/utils/invoicePreviewSource.check.ts --bundle --platform=node --format=esm \
 //     --outfile=/home/opc/data/tmp/invoicePreviewSource.check.mjs && node /home/opc/data/tmp/invoicePreviewSource.check.mjs
 import {readFileSync} from "node:fs";
+import type {InvoiceData} from "./interfaces";
+import {initialPreviewState, issueCount, previewReducer, previewView, type DraftUpdate, type PreviewEvent, type PreviewState} from "./invoicePreviewState.ts";
 
 let failures = 0;
 const check = (label: string, actual: unknown, expected: unknown): void => {
@@ -17,11 +19,57 @@ const check = (label: string, actual: unknown, expected: unknown): void => {
 const creator = readFileSync("src/components/InvoiceCreator/InvoiceCreator.tsx", "utf8");
 const form = readFileSync("src/components/InvoiceCreator/InvoiceFormTab.tsx", "utf8");
 check("InvoiceCreator no longer refetches the saved invoice", /fetchInvoiceById/.test(creator), false);
-check("preview data is set only from the form's hand-up", (creator.match(/setInvoiceData\(/g) || []).length, 1);
-check("that one setter is the form callback", /const handleInvoiceDataChange = \(data: InvoiceData \| null\) => \{\s*setInvoiceData\(data\);/.test(creator), true);
+check("preview state comes only from the form's hand-ups", /const handleInvoiceDataChange = \(_data: InvoiceData \| null, update\?: DraftUpdate\) => \{\s*if \(update\) dispatchPreview\(\{type: 'draft', update\}\);/.test(creator) && !/setInvoiceData/.test(creator), true);
 check("the form stays mounted (hidden) on the preview tab", /<div hidden=\{activeSubTab !== 'creation'\}>\s*<InvoiceFormTab/.test(creator), true);
 check("the form loads an edited invoice itself and hands it up", /loadInvoiceForEdit\(editingInvoiceId\)/.test(form) && /const invoice = await fetchInvoiceById\(invoiceId\);[\s\S]{0,120}updateFormData\(invoice\)/.test(form), true);
-check("a failed edit load is shown, not console-only", /catch \{\s*setPayload\(\{type: 'error', message: 'Failed to load invoice for editing'\}\)/.test(form), true);
+check("a failed edit load is shown, not console-only", /catch \{\s*onEditLoad\?\.\(invoiceId, null\);\s*setPayload\(\{type: 'error', message: 'Failed to load invoice for editing'\}\)/.test(form), true);
+
+// ── Review m3/m4: the preview state machine (synthetic invoices) ──
+const inv = (projectName: string): InvoiceData => ({invoiceNumber: "INV-T-1", projectName} as unknown as InvoiceData);
+const ok = (d: InvoiceData): DraftUpdate => ({valid: d, draft: d, errors: []});
+const bad = (d: InvoiceData, errors: string[]): DraftUpdate => ({valid: null, draft: d, errors});
+const run = (s: PreviewState, ...es: PreviewEvent[]): PreviewState => es.reduce(previewReducer, s);
+const kind = (s: PreviewState, isNew: boolean) => {
+    const v = previewView(s, isNew);
+    return v.kind === "preview" ? {kind: v.kind, project: v.invoice.projectName, stale: v.staleIssues} : v;
+};
+
+// (c) new invoice
+const fresh = initialPreviewState(false, false);
+check("(c) new invoice, nothing valid yet → 'No invoice to preview yet'", kind(run(fresh, {type: "draft", update: bad(inv(""), ["Project name is required"])}), true), {kind: "empty"});
+check("new invoice becomes valid → preview", kind(run(fresh, {type: "draft", update: ok(inv("Alpha"))}), true), {kind: "preview", project: "Alpha", stale: []});
+
+// (a) keep the last valid preview, flagged out of date
+const typo = run(fresh, {type: "draft", update: ok(inv("Alpha"))}, {type: "draft", update: bad(inv(""), ["Project name is required"])});
+check("(a) a draft that fails keeps the last valid preview + out-of-date issues", kind(typo, true), {kind: "preview", project: "Alpha", stale: ["Project name is required"]});
+check("(a) fixing it shows the new draft, banner gone", kind(run(typo, {type: "draft", update: ok(inv("Alpha 2"))}), true), {kind: "preview", project: "Alpha 2", stale: []});
+check("banner count wording", [issueCount(1), issueCount(3)], ["1 issue", "3 issues"]);
+
+// (b) edited invoice, no valid snapshot yet
+const editing = initialPreviewState(true, false);
+check("(b) edited invoice loading → loading (interim blank drafts ignored)", kind(run(editing, {type: "draft", update: bad(inv(""), ["Select a customer"])}), false), {kind: "loading"});
+check("(b) edit load valid → preview", kind(run(editing, {type: "loaded", update: ok(inv("Saved"))}), false), {kind: "preview", project: "Saved", stale: []});
+check("(b) edit load fails today's validator → issues list (from Edit)", kind(run(editing, {type: "loaded", update: bad(inv("Saved"), ["Select a customer", "Item 1: description is required"])}), false), {kind: "issues", issues: ["Select a customer", "Item 1: description is required"]});
+check("(b) edit load failed → couldn't load", kind(run(editing, {type: "loaded", update: null}), false), {kind: "unavailable"});
+check("duplicate with issues → issues list, not 'No invoice yet'", kind(run(fresh, {type: "draft", update: bad(inv("Copy"), ["Select a customer"])}), false), {kind: "issues", issues: ["Select a customer"]});
+
+// List Preview: the saved invoice shows even if today's validator rejects it
+const listPreview = initialPreviewState(true, true);
+const shown = run(listPreview, {type: "loaded", update: bad(inv("Old saved"), ["Select a customer"])});
+check("list Preview: saved invoice shown even when invalid today, no out-of-date banner", kind(shown, false), {kind: "preview", project: "Old saved", stale: []});
+check("list Preview: a late re-validation (seller profile) still follows the saved copy", kind(run(shown, {type: "draft", update: bad(inv("Old saved (stamped)"), ["Select a customer"])}), false), {kind: "preview", project: "Old saved (stamped)", stale: []});
+const thenEdited = run(shown, {type: "formOpened"}, {type: "draft", update: bad(inv("Typed"), ["Select a customer", "Project name is required"])});
+check("list Preview → Back to editing → edits: normal rules (kept + flagged)", kind(thenEdited, false), {kind: "preview", project: "Old saved", stale: ["Select a customer", "Project name is required"]});
+check("reset (another invoice) starts over", kind(run(typo, {type: "reset", editing: true, fromPreview: false}), false), {kind: "loading"});
+
+// Wiring
+check("InvoiceCreator resets the preview while rendering on a new source", /if \(source\.editingInvoiceId !== editingInvoiceId \|\| source\.duplicatingInvoiceData !== duplicatingInvoiceData\) \{[\s\S]{0,160}dispatchPreview\(\{type: 'reset'/.test(creator), true);
+check("going back to the form ends list-Preview follow mode", /if \(tab === 'creation'\) dispatchPreview\(\{type: 'formOpened'\}\);/.test(creator), true);
+check("a stale load (moved to another invoice) is ignored", /if \(invoiceId === editingIdRef\.current\) dispatchPreview\(\{type: 'loaded', update\}\);/.test(creator), true);
+check("the form reports its edit load, success and failure", /onEditLoad\?\.\(invoiceId, updateFormData\(invoice\)\);/.test(form) && /catch \{\s*onEditLoad\?\.\(invoiceId, null\);/.test(form), true);
+check("the form hands up every draft with its errors", /onInvoiceDataChange\(recalculated, update\)/.test(form) && /onInvoiceDataChange\(null, update\)/.test(form), true);
+const pdf = readFileSync("src/components/InvoiceCreator/InvoicePDFPreview.tsx", "utf8");
+check("preview renders the banner, issues list, loading and new-invoice prompt", ["Preview is out of date: {issueCount(staleIssues.length)}", "This invoice has {issueCount(view.issues.length)} to fix before it can be previewed", "Loading invoice…", "No invoice to preview yet"].every((t) => pdf.includes(t)), true);
 
 if (failures > 0) {
     console.log(`\n${failures} invoicePreviewSource check(s) FAILED`);

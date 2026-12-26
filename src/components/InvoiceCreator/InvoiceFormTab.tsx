@@ -30,9 +30,13 @@ import {
     validateReservedCustomFields,
     type SellerProfile,
 } from '../../utils/sellerProfile';
+import type {DraftUpdate} from '../../utils/invoicePreviewState';
 
 interface InvoiceFormTabProps {
-    onInvoiceDataChange: (data: InvoiceData | null) => void;
+    /** The draft when valid (else null), plus the draft and its errors (ak-38wg preview). */
+    onInvoiceDataChange: (data: InvoiceData | null, update?: DraftUpdate) => void;
+    /** ak-38wg: an edited invoice finished loading (null: the load failed). */
+    onEditLoad?: (invoiceId: string, update: DraftUpdate | null) => void;
     invoiceData: InvoiceData | null;
     editingInvoiceId?: string;
     duplicatingInvoiceData?: InvoiceData;
@@ -83,6 +87,7 @@ const InvoiceFormTab = ({
     onDuplicateComplete,
     modeSwitch,
     onPreview,
+    onEditLoad,
 }: InvoiceFormTabProps) => {
     // ak-0und F13: validation box only after a save attempt (not on a pristine form).
     const [showErrors, setShowErrors] = useState(false);
@@ -246,7 +251,7 @@ const InvoiceFormTab = ({
         return errs;
     }, []);
 
-    const updateFormData = useCallback((data: InvoiceData) => {
+    const updateFormData = useCallback((data: InvoiceData): DraftUpdate => {
         const incoming = data.payment?.breakdown;
         if (incoming !== ownBreakdownRef.current) {
             ownBreakdownRef.current = incoming;
@@ -259,12 +264,14 @@ const InvoiceFormTab = ({
         const validationErrors = validate(recalculated);
         setErrors(validationErrors);
 
-        if (validationErrors.length === 0) {
-            onInvoiceDataChange(recalculated);
+        const update: DraftUpdate = {valid: validationErrors.length === 0 ? recalculated : null, draft: recalculated, errors: validationErrors};
+        if (update.valid) {
+            onInvoiceDataChange(recalculated, update);
             setInvoiceJsonDraft(JSON.stringify(recalculated, null, 2));
         } else {
-            onInvoiceDataChange(null);
+            onInvoiceDataChange(null, update);
         }
+        return update;
     }, [recalculate, validate, onInvoiceDataChange, setInvoiceJsonDraft]);
 
     const updateField = (path: string, value: any) => {
@@ -568,8 +575,9 @@ const InvoiceFormTab = ({
             setLoading(true);
             const invoice = await fetchInvoiceById(invoiceId);
             unlinkedEditRef.current = !invoice.customerId;
-            updateFormData(invoice);
+            onEditLoad?.(invoiceId, updateFormData(invoice));
         } catch {
+            onEditLoad?.(invoiceId, null);
             setPayload({type: 'error', message: 'Failed to load invoice for editing'});
         } finally {
             setLoading(false);
