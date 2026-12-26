@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Run the *.check.ts files (there is no test runner). Each check is bundled
+# with esbuild and run with node; a check passes only if it exits 0, so a
+# crash before any "FAIL" line still counts as a failure.
+#
+#   scripts/run-checks                 # every tracked *.check.ts
+#   scripts/run-checks src/a.check.ts  # just these
+#
+# Run from the repo root with node_modules installed. Prints FAIL/CRASH lines
+# and a per-file tally; exits non-zero if any check failed or crashed.
+# Bundles go to node_modules/.cache/run-checks (override: RUN_CHECKS_OUT=dir).
+set -u
+set -o pipefail
+
+cd "$(git rev-parse --show-toplevel)" || exit 2
+esbuild=node_modules/.bin/esbuild
+[ -x "$esbuild" ] || { echo "run-checks: $esbuild not found (install deps first)" >&2; exit 2; }
+
+if [ "$#" -gt 0 ]; then
+  checks=("$@")
+else
+  mapfile -t checks < <(git ls-files '*.check.ts')
+fi
+[ "${#checks[@]}" -gt 0 ] || { echo "run-checks: no checks found" >&2; exit 2; }
+
+out=${RUN_CHECKS_OUT:-node_modules/.cache/run-checks}
+mkdir -p "$out"
+passed=0
+failed=()
+
+for chk in "${checks[@]}"; do
+  bundle="$out/$(echo "$chk" | tr '/' '_').mjs"
+  if ! "$esbuild" "$chk" --bundle --platform=node --format=esm --packages=external \
+      --jsx=automatic --log-level=error --outfile="$bundle"; then
+    echo "BUILD-FAIL $chk"
+    failed+=("$chk (build)")
+    continue
+  fi
+  log=$(node "$bundle" 2>&1)
+  rc=$?
+  if [ "$rc" -eq 0 ]; then
+    passed=$((passed + 1))
+  else
+    echo "== $chk (exit $rc)"
+    printf '%s\n' "$log" | grep -v '^ok' | tail -n 40
+    failed+=("$chk (exit $rc)")
+  fi
+done
+
+total=${#checks[@]}
+echo
+echo "run-checks: $passed/$total passed, ${#failed[@]} failed"
+for f in "${failed[@]}"; do echo "  $f"; done
+[ "${#failed[@]}" -eq 0 ]
