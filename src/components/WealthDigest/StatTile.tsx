@@ -36,7 +36,11 @@ const StatTile: React.FC<StatTileProps> = ({
     const content = (
         <>
             <span className={style.tileLabel}>{label}</span>
-            <span className={`${hero ? style.tileValueHero : style.tileValue} ${toneClass}`}>
+            {/* ak-cgxj P3-A4: the figure's length drives its fit-to-tile size. */}
+            <span
+                className={`${hero ? style.tileValueHero : style.tileValue} ${toneClass}`}
+                style={{"--tile-chars": value.length} as React.CSSProperties}
+            >
                 {value}
             </span>
             {sub && <span className={style.tileSubtitle}>{sub}</span>}

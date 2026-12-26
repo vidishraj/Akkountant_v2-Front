@@ -52,10 +52,17 @@ check("Watchlist grid uses minmax(min(100%, 260px), 1fr)",
 check("MF SIP grid uses minmax(min(100%, 260px), 1fr)",
     /minmax\(min\(100%,\s*260px\),\s*1fr\)/.test(block(read("src/components/MSNHome/MSNHome.module.scss"), ".mfSipGrid")));
 
-// A4: a money tile value wraps, never "…"; the digest title steps down on phones.
-const tileValue = block(wd, ".tileValue");
-check("Digest tile value is not truncated with an ellipsis", !/text-overflow:\s*ellipsis/.test(tileValue) && !/white-space:\s*nowrap/.test(tileValue));
-check("Digest tile value wraps", /overflow-wrap:\s*anywhere/.test(tileValue));
+// A4: a money tile value is never "…" and never split mid-number (one line,
+// a long figure shrinks to the tile); the digest title steps down on phones.
+const fitsTile = /font-size:\s*min\([^;]*calc\(100cqi \/ \(var\(--tile-chars, 1\) \* 0\.6\)\)/;
+for (const sel of [".tileValue", ".tileValueHero"]) {
+    const b = block(wd, sel);
+    check(`${sel}: not truncated with an ellipsis or clipped`, !/text-overflow:\s*ellipsis/.test(b) && !/overflow:\s*hidden/.test(b));
+    check(`${sel}: never breaks mid-number`, /white-space:\s*nowrap/.test(b) && !/overflow-wrap|word-break/.test(b));
+    check(`${sel}: a long figure shrinks to the tile width`, fitsTile.test(b));
+}
+check("Digest tile is the size container", /container-type:\s*inline-size/.test(block(wd, ".tile")));
+check("StatTile passes the figure length", /"--tile-chars": value\.length/.test(readFileSync("src/components/WealthDigest/StatTile.tsx", "utf8")));
 check("Digest title is smaller under 480px", /@media \(max-width: 480px\)\s*\{\s*font-size:\s*24px/.test(block(wd, ".headerTitle")));
 
 // A5: the crash screen's message wraps.

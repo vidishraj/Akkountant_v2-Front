@@ -125,6 +125,8 @@
   border-radius: var(--radius-md);
   background: var(--wd-surface);
   transition: box-shadow 120ms ease;
+  /* ak-cgxj P3-A4: the value sizes itself to the tile's width (cqi). */
+  container-type: inline-size;
 }
 
 .tileClickable {
@@ -166,19 +168,25 @@
   color: var(--color-neutral-400);
 }
 
+/* ak-cgxj P3-A4: a money figure is never cut short with "…" (a hidden digit
+   reads as a different amount) and never split across lines (a lakh figure
+   broken after a comma reads as two amounts). It stays whole on one line and
+   a long one shrinks to fit the tile: StatTile sets --tile-chars to the
+   figure's length, and ~0.6em per character keeps it inside 100cqi. Short
+   figures keep the design size. */
 .tileValue {
-  font-size: 22px;
+  font-size: min(22px, max(12px, calc(100cqi / (var(--tile-chars, 1) * 0.6))));
   font-weight: 500;
   letter-spacing: -0.02em;
   line-height: 1.2;
   color: var(--wd-text-primary);
-  /* ak-cgxj P3-A4: a money figure must never be cut short with "…" (a hidden
-     digit reads as a different amount). Wrap onto a second line instead. */
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 
 .tileValueHero {
-  font-size: 44px;
+  /* design size per width; a long figure shrinks below it (see .tileValue) */
+  --hero-size: 44px;
+  font-size: min(var(--hero-size), max(16px, calc(100cqi / (var(--tile-chars, 1) * 0.6))));
   font-weight: 500;
   letter-spacing: -0.03em;
   line-height: 1;
@@ -187,11 +195,11 @@
   white-space: nowrap;
 
   @media (max-width: 599px) {
-    font-size: 34px;
+    --hero-size: 34px;
   }
 
   @media (max-width: 400px) {
-    font-size: 30px;
+    --hero-size: 30px;
   }
 }
 
