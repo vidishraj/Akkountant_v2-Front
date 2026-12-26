@@ -57,8 +57,8 @@ check("F19 a failed load shows an error with Retry, not 'Nothing to review'",
 check("F19 the error branch comes before the empty branch",
     recon.indexOf("issues.length === 0 && loadFailed ?") > 0 && recon.indexOf("issues.length === 0 && loadFailed ?") < recon.indexOf('"Nothing to review. Daily reconcile found no deltas."'), true);
 check("F19 opening loads fresh (clearCache true)", recon.includes("void load(status, true, () => !cancelled);"), true);
-check("F40 the filters' debounced fetch skips the mount run",
-    /const filtersMounted = useRef\(false\);\s*useEffect\(\(\) => \{\s*if \(!filtersMounted\.current\) \{\s*filtersMounted\.current = true;\s*return;\s*\}\s*debouncedFetchData\(\);/.test(filters), true);
+check("F40 + n2 the filters' debounced fetch skips the mount run, and every run cancels it",
+    /const filtersMounted = useRef\(false\);\s*useEffect\(\(\) => \{\s*if \(filtersMounted\.current\) debouncedFetchData\(\);\s*filtersMounted\.current = true;\s*return \(\) => debouncedFetchData\.cancel\(\);\s*\}, \[debouncedFetchData\]\);/.test(filters), true);
 check("F41 statement downloads go through saveBlobAs (revokes the URL)",
     tx.includes("saveBlobAs(new Blob([res.data]), file.fileName, browserSaveEnv());") && !tx.includes("window.URL.createObjectURL(new Blob([res.data]))"), true);
 

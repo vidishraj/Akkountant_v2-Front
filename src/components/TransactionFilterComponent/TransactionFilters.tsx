@@ -48,14 +48,13 @@ const SearchFilterCompact = ({apply, isMobile, setDrawerState, trailing}: {
 
     // Trigger debounced fetch when the state changes. fkqi F40: not on
     // mount; the page fetches the ledger itself then (it was fetched twice).
+    // Every run returns the cancel (review n2), so a pending fetch never
+    // fires after unmount or a dependency change, whichever run left it.
     const filtersMounted = useRef(false);
     useEffect(() => {
-        if (!filtersMounted.current) {
-            filtersMounted.current = true;
-            return;
-        }
-        debouncedFetchData();
-        return () => debouncedFetchData.cancel(); // Cleanup on unmount or dependency change
+        if (filtersMounted.current) debouncedFetchData();
+        filtersMounted.current = true;
+        return () => debouncedFetchData.cancel();
     }, [debouncedFetchData]);
 
     const handleMonthChange = (value: string) => {
