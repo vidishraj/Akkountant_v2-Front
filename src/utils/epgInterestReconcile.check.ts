@@ -80,7 +80,10 @@ check("EPGHome: the line shows only when non-zero and known",
     epg.includes("accrualReconcile.adjustment !== null && accrualReconcile.adjustment !== 0 && accrualReconcile.total !== null"), true);
 check("EPGHome: adjustment + total go through the masking formatters (Hide amounts)",
     epg.includes("{signedMoney(accrualReconcile.adjustment)}") && epg.includes("₹{formatCurrency(accrualReconcile.total)}"), true);
-check("EPGHome: labelled as the yearly rounding adjustment", epg.includes("Yearly rounding adjustment{\" \"}"), true);
+// ak-0qxb: not only the yearly round-off (it also carries each row's paise), so not "Yearly …".
+check("EPGHome: labelled as the rounding difference", epg.includes("Rounding difference{\" \"}") && !epg.includes("Yearly rounding adjustment"), true);
+check("EPGHome: the hint names both parts (yearly round-off + per-month paise)",
+    /title="[^"]*yearly round-off[^"]*half a paisa per month[^"]*"/.test(epg), true);
 check("EPGHome: the months footer still sums exactly the rows", epg.includes("const accrualInterestTotal = sumRowsOrNull(listState, (r) => r.interest);"), true);
 check("EPGHome: the tile is netProfit (epgInterestTiles)", readFileSync("src/utils/epgHero.ts", "utf8").includes("totalInterest: num(s.netProfit),"), true);
 

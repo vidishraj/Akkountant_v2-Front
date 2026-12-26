@@ -482,8 +482,10 @@ const EPGHome = () => {
                                             </div>
                                             {accrualReconcile.adjustment !== null && accrualReconcile.adjustment !== 0 && accrualReconcile.total !== null && (
                                                 <>
-                                                    <div title="Each March the year's interest is rounded to the nearest rupee before it is credited (PPF Scheme 2019).">
-                                                        Yearly rounding adjustment{" "}
+                                                    {/* ak-0qxb (ak-8z99 review nit): the line is tile minus the 2 dp rows, so it is
+                                                        not only the March round-off; the label and hint say both parts. */}
+                                                    <div title="The Total interest tile minus the months above. Mostly the yearly round-off (each March the year's interest is credited rounded to the nearest rupee, PPF Scheme 2019), plus up to half a paisa per month from showing each month to 2 decimals.">
+                                                        Rounding difference{" "}
                                                         <span className={style.totalValue}>{signedMoney(accrualReconcile.adjustment)}</span>
                                                     </div>
                                                     <div>
