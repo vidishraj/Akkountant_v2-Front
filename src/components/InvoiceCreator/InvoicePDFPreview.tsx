@@ -86,7 +86,9 @@ const InvoicePDFPreview = ({invoiceData: savedInvoice, view: viewProp, onBackToE
     // Old object URLs are revoked so repeated previews don't leak.
     useEffect(() => {
         if (!pdfSource) {
+            // A render cut off by going stale leaves no spinner behind.
             setPreviewUrl(null);
+            setLoading(false);
             return;
         }
         let live = true;
