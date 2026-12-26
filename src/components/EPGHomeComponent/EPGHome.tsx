@@ -10,7 +10,7 @@ import {fetchRates} from "../../services/investmentService.ts";
 import {useMessage} from "../../contexts/MessageContext.tsx";
 import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext.tsx";
 import AssetDetailShell, {type AssetAction, type HeroMetric} from "../AssetDetail/AssetDetailShell.tsx";
-import {amountOrNull, sumRows, sumRowsOrNull, totalLabel} from "../../utils/epgTotals.ts";
+import {amountOrNull, interestReconciliation, sumRows, sumRowsOrNull, totalLabel} from "../../utils/epgTotals.ts";
 import {assetHeroGate} from "../../utils/portfolioTotals.ts";
 // ak-m49e: hero math moved (byte-identical) to a shared util so the
 // Investments landing cards show the same CAGR / Return as this page.
@@ -268,6 +268,12 @@ const EPGHome = () => {
     const ppfDepositsTotal = sumRows(ppfDeposits, (d) => d.amount);
     // ak-m4k2: unknown (null) when any month's interest is unknown.
     const accrualInterestTotal = sumRowsOrNull(listState, (r) => r.interest);
+    // ak-8z99: the March round-to-rupee step is in netProfit only; show it so
+    // the footer reconciles to the Total interest tile (the tile's own value).
+    const accrualReconcile = interestReconciliation(
+        accrualInterestTotal,
+        metricsInfo?.type === "interest" ? metricsInfo.totalInterest : null,
+    );
     const cols = isGold ? style.colsGold : isEPF ? style.colsEpf : style.colsPpfAccrual;
 
     // ak-glom (M3): no gain/loss tone while amounts are hidden.
@@ -468,10 +474,24 @@ const EPGHome = () => {
                                             );
                                         })}
                                         <div className={style.tableTotal}>
-                                            {totalLabel(listState.length, "month", "months")} interest{" "}
-                                            <span className={style.totalValue}>
-                                                {accrualInterestTotal === null ? "—" : signedMoney(accrualInterestTotal)}
-                                            </span>
+                                            <div>
+                                                {totalLabel(listState.length, "month", "months")} interest{" "}
+                                                <span className={style.totalValue}>
+                                                    {accrualInterestTotal === null ? "—" : signedMoney(accrualInterestTotal)}
+                                                </span>
+                                            </div>
+                                            {accrualReconcile.adjustment !== null && accrualReconcile.adjustment !== 0 && accrualReconcile.total !== null && (
+                                                <>
+                                                    <div title="Each March the year's interest is rounded to the nearest rupee before it is credited (PPF Scheme 2019).">
+                                                        Yearly rounding adjustment{" "}
+                                                        <span className={style.totalValue}>{signedMoney(accrualReconcile.adjustment)}</span>
+                                                    </div>
+                                                    <div>
+                                                        Total interest{" "}
+                                                        <span className={style.totalValue}>₹{formatCurrency(accrualReconcile.total)}</span>
+                                                    </div>
+                                                </>
+                                            )}
                                         </div>
                                     </ScrollFade>
                                 </>

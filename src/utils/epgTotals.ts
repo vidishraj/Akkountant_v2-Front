@@ -38,3 +38,24 @@ export function amountOrNull(value: unknown): number | null {
     const n = typeof value === "number" ? value : Number(value);
     return Number.isFinite(n) ? n : null;
 }
+
+/**
+ * ak-8z99 (BE ak-eufv): the PPF "Monthly interest accrual" footer sums the
+ * month rows, but netProfit (the Total interest tile) also carries each
+ * March's round-to-the-rupee step (PPF Scheme 2019 ¶7, BE PPFService adds
+ * `rounded - runningInterest` to netProfit only, never to a row). The
+ * difference is shown as its own line so the footer reconciles to the tile:
+ *     rowsTotal + adjustment === tileTotal   (exact, in paise)
+ * The adjustment also absorbs paise from the BE rounding each row to 2 dp.
+ * `adjustment` is null when either side is unknown (no line, never a guess).
+ */
+export function interestReconciliation(
+    rowsTotal: number | null,
+    tileTotal: number | null,
+): {adjustment: number | null; total: number | null} {
+    if (rowsTotal === null || tileTotal === null || !Number.isFinite(rowsTotal) || !Number.isFinite(tileTotal)) {
+        return {adjustment: null, total: null};
+    }
+    const tilePaise = toPaise(tileTotal);
+    return {adjustment: (tilePaise - toPaise(rowsTotal)) / 100, total: tilePaise / 100};
+}
