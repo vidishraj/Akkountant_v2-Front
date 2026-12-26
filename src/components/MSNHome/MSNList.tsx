@@ -33,7 +33,7 @@ import {staleNote} from "../../utils/portfolioTotals.ts";
 import MSNDetails from "./MSNDetails.tsx";
 import {holdingRowKey, type HoldingsSortKey} from "./holdingsSort.ts";
 import style from "./HoldingsTable.module.scss";
-import {msnListStatus, STALE_LIST_DETAIL, STALE_LIST_TITLE} from "../../utils/msnListStatus.ts";
+import {msnListStatus, REFRESHING_LIST_NOTE, STALE_LIST_DETAIL, STALE_LIST_TITLE} from "../../utils/msnListStatus.ts";
 
 
 interface MSNListProps {
@@ -309,6 +309,12 @@ const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey
                     Retry
                 </button>
             </div>
+        )}
+        {listStatus === "refreshing" && (
+            // ak-1omn: the rows below are being refetched; don't let them read as current.
+            <p className={style.refreshingNote} role="status">
+                <i className="ph ph-arrows-clockwise" aria-hidden /> {REFRESHING_LIST_NOTE}
+            </p>
         )}
         <div className={style.tableScroll}>
             <div className={style.table} role="table" aria-label={`${colName} holdings`}>
