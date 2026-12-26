@@ -20,16 +20,21 @@ const jobs = readFileSync("src/components/JobsDialogComponent/JobsDialogComponen
 const login = readFileSync("src/pages/Login.tsx", "utf8");
 const app = readFileSync("src/App.tsx", "utf8");
 const main = readFileSync("src/main.tsx", "utf8");
+const wealth = readFileSync("src/services/wealthDigestService.ts", "utf8");
 
 // F45
 check("F45 AxiosConfig exposes clearRequestCache over the cache storage",
     /export function clearRequestCache\(\): Promise<void> \{\s*return Promise\.resolve\(axios\.storage\.clear\?\.\(\)\)\.catch\(\(\) => undefined\);/.test(axiosCfg), true);
 check("F45 a real sign-out clears it (explicit, and when the grace hold runs out)",
-    /holdTimer\.current = null;\s*hadUser\.current = false;\s*void clearRequestCache\(\);\s*setCurrentUser\(null\);/.test(authCtx)
-    && /if \(hadUser\.current\) void clearRequestCache\(\);\s*hadUser\.current = false;\s*setCurrentUser\(null\);\s*setLoading\(false\);/.test(authCtx), true);
+    /holdTimer\.current = null;\s*hadUser\.current = false;\s*clearSessionCaches\(\);\s*setCurrentUser\(null\);/.test(authCtx)
+    && /if \(hadUser\.current\) clearSessionCaches\(\);\s*hadUser\.current = false;\s*setCurrentUser\(null\);\s*setLoading\(false\);/.test(authCtx), true);
 check("F45 a transient null inside the grace hold does NOT clear (only the timer does)",
     /=== 'hold'\) \{\s*holdTimer\.current = setTimeout\(/.test(authCtx)
-    && (authCtx.match(/clearRequestCache\(\)/g) ?? []).length === 2, true);
+    && (authCtx.match(/clearSessionCaches\(\);/g) ?? []).length === 2
+    && (authCtx.match(/clearRequestCache\(\)/g) ?? []).length === 1, true);
+check("B-m1 sign-out also drops the wealth digest whole-history cache",
+    /function clearSessionCaches\(\): void \{\s*void clearRequestCache\(\);\s*resetWealthDigestCache\(\);\s*\}/.test(authCtx)
+    && /export function resetWealthDigestCache\(\): void \{\s*allRowsCache = null;\s*\}/.test(wealth), true);
 
 // F29
 check("F29 visitors: only the latest page request lands",

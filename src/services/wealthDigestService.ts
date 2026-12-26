@@ -320,6 +320,11 @@ export type { AllAssetTrend, AllAssetTrendPoint } from "../utils/snapshotTrend";
 const ALL_CACHE_MS = 10 * 60_000;
 let allRowsCache: { at: number; rows: Promise<SnapshotRow[]> } | null = null;
 
+/** fkqi review B-m1: dropped on a real sign-out, beside the request cache. */
+export function resetWealthDigestCache(): void {
+  allRowsCache = null;
+}
+
 async function fetchAllSnapshotRows(): Promise<SnapshotRow[]> {
   const res = await authedFetch("fetchInvestmentSnapshots");
   if (res.status === 404) return [];
