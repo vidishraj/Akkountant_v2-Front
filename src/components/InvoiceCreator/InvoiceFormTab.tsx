@@ -1,5 +1,5 @@
 import React, {useEffect, useRef, useState, useCallback} from 'react';
-import {InvoiceData, InvoiceTemplate, CustomField, InvoiceItem, Customer} from '../../utils/interfaces';
+import {InvoiceData, InvoiceTemplate, CustomField, InvoiceItem, Customer, PaymentBreakdown} from '../../utils/interfaces';
 import useModalA11y from '../../hooks/useModalA11y';
 import {
     createInvoice,
@@ -17,7 +17,7 @@ import {useUser} from '../../contexts/GlobalContext';
 import CustomerDropdown from './CustomerDropdown';
 import TemplateDropdown from './TemplateDropdown';
 import {fillFromLastInvoice, latestInvoice, recalcInvoice} from '../../utils/invoiceFill';
-import {breakdownFromRows, invalidRowIds, newBreakdownRow, rowsFromBreakdown, sameBreakdown, type BreakdownRow} from '../../utils/paymentBreakdown';
+import {breakdownAmount, breakdownFromRows, invalidRowIds, newBreakdownRow, rowsFromBreakdown, type BreakdownRow} from '../../utils/paymentBreakdown';
 import formStyles from './InvoiceForm.module.scss';
 import {INVOICE_CURRENCIES, currencyOptionLabel, formatMoney} from '../../utils/currencySymbol';
 import {invoiceSaveErrorText} from '../../utils/invoicePayload';
@@ -112,6 +112,10 @@ const InvoiceFormTab = ({
     // utils/paymentBreakdown); formData keeps the label → amount record.
     const [breakdownRows, setBreakdownRows] = useState<BreakdownRow[]>([]);
     const breakdownIssuesRef = useRef<string[]>([]);
+    // The record object the rows editor last wrote. Any other breakdown
+    // reaching updateFormData (load for edit, template, reset, fill) is
+    // external: the rows and their issues are reset before validating.
+    const ownBreakdownRef = useRef<PaymentBreakdown | undefined>(undefined);
     const [showTemplateActions, setShowTemplateActions] = useState(false);
     const [editingTemplate, setEditingTemplate] = useState<InvoiceTemplate | null>(null);
     const [editTemplateName, setEditTemplateName] = useState('');
@@ -243,6 +247,12 @@ const InvoiceFormTab = ({
     }, []);
 
     const updateFormData = useCallback((data: InvoiceData) => {
+        const incoming = data.payment?.breakdown;
+        if (incoming !== ownBreakdownRef.current) {
+            ownBreakdownRef.current = incoming;
+            breakdownIssuesRef.current = [];
+            setBreakdownRows(rowsFromBreakdown(incoming));
+        }
         // ak-mv9b: show the invoice as the server will save it (profile-stamped).
         const recalculated = recalculate(applySellerProfile(data, sellerProfileRef.current));
         setFormData(recalculated);
@@ -344,20 +354,11 @@ const InvoiceFormTab = ({
     };
 
     // Payment breakdown (ak-38wg: rows with stable ids; the record is derived).
-    // A breakdown that arrives from outside (load for edit, template, reset)
-    // replaces the rows; our own writes derive the same record, so no reset.
-    const formBreakdown = formData.payment?.breakdown;
-    useEffect(() => {
-        setBreakdownRows((rows) => {
-            if (sameBreakdown(formBreakdown, breakdownFromRows(rows).breakdown)) return rows;
-            breakdownIssuesRef.current = [];
-            return rowsFromBreakdown(formBreakdown);
-        });
-    }, [formBreakdown]);
-
+    // A breakdown from outside replaces the rows in updateFormData (above).
     const applyBreakdownRows = (rows: BreakdownRow[]) => {
         const {breakdown, issues} = breakdownFromRows(rows);
         breakdownIssuesRef.current = issues;
+        ownBreakdownRef.current = breakdown;
         setBreakdownRows(rows);
         setFormData(prev => {
             const next = {...prev, payment: {...(prev.payment || {paymentMethod: '', amountReceived: 0, breakdown: {}}), breakdown}};
@@ -1004,8 +1005,8 @@ const InvoiceFormTab = ({
                                 <span className={formStyles.subLabel}>Payment Breakdown (optional)</span>
                                 {breakdownRows.map((row, i) => (
                                     <div key={row.id} className={formStyles.breakdownGrid}>
-                                        <input className="input" aria-label={`Breakdown row ${i + 1} label`} aria-invalid={invalidBreakdownIds.has(row.id) || undefined} value={row.label} onChange={e => updateBreakdownEntry(row.id, {label: e.target.value})} placeholder="Label"/>
-                                        <input className="input" type="number" aria-label={`Breakdown row ${i + 1} amount`} value={row.amount} onChange={e => updateBreakdownEntry(row.id, {amount: parseFloat(e.target.value) || 0})} min={0} step="0.01"/>
+                                        <input className="input" aria-label={`Breakdown row ${i + 1} label`} aria-invalid={invalidBreakdownIds.label.has(row.id) || undefined} value={row.label} onChange={e => updateBreakdownEntry(row.id, {label: e.target.value})} placeholder="Label"/>
+                                        <input className="input" type="number" aria-label={`Breakdown row ${i + 1} amount`} aria-invalid={invalidBreakdownIds.amount.has(row.id) || undefined} value={row.amount} onChange={e => updateBreakdownEntry(row.id, {amount: breakdownAmount(e.target.value)})} min={0} step="0.01"/>
                                         <button type="button" className={`btn btn-icon ${formStyles.iconBtn}`} onClick={() => removeBreakdownEntry(row.id)} aria-label={`Remove breakdown row ${i + 1}`}>
                                             <i className="ph ph-x" aria-hidden/>
                                         </button>
