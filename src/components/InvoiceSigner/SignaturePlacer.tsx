@@ -45,6 +45,8 @@ interface SignaturePlacerProps {
   currentPage?: number;
   textBoxes?: TextBox[];
   onTextBoxChange?: (id: string, updates: Partial<TextBox>) => void;
+  /** ak-38wg #10 m2: the rendered page's size in mm, so typed X/Y can use the drag bounds. */
+  onPageDims?: (dims: { width: number; height: number }) => void;
 }
 
 const SignaturePlacer = ({
@@ -56,6 +58,7 @@ const SignaturePlacer = ({
   currentPage = 0,
   textBoxes = [],
   onTextBoxChange,
+  onPageDims,
 }: SignaturePlacerProps) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   // ak-t2ps (ak-yr1w P1): the overlay's pixel box is computed from the
@@ -84,6 +87,9 @@ const SignaturePlacer = ({
   const textDragRef = useRef({ mouseX: 0, mouseY: 0, startX: 0, startY: 0 });
   // Actual PDF page dimensions in mm (detected from the PDF)
   const [pageDims, setPageDims] = useState({ width: 210, height: 297 });
+  // Latest callback without re-creating renderPdfPage (and re-rendering the page).
+  const onPageDimsRef = useRef(onPageDims);
+  onPageDimsRef.current = onPageDims;
   const dragStartRef = useRef({ mouseX: 0, mouseY: 0, posX: 0, posY: 0 });
   const resizeStartRef = useRef({ mouseX: 0, mouseY: 0, w: 0, h: 0 });
 
@@ -100,10 +106,12 @@ const SignaturePlacer = ({
 
       // Store actual page dimensions in mm (PDF points / 72 * 25.4)
       const ptToMm = 25.4 / 72;
-      setPageDims({
+      const dimsMm = {
         width: page.getViewport({ scale: 1 }).width * ptToMm,
         height: page.getViewport({ scale: 1 }).height * ptToMm,
-      });
+      };
+      setPageDims(dimsMm);
+      onPageDimsRef.current?.(dimsMm);
 
       const canvas = document.createElement("canvas");
       canvas.width = viewport.width;

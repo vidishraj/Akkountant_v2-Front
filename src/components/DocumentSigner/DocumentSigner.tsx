@@ -4,6 +4,7 @@ import {fetchUserSignatures, uploadSignature, deleteSignature, setDefaultSignatu
 import {Signature} from "../../utils/interfaces";
 import {useMessage} from "../../contexts/MessageContext";
 import useModalA11y from "../../hooks/useModalA11y";
+import {A4_MM, clampSignaturePos, clampTextPos, round1, type PageMm} from "../../utils/signPlacement";
 import ownStyles from "../InvoiceSigner/InvoiceSigner.module.scss";
 import {SignatureLibraryPanel, SignLegalPanel} from "../SignatureLibrary/SignatureLibrary";
 import {signatureDataUrl, uploadedSignatureUrl} from "../../utils/signatureUrl";
@@ -17,6 +18,8 @@ const DocumentSigner = () => {
     const [signatures, setSignatures] = useState<Signature[]>([]);
     const [selectedSignature, setSelectedSignature] = useState<string>("");
     const [signaturePosition, setSignaturePosition] = useState({x: 20, y: 250, width: 50, height: 20});
+    // ak-38wg #10 m2: the previewed page's size (mm), reported by SignaturePlacer.
+    const [pageMm, setPageMm] = useState<PageMm>(A4_MM);
     const [loading, setLoading] = useState(false);
     const [uploading, setUploading] = useState(false);
     const [deletingSignature, setDeletingSignature] = useState<string | null>(null);
@@ -215,15 +218,19 @@ const DocumentSigner = () => {
             const pdfDoc = await PDFDocument.load(pdfBytes);
             const pages = pdfDoc.getPages();
             const page = pages[targetPage] || pages[pages.length - 1];
-            const {height: pageHeight} = page.getSize();
+            const {width: pageWidth, height: pageHeight} = page.getSize();
 
             // Convert mm position to PDF points (1mm = 2.8346pt)
             const mmToPt = 2.8346;
-            const sigX = signaturePosition.x * mmToPt;
+            // ak-38wg #10 m2: a typed value not yet blurred is clamped here too,
+            // against this page's real size, with the drag's bounds.
+            const signPage = {width: pageWidth / mmToPt, height: pageHeight / mmToPt};
+            const sig = clampSignaturePos(signaturePosition, signPage);
+            const sigX = sig.x * mmToPt;
             // PDF y-axis is bottom-up, our position is top-down
-            const sigY = pageHeight - (signaturePosition.y * mmToPt) - (signaturePosition.height * mmToPt);
-            const sigW = signaturePosition.width * mmToPt;
-            const sigH = signaturePosition.height * mmToPt;
+            const sigY = pageHeight - (sig.y * mmToPt) - (sig.height * mmToPt);
+            const sigW = sig.width * mmToPt;
+            const sigH = sig.height * mmToPt;
 
             // Embed signature image
             const sigDataUrl = selectedSignature;
@@ -246,8 +253,9 @@ const DocumentSigner = () => {
                 const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
                 for (const box of textBoxes) {
                     if (!box.text.trim()) continue;
-                    const txX = box.x * mmToPt;
-                    const txY = pageHeight - (box.y * mmToPt) - (box.fontSize);
+                    const at = clampTextPos(box.x, box.y, signPage);
+                    const txX = at.x * mmToPt;
+                    const txY = pageHeight - (at.y * mmToPt) - (box.fontSize);
                     page.drawText(box.text, {
                         x: txX,
                         y: txY,
@@ -279,14 +287,22 @@ const DocumentSigner = () => {
     };
 
     const pos = signaturePosition;
+    // ak-38wg #10 m2/m3: typed values keep one decimal while typing and are
+    // clamped to the drag's bounds when the field is left (and before signing),
+    // so clamping never fights a half-typed number.
     const setPos = (k: keyof typeof pos, v: string) => {
         const n = parseFloat(v);
-        if (Number.isFinite(n)) setSignaturePosition(prev => ({...prev, [k]: n}));
+        if (Number.isFinite(n)) setSignaturePosition(prev => ({...prev, [k]: round1(n)}));
     };
+    const clampPos = () => setSignaturePosition(prev => clampSignaturePos(prev, pageMm));
     // ak-38wg #10: same typed-mm rule as the signature, per text box.
     const setTextPos = (id: string, k: 'x' | 'y', v: string) => {
         const n = parseFloat(v);
-        if (Number.isFinite(n)) updateTextBox(id, {[k]: n});
+        if (Number.isFinite(n)) updateTextBox(id, {[k]: round1(n)});
+    };
+    const clampTextBox = (id: string) => {
+        const box = textBoxes.find(b => b.id === id);
+        if (box) updateTextBox(id, clampTextPos(box.x, box.y, pageMm));
     };
     const replaceDocument = () => {
         if (pdfBlobUrl) URL.revokeObjectURL(pdfBlobUrl);
@@ -354,13 +370,13 @@ const DocumentSigner = () => {
                             <span className={ownStyles.hint}>Drag the signature or text on the page, or type exact values.</span>
                             <span className={ownStyles.sub}>Position (mm)</span>
                             <div className={ownStyles.two}>
-                                <div className="field"><label htmlFor="dsig-x">X</label><input id="dsig-x" className="input" type="number" min={0} value={pos.x} onChange={(e) => setPos('x', e.target.value)}/></div>
-                                <div className="field"><label htmlFor="dsig-y">Y</label><input id="dsig-y" className="input" type="number" min={0} value={pos.y} onChange={(e) => setPos('y', e.target.value)}/></div>
+                                <div className="field"><label htmlFor="dsig-x">X</label><input id="dsig-x" className="input" type="number" min={0} step={0.1} value={round1(pos.x)} onChange={(e) => setPos('x', e.target.value)} onBlur={clampPos}/></div>
+                                <div className="field"><label htmlFor="dsig-y">Y</label><input id="dsig-y" className="input" type="number" min={0} step={0.1} value={round1(pos.y)} onChange={(e) => setPos('y', e.target.value)} onBlur={clampPos}/></div>
                             </div>
                             <span className={ownStyles.sub}>Size (mm)</span>
                             <div className={ownStyles.two}>
-                                <div className="field"><label htmlFor="dsig-w">Width</label><input id="dsig-w" className="input" type="number" min={1} value={pos.width} onChange={(e) => setPos('width', e.target.value)}/></div>
-                                <div className="field"><label htmlFor="dsig-h">Height</label><input id="dsig-h" className="input" type="number" min={1} value={pos.height} onChange={(e) => setPos('height', e.target.value)}/></div>
+                                <div className="field"><label htmlFor="dsig-w">Width</label><input id="dsig-w" className="input" type="number" min={1} step={0.1} value={round1(pos.width)} onChange={(e) => setPos('width', e.target.value)} onBlur={clampPos}/></div>
+                                <div className="field"><label htmlFor="dsig-h">Height</label><input id="dsig-h" className="input" type="number" min={1} step={0.1} value={round1(pos.height)} onChange={(e) => setPos('height', e.target.value)} onBlur={clampPos}/></div>
                             </div>
                             <span className={ownStyles.sub}>Text on page</span>
                             {textBoxes.map((box, i) => (
@@ -389,8 +405,8 @@ const DocumentSigner = () => {
                                 </div>
                                 {/* ak-38wg #10: typed position, so text can be placed without a pointer drag. */}
                                 <div className={ownStyles.two}>
-                                    <div className="field"><label htmlFor={`dtext-${box.id}-x`}>Text {i + 1} X (mm)</label><input id={`dtext-${box.id}-x`} className="input" type="number" min={0} value={box.x} onChange={(e) => setTextPos(box.id, 'x', e.target.value)}/></div>
-                                    <div className="field"><label htmlFor={`dtext-${box.id}-y`}>Text {i + 1} Y (mm)</label><input id={`dtext-${box.id}-y`} className="input" type="number" min={0} value={box.y} onChange={(e) => setTextPos(box.id, 'y', e.target.value)}/></div>
+                                    <div className="field"><label htmlFor={`dtext-${box.id}-x`}>Text {i + 1} X (mm)</label><input id={`dtext-${box.id}-x`} className="input" type="number" min={0} step={0.1} value={round1(box.x)} onChange={(e) => setTextPos(box.id, 'x', e.target.value)} onBlur={() => clampTextBox(box.id)}/></div>
+                                    <div className="field"><label htmlFor={`dtext-${box.id}-y`}>Text {i + 1} Y (mm)</label><input id={`dtext-${box.id}-y`} className="input" type="number" min={0} step={0.1} value={round1(box.y)} onChange={(e) => setTextPos(box.id, 'y', e.target.value)} onBlur={() => clampTextBox(box.id)}/></div>
                                 </div>
                                 </React.Fragment>
                             ))}
@@ -415,6 +431,7 @@ const DocumentSigner = () => {
                                 currentPage={targetPage}
                                 textBoxes={textBoxes}
                                 onTextBoxChange={updateTextBox}
+                                onPageDims={setPageMm}
                             />
                         </div>
                     </div>

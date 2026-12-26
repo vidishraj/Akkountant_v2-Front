@@ -1634,3 +1634,12 @@ $cm-warn: oklch(0.82 0.12 75);
     line-clamp: 2;
   }
 }
+
+/* ak-38wg #10 m1: invisible focus sentinel after the email body iframe. */
+.focusSentinel {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}

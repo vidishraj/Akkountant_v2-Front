@@ -436,6 +436,15 @@ const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({ customer, ope
                             )}
                         </div>
                         <span className={styles.dlgMuted}>Email content loads when opened — never cached.</span>
+                        {/* ak-38wg #10 review m1: key events inside the email-body
+                            iframe never reach this panel, so the Tab trap can't see a
+                            Tab from there. Focus leaving the iframe lands here and is
+                            sent back to the first control (Close). */}
+                        <span
+                            tabIndex={0}
+                            className={styles.focusSentinel}
+                            onFocus={() => emailViewerRef.current?.querySelector<HTMLElement>('button')?.focus()}
+                        />
                     </div>
                 </div>
             )}
