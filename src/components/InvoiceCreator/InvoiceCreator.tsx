@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
 import { InvoiceData } from '../../utils/interfaces';
-import { fetchInvoiceById } from '../../services/freelanceService';
 import InvoiceFormTab from './InvoiceFormTab';
 import InvoicePDFPreview from './InvoicePDFPreview';
 import ownStyles from './InvoiceForm.module.scss';
@@ -33,15 +32,10 @@ const InvoiceCreator = ({ editingInvoiceId, duplicatingInvoiceData, onEditComple
     }, [initialSubTab]);
     const [invoiceData, setInvoiceData] = useState<InvoiceData | null>(null);
 
-    // Load invoice data directly when navigating to pdf-preview with an editingInvoiceId
-    // (InvoiceFormTab won't be rendered on this sub-tab to load it)
-    useEffect(() => {
-        if (activeSubTab === 'pdf-preview' && editingInvoiceId) {
-            fetchInvoiceById(editingInvoiceId)
-                .then(data => setInvoiceData(data))
-                .catch(err => console.error('Failed to load invoice for preview:', err));
-        }
-    }, [activeSubTab, editingInvoiceId]);
+    // ak-38wg: the preview shows ONLY what the form hands up. The form stays
+    // mounted (hidden) on the preview tab and loads an edited invoice itself
+    // (failures toast there), so the old refetch here was redundant, and it
+    // replaced the unsaved edits with the saved copy (or raced the form's load).
 
     const handleInvoiceDataChange = (data: InvoiceData | null) => {
         setInvoiceData(data);
