@@ -205,6 +205,63 @@ export function homeFyReceived(yoy: FyYoyView | null, fyEarnings: unknown): {val
     return {value: v, label: "Freelance paid · this FY", received: false, monthlyAvg: null};
 }
 
+/**
+ * The Freelance dashboard's earnings tile (ak-38wg; Overseer: the FY headline
+ * is money received). BE bases, measured at 34607d08: fyEarnings and
+ * earningsByMonth both sum the payments on invoices ISSUED in the window
+ * (get_earnings_in_inr filters Invoice.issue_date), so neither is "received
+ * this FY". Only fyToDateYoy with the received_in_window basis is.
+ * - This FY: the same figure as Home (homeFyReceived). Received → labelled
+ *   received, average from it, no invoice-month trend beside it. Otherwise
+ *   fyEarnings (the BE's own total; the month sum only when it's missing),
+ *   labelled by invoice date.
+ * - All time: totalEarnings (every payment; the basis doesn't matter).
+ * - Any other range: the earningsByMonth sum, labelled by invoice month.
+ */
+export interface DashboardEarningsTile {
+    label: string;
+    value: number | null;
+    /** Value is a lower bound (the range starts before the BE's months). */
+    partial: boolean;
+    monthlyAvg: number | null;
+    /** Text after the average, e.g. " (incl. this month)". */
+    avgNote: string;
+    /** The invoice-month trend chip only sits beside an invoice-month figure. */
+    showTrend: boolean;
+}
+
+export function dashboardEarningsTile(a: {
+    preset: string;
+    suffix: string;
+    allTime: boolean;
+    yoy: FyYoyView | null;
+    fyEarnings: unknown;
+    totalEarnings: number;
+    rangeSum: number;
+    rangeMonthlyAvg: number | null;
+    rangePartial: boolean;
+}): DashboardEarningsTile {
+    if (a.allTime) {
+        return {label: `Paid earnings · ${a.suffix}`, value: a.totalEarnings, partial: false, monthlyAvg: a.rangeMonthlyAvg, avgNote: "", showTrend: true};
+    }
+    if (a.preset === "currentFY") {
+        const fy = homeFyReceived(a.yoy, a.fyEarnings);
+        if (fy.received) {
+            return {label: `Received · ${a.suffix}`, value: fy.value, partial: false, monthlyAvg: fy.monthlyAvg, avgNote: " (incl. this month)", showTrend: false};
+        }
+        const fromBe = fy.value !== null;
+        return {
+            label: `Paid earnings · ${a.suffix} · by invoice date`,
+            value: fromBe ? fy.value : a.rangeSum,
+            partial: fromBe ? false : a.rangePartial,
+            monthlyAvg: a.rangeMonthlyAvg,
+            avgNote: "",
+            showTrend: true,
+        };
+    }
+    return {label: `Paid earnings · ${a.suffix} · by invoice month`, value: a.rangeSum, partial: a.rangePartial, monthlyAvg: a.rangeMonthlyAvg, avgNote: "", showTrend: true};
+}
+
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "2026-04-01" → "1 Apr 2026" (string math: no timezone shift). */
 export const isoDayLabel = (iso: string): string => {

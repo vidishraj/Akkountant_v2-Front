@@ -34,7 +34,7 @@ import ErrorBoundary from "../ErrorBoundary";
 import RecordPaymentDialog, {PaymentTarget} from "../RecordPayment/RecordPaymentDialog";
 import {prefillAmount} from "../../utils/recordPayment";
 import {currencyService} from "../../services/currencyService";
-import {monthlyAverage, readBeUnpaidTotal, unpaidTotalInINR, unpaidView} from "../../utils/freelanceMetrics";
+import {dashboardEarningsTile, monthlyAverage, readBeUnpaidTotal, readFyToDateYoy, unpaidTotalInINR, unpaidView} from "../../utils/freelanceMetrics";
 import {
     clientShares,
     fyBounds,
@@ -526,12 +526,13 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
             line();
 
             text("Earnings", 13, true);
-            text(`Total paid earnings (INR, by payment date): ${formatPdfMoney(fyEarnings, "INR")}`, 11);
+            // ak-38wg: fyEarnings sums the payments on invoices ISSUED this FY
+            // (BE get_earnings_in_inr filters on issue date); say exactly that.
+            text(`Total received on invoices issued this FY (INR): ${formatPdfMoney(fyEarnings, "INR")}`, 11);
             text(`Invoices (paid): ${n(paidCount)}`, 11);
-            // Review m3: no "average invoice value" line. Earnings are by payment
-            // date (incl. part-payments and receipts for older invoices) while the
-            // paid count is by issue date, so their ratio isn't a real average,
-            // and the BE gives no receipt count to divide by.
+            // Review m3: no "average invoice value" line. The total includes
+            // part-payments, so dividing it by the paid count isn't a real
+            // average, and the BE gives no receipt count to divide by.
             y -= 4;
             line();
 
@@ -609,12 +610,24 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
     }
 
     const allTime = preset === "allTime" || (!startDate && !endDate);
-    const paidInRange = allTime ? dashboardData.totalEarnings : filteredTotalEarnings;
     const monthlyAvg = monthlyAverage(filteredMonthlyData);
     const shownRangeLabel = allTime ? "All time" : rangeLabel(startDate, endDate);
     // ak-jd7i (review MAJOR): the BE sends only the last 12 months of paid
     // earnings, so an older range (e.g. Prev FY) would be silently short.
     const partialRange = !allTime && rangeExceedsData(startDate, new Date());
+    // ak-38wg: this FY = the same received figure as Home; other ranges are
+    // labelled by invoice month (see dashboardEarningsTile).
+    const tile = dashboardEarningsTile({
+        preset,
+        suffix: PRESET_SUFFIX[allTime ? "allTime" : preset],
+        allTime,
+        yoy: readFyToDateYoy(dashboardData.fyToDateYoy),
+        fyEarnings: dashboardData.fyEarnings,
+        totalEarnings: dashboardData.totalEarnings,
+        rangeSum: filteredTotalEarnings,
+        rangeMonthlyAvg: monthlyAvg,
+        rangePartial: partialRange,
+    });
     const bars = monthBars(filteredMonthlyData, allTime ? undefined : startDate, allTime ? undefined : endDate);
     const linePaths = chartMode === "line" ? buildEarningsTrendPaths(filteredMonthlyData, 600, 200) : null;
     const clients = clientShares(dashboardData.earningsByClient);
@@ -805,17 +818,17 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
             {/* 5 KPI tiles (design). */}
             <section className={ownStyles.kpiRow}>
                 <div className={`${ownStyles.kpi} ${ownStyles.kpiHero}`}>
-                    <span className={ownStyles.cardLabel}>Paid earnings · {PRESET_SUFFIX[allTime ? "allTime" : preset]}</span>
+                    <span className={ownStyles.cardLabel}>{tile.label}</span>
                     <span
                         className={ownStyles.heroValue}
-                        title={partialRange ? `At least this much: only the last ${DASHBOARD_MONTHS} months are available` : undefined}
+                        title={tile.partial ? `At least this much: only the last ${DASHBOARD_MONTHS} months are available` : undefined}
                     >
-                        {partialRange ? "≥ " : ""}{formatBaseCurrency(paidInRange)}
+                        {tile.partial ? "≥ " : ""}{tile.value === null ? "—" : formatBaseCurrency(tile.value)}
                     </span>
                     <span className={ownStyles.kpiSub}>
                         {/* ak-f9kg: shared selector (same as Home); "—" when no months. */}
-                        Monthly avg {monthlyAvg === null ? "—" : formatBaseCurrency(monthlyAvg)}
-                        {monthlyTrend !== null && <> · {trendChip(monthlyTrend)}</>}
+                        Monthly avg {tile.monthlyAvg === null ? "—" : formatBaseCurrency(tile.monthlyAvg)}{tile.avgNote}
+                        {tile.showTrend && monthlyTrend !== null && <> · {trendChip(monthlyTrend)}</>}
                     </span>
                 </div>
                 <div className={ownStyles.kpi}>
@@ -845,7 +858,7 @@ const FreelanceDashboard = ({refreshTrigger, isActive = true, onNavigateToManage
             <div className={ownStyles.lower}>
                 <section className={ownStyles.mainCol}>
                     <div className={ownStyles.sectionHead}>
-                        <h4 className={ownStyles.sectionTitle}>Monthly Paid Earnings (INR)</h4>
+                        <h4 className={ownStyles.sectionTitle}>Monthly Paid Earnings by invoice month (INR)</h4>
                         <span className={ownStyles.spacer}/>
                         <div className={ownStyles.segment} role="group" aria-label="Chart type">
                             {([["bar", "Bar", "ph-chart-bar"], ["line", "Line", "ph-chart-line"]] as const).map(([k, label, icon]) => (

@@ -4,7 +4,7 @@
 //     && node node_modules/.cache/freelanceMetrics.check.mjs
 // Synthetic amounts only.
 import {readFileSync} from "node:fs";
-import {currentFyMonths, homeFyReceived, isoDayLabel, monthsElapsedInclusive, monthlyAverage, readBeUnpaidTotal, readFyToDateYoy, toMonth, unpaidTotalInINR, unpaidView, yoyText, yoyTitle, yoyTone} from "./freelanceMetrics.ts";
+import {currentFyMonths, dashboardEarningsTile, homeFyReceived, isoDayLabel, monthsElapsedInclusive, monthlyAverage, readBeUnpaidTotal, readFyToDateYoy, toMonth, unpaidTotalInINR, unpaidView, yoyText, yoyTitle, yoyTone} from "./freelanceMetrics.ts";
 
 let failures = 0;
 const check = (label: string, actual: unknown, expected: unknown): void => {
@@ -127,6 +127,28 @@ check("Home headline goes through homeFyReceived", /homeFyReceived\(fyYoy, freel
 check("Home tooltip totals use the Hide-aware formatter", /yoyTitle\(fyYoy, \(n\) => moneyOrUnknown\(n, false\)\)/.test(home), true);
 check("Home monthly avg: from the headline on the received basis, else by invoice month", /fyReceived\.received\s*\? <>Monthly avg \{moneyOrUnknown\(fyReceived\.monthlyAvg\)\} \(incl\. this month\)<\/>\s*: <>Monthly avg \{moneyOrUnknown\(fyMonthlyAvg\)\} by invoice month \(incl\. this month\)<\/>/.test(home), true);
 check("n1: Home colours only gain/loss", /yoyTone\(fyYoy\.pct\) === "gain" \|\| yoyTone\(fyYoy\.pct\) === "loss"/.test(home), true);
+
+// ── ak-38wg: Freelance dashboard earnings tile (Overseer: FY headline = money received) ──
+const T = {suffix: "this FY", allTime: false, fyEarnings: 120000, totalEarnings: 900000, rangeSum: 118000, rangeMonthlyAvg: 13111.11, rangePartial: false};
+check("this FY, received_in_window → received figure, label, avg incl. this month, no invoice-month trend", dashboardEarningsTile({...T, preset: "currentFY", yoy: y}),
+    {label: "Received · this FY", value: 342000, partial: false, monthlyAvg: 38000, avgNote: " (incl. this month)", showTrend: false});
+check("this FY = the same headline value as Home (one helper)", dashboardEarningsTile({...T, preset: "currentFY", yoy: y}).value, homeFyReceived(y, 120000).value);
+check("this FY, received total unknown → '—', never the invoice-month sum", dashboardEarningsTile({...T, preset: "currentFY", yoy: readFyToDateYoy({...YOY, earnings: null, changePct: null})}).value, null);
+check("this FY, older basis → BE fyEarnings labelled by invoice date, not re-summed", dashboardEarningsTile({...T, preset: "currentFY", yoy: yOld}),
+    {label: "Paid earnings · this FY · by invoice date", value: 120000, partial: false, monthlyAvg: 13111.11, avgNote: "", showTrend: true});
+check("this FY, no fyToDateYoy → fyEarnings by invoice date", dashboardEarningsTile({...T, preset: "currentFY", yoy: null}).label, "Paid earnings · this FY · by invoice date");
+check("this FY, very old BE (no fyEarnings) → month sum, keeps its partial flag", dashboardEarningsTile({...T, preset: "currentFY", yoy: null, fyEarnings: undefined, rangePartial: true}),
+    {label: "Paid earnings · this FY · by invoice date", value: 118000, partial: true, monthlyAvg: 13111.11, avgNote: "", showTrend: true});
+check("other range → month sum labelled by invoice month (even with a received yoy)", dashboardEarningsTile({...T, preset: "last3Months", suffix: "3 months", yoy: y}),
+    {label: "Paid earnings · 3 months · by invoice month", value: 118000, partial: false, monthlyAvg: 13111.11, avgNote: "", showTrend: true});
+check("prev FY older than the data → ≥ kept", dashboardEarningsTile({...T, preset: "previousFY", suffix: "prev FY", yoy: y, rangePartial: true}).partial, true);
+check("all time → totalEarnings, no basis suffix", dashboardEarningsTile({...T, preset: "allTime", suffix: "all time", allTime: true, yoy: y}),
+    {label: "Paid earnings · all time", value: 900000, partial: false, monthlyAvg: 13111.11, avgNote: "", showTrend: true});
+const dash = readFileSync("src/components/FreelanceDashboard/FreelanceDashboard.tsx", "utf8");
+check("dashboard tile goes through dashboardEarningsTile with the BE yoy", /dashboardEarningsTile\(\{[\s\S]{0,200}yoy: readFyToDateYoy\(dashboardData\.fyToDateYoy\)/.test(dash) && !/paidInRange/.test(dash), true);
+check("dashboard renders the tile's label, value ('—' when unknown), avg note and trend gate", ["{tile.label}", "tile.value === null ? \"—\" : formatBaseCurrency(tile.value)", "{tile.avgNote}", "tile.showTrend && monthlyTrend !== null"].every((t) => dash.includes(t)), true);
+check("CA PDF line says what it prints (issue-date basis), no 'by payment date'", dash.includes("Total received on invoices issued this FY (INR): ") && !/by payment date/.test(dash), true);
+check("chart title names its basis", dash.includes("Monthly Paid Earnings by invoice month (INR)"), true);
 
 // ── ak-0wny: backend-authoritative unpaid INR ──
 check("old payload (no unpaidTotalInr) → undefined", readBeUnpaidTotal(undefined), undefined);
