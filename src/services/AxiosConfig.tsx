@@ -12,6 +12,14 @@ export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api/';
 const instance = Axios.create({baseURL: API_BASE_URL, timeout: DEFAULT_TIMEOUT_MS});
 const axios = setupCache(instance);
 
+/**
+ * fkqi F45: drop every cached GET (amounts, holdings, file lists). Called on
+ * a real sign-out so the next session on this device starts empty.
+ */
+export function clearRequestCache(): Promise<void> {
+    return Promise.resolve(axios.storage.clear?.()).catch(() => undefined);
+}
+
 // Cache the auth ready promise so we only create one listener. Resolves
 // with the Firebase User (not just the uid) so callers can derive both
 // the uid AND the ID-token JWT without re-querying onAuthStateChanged.

@@ -168,18 +168,23 @@ const PortfolioVisitorsModal: React.FC<PortfolioVisitorsModalProps> = ({open, on
         }
     };
 
+    // fkqi F29: pages can answer out of order; only the latest request lands.
+    const visitorsSeqRef = useRef(0);
     const loadVisitors = async (clearCache = false) => {
+        const token = ++visitorsSeqRef.current;
         try {
             setLoading(true);
             setVisitorsError(false);
             const data = await fetchVisitors(page + 1, rowsPerPage, clearCache);
+            if (token !== visitorsSeqRef.current) return;
             setVisitors(data.visitors);
             setTotalCount(data.pagination.total);
         } catch (e) {
+            if (token !== visitorsSeqRef.current) return;
             console.error('Failed to fetch visitors:', e);
             setVisitorsError(true);
         } finally {
-            setLoading(false);
+            if (token === visitorsSeqRef.current) setLoading(false);
         }
     };
 

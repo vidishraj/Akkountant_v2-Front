@@ -54,14 +54,9 @@ const Login = () => {
         setError('');
         setLoading(true);
         try {
-            const userCredential = await signInWithEmailAndPassword(
-                auth,
-                email,
-                password
-            );
-            setUser(userCredential.user);
-            // replace: Back from the landing page must not return to sign-in.
-            navigate(returnPath, {replace: true});
+            await signInWithEmailAndPassword(auth, email, password);
+            // fkqi F43: the effect below navigates (replace) once AuthContext
+            // has the user; navigating here too sent the user there twice.
         } catch (error: unknown) {
             setError(signInErrorMessage(error));
         } finally {
@@ -72,6 +67,7 @@ const Login = () => {
     useEffect(() => {
         if (!authLoading && currentUser) {
             setUser(currentUser);
+            // replace: Back from the landing page must not return to sign-in.
             navigate(returnPath, {replace: true});
         }
     }, [currentUser, authLoading, navigate, returnPath, setUser]);

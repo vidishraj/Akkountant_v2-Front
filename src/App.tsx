@@ -127,6 +127,9 @@ function App() {
                     navigate('/investments');
                     
                 } catch (error) {
+                    // fkqi F42: the one-time request_token must not stay in
+                    // the address bar (or history) after a failed exchange.
+                    window.history.replaceState({}, document.title, window.location.pathname);
                     console.error('Error processing Kite callback:', error);
                     setPayload({
                         type: 'error',

@@ -1,6 +1,7 @@
 import { createContext, useState, useContext, useEffect, useRef, ReactNode } from 'react';
 import { getAuth, onAuthStateChanged, User } from 'firebase/auth';
 import { AUTH_NULL_GRACE_MS, consumeExplicitSignOut, decideOnNull } from '../services/authHold';
+import { clearRequestCache } from '../services/AxiosConfig';
 
 interface AuthContextType {
     currentUser: User | null;
@@ -38,10 +39,14 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
                 holdTimer.current = setTimeout(() => {
                     holdTimer.current = null;
                     hadUser.current = false;
+                    void clearRequestCache();
                     setCurrentUser(null);
                 }, AUTH_NULL_GRACE_MS);
                 return;
             }
+            // fkqi F45: a real sign-out (explicit, or the grace hold above
+            // ran out) drops the in-memory GET cache.
+            if (hadUser.current) void clearRequestCache();
             hadUser.current = false;
             setCurrentUser(null);
             setLoading(false);

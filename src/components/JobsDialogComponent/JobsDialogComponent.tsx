@@ -313,11 +313,18 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
         }
     };
 
+    // fkqi F44: one start at a time (a double tap used to send two; the
+    // BE's already-running guard is per worker).
+    const [startingRun, setStartingRun] = useState(false);
+    const startingRunRef = useRef(false);
     const handleRunNow = async () => {
+        if (startingRunRef.current) return;
         if (!selectedJob) {
             setPayload({type: "warning", message: "Select a job to start"});
             return;
         }
+        startingRunRef.current = true;
+        setStartingRun(true);
         try {
             const response = await runJobNow(selectedJob);
             setPayload({type: "success", message: `${selectedJob} started — running now`});
@@ -327,6 +334,9 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
             const anyErr = error as {response?: {data?: {message?: string}}};
             setPayload({type: "error", message: anyErr?.response?.data?.message || "Failed to start job"});
             console.error("Error starting job:", error);
+        } finally {
+            startingRunRef.current = false;
+            setStartingRun(false);
         }
     };
 
@@ -551,10 +561,11 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
                 type="button"
                 className={`btn btn-primary ${cardStyles.runBtn}`}
                 onClick={() => void handleRunNow()}
-                disabled={!selectedJob || loading}
+                disabled={!selectedJob || loading || startingRun}
+                aria-busy={startingRun || undefined}
             >
                 <i className="ph ph-play" aria-hidden/>
-                Run Now
+                {startingRun ? "Starting…" : "Run Now"}
             </button>
         </div>
     );

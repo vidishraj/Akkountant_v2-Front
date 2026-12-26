@@ -51,8 +51,13 @@ import ErrorBoundary from "./components/ErrorBoundary.tsx";
 import SessionExpiredDialog from "./components/SessionExpiredDialog/SessionExpiredDialog.tsx";
 import TapTipLayer from "./components/TapTip/TapTipLayer.tsx";
 
+// fkqi F49: opt into the v7 behaviour now (silences the two future-flag
+// warnings on every page). The only splat route is NotFound, with no
+// relative links, so v7_relativeSplatPath changes nothing here.
+const ROUTER_FUTURE = {v7_startTransition: true, v7_relativeSplatPath: true} as const;
+
 createRoot(document.getElementById("root")!).render(
-    <Router>
+    <Router future={ROUTER_FUTURE}>
         <AgentChatBridgeProvider>
         <MessageProvider>
             <LoadingProvider>
