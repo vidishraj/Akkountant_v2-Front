@@ -68,3 +68,59 @@ export function maskAmountsInText(text: string | null | undefined, maxLen: numbe
     for (const re of RULES) out = out.replace(re, MONEY_MASK);
     return out.replace(COLLAPSE, MONEY_MASK);
 }
+
+// ── ak-2n75: the same masking as character ranges ───────────────────────────
+// For text whose characters are spread over several nodes (rendered markdown:
+// "₹**4,500**" is "₹" + <strong>"4,500"</strong>), callers need WHERE the
+// masks go, not a new string. Same RULES, same order, same collapse; a match
+// is overwritten with "•" (what the mask leaves next to its neighbours), so
+// later rules see what they see in maskAmountsInText. No truncation here.
+
+const HOLD = "•";
+const MARKER_TAIL = new RegExp(`(?:${MARKERS})\\s*$`);
+
+/** [start, end) regions of `text` that maskAmountsInText replaces with one MONEY_MASK each. */
+export function maskAmountRegions(text: string): [number, number][] {
+    if (!text) return [];
+    const hit = new Uint8Array(text.length);
+    let work = text;
+    for (const re of RULES) {
+        work = work.replace(re, (m: string, ...rest: unknown[]) => {
+            const off = rest[rest.length - 2] as number;
+            hit.fill(1, off, off + m.length);
+            return HOLD.repeat(m.length);
+        });
+    }
+    const runs: [number, number][] = [];
+    for (let i = 0; i < hit.length; i++) {
+        if (!hit[i]) continue;
+        let j = i;
+        while (j < hit.length && hit[j]) j++;
+        runs.push([i, j]);
+        i = j;
+    }
+    // COLLAPSE: an optional marker (+ spaces) before a mask, and masks that
+    // are only whitespace apart, become one mask.
+    const out: [number, number][] = [];
+    let prevEnd = 0;
+    for (let k = 0; k < runs.length; k++) {
+        let [start, end] = runs[k];
+        const tail = MARKER_TAIL.exec(text.slice(prevEnd, start));
+        if (tail) start = prevEnd + tail.index;
+        while (k + 1 < runs.length && /^\s*$/.test(text.slice(end, runs[k + 1][0]))) end = runs[++k][1];
+        out.push([start, end]);
+        prevEnd = end;
+    }
+    return out;
+}
+
+/** maskAmountsInText built from maskAmountRegions (no truncation); the regions' reference form. */
+export function maskByRegions(text: string): string {
+    let out = "";
+    let at = 0;
+    for (const [s, e] of maskAmountRegions(text)) {
+        out += text.slice(at, s) + MONEY_MASK;
+        at = e;
+    }
+    return out + text.slice(at);
+}

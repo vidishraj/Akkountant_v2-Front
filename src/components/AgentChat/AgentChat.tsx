@@ -4,6 +4,7 @@ import { maskAmountsInText } from "../../utils/maskAmounts";
 import ReactMarkdown from "react-markdown";
 // ak-551j: never fetch images from model output (exfil path); links open safely.
 import { SAFE_MARKDOWN_COMPONENTS } from "../SafeMarkdown/safeMarkdown";
+import rehypeMaskAmounts from "../../utils/rehypeMaskAmounts";
 import remarkGfm from "remark-gfm";
 import {
   streamAgentChat,
@@ -391,6 +392,9 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
   // sent text is untouched. Chat text isn't truncated (large maxLen).
   const { amountsHidden } = useAmountsHidden();
   const shown = (t: string): string => (amountsHidden ? maskAmountsInText(t, 200_000) : t);
+  // ak-2n75: markdown replies are masked AFTER rendering (per block, across
+  // bold / code / table cells), so markup can't split a value past the mask.
+  const markdownMask = amountsHidden ? [rehypeMaskAmounts] : [];
   const [isOpen, setIsOpen] = useState(false);
   const [isWide, setIsWide] = useState<boolean>(
     () => typeof window !== "undefined" && !!window.matchMedia?.(DOCK_QUERY).matches,
@@ -1683,8 +1687,8 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
                   </div>
                 ) : msg.stopped && msg.content === STOPPED_TURN_TEXT ? null : typeof msg.content === "string" ? (
                   msg.role === "assistant" ? (
-                    <ReactMarkdown remarkPlugins={[remarkGfm]} components={SAFE_MARKDOWN_COMPONENTS}>
-                      {shown(msg.content)}
+                    <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={markdownMask} components={SAFE_MARKDOWN_COMPONENTS}>
+                      {msg.content}
                     </ReactMarkdown>
                   ) : (
                     shown(msg.content)
@@ -1696,8 +1700,8 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
                   msg.content.map((block, bi) =>
                     block.type === "text" ? (
                       msg.role === "assistant" ? (
-                        <ReactMarkdown key={bi} remarkPlugins={[remarkGfm]} components={SAFE_MARKDOWN_COMPONENTS}>
-                          {shown(block.text)}
+                        <ReactMarkdown key={bi} remarkPlugins={[remarkGfm]} rehypePlugins={markdownMask} components={SAFE_MARKDOWN_COMPONENTS}>
+                          {block.text}
                         </ReactMarkdown>
                       ) : (
                         <span key={bi}>{shown(block.text)}</span>
@@ -1745,8 +1749,8 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
 
             {streamedText && (
               <div className={styles.streamingIndicator}>
-                <ReactMarkdown remarkPlugins={[remarkGfm]} components={SAFE_MARKDOWN_COMPONENTS}>
-                  {shown(streamedText)}
+                <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={markdownMask} components={SAFE_MARKDOWN_COMPONENTS}>
+                  {streamedText}
                 </ReactMarkdown>
               </div>
             )}
