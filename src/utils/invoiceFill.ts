@@ -46,16 +46,17 @@ const rupees = (paise: bigint): number => {
 
 /**
  * Same rule as the backend's recompute_invoice_totals (services/money_utils.py):
- * each line = q2(qty × rate); subtotal = Σ rounded lines (so the printed lines
+ * each line = q2(q2(qty) × q2(rate)) (ak-9l4x: qty and rate are stored at 2dp,
+ * so the line is computed from the stored values; 1.005 × 100 bills 101.00);
+ * subtotal = Σ rounded lines (so the printed lines
  * foot to the printed subtotal); tax = q2(subtotal × q2(rate) / 100);
  * total = subtotal + tax. Exact decimal arithmetic, no float drift.
  */
 export function recalcInvoice(data: InvoiceData): InvoiceData {
     let subtotal = 0n;
     const items = data.items.map((item) => {
-        const q = exactDecimal(item.quantity || 0);
-        const r = exactDecimal(item.rate || 0);
-        const line = paiseHalfUp(q.digits * r.digits, q.scale + r.scale);
+        // paise × paise → scale 4 rupees, rounded half-up back to paise.
+        const line = paiseHalfUp(toPaise(item.quantity || 0) * toPaise(item.rate || 0), 4);
         subtotal += line;
         return {...item, amount: rupees(line)};
     });
