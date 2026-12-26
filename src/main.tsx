@@ -49,6 +49,7 @@ clearLegacyOAuthKeysFromBrowser();
 import NotificationMessage from "./components/NotificationBanner/NotificationBanner.tsx";
 import ErrorBoundary from "./components/ErrorBoundary.tsx";
 import SessionExpiredDialog from "./components/SessionExpiredDialog/SessionExpiredDialog.tsx";
+import TapTipLayer from "./components/TapTip/TapTipLayer.tsx";
 
 createRoot(document.getElementById("root")!).render(
     <Router>
@@ -87,6 +88,8 @@ createRoot(document.getElementById("root")!).render(
                                                         <AppResume/>
                                                         {/* ak-p612: app-wide re-auth prompt. */}
                                                         <SessionExpiredDialog/>
+                                                        {/* ak-xhhw: tap equivalent for hover-only info. */}
+                                                        <TapTipLayer/>
                                                     </div>
                                                 </ErrorBoundary>
                                                 {/* ak-c2f9 (A12): footer in the page flow at the end of

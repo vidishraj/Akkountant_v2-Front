@@ -355,7 +355,7 @@ const JobsDialog: React.FC<JobsDialogProps> = ({open, onClose}) => {
                         const dayData = jobHistory[date];
                         const label = shortDayLabel(date);
                         if (!dayData || Object.values(dayData).every((n) => !n)) {
-                            return <span key={date} className={cardStyles.stripDay} title={`${label}: no runs`}/>;
+                            return <span key={date} className={cardStyles.stripDay} data-tap-tip="" title={`${label}: no runs`}/>;
                         }
                         const total = Object.values(dayData).reduce((a, b) => a + b, 0);
                         const statuses = Object.keys(dayData).filter((s) => dayData[s] > 0);

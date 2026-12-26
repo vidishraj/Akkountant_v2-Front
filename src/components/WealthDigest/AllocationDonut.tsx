@@ -102,6 +102,8 @@ const AllocationDonut: React.FC<AllocationDonutProps> = ({slices, totalCurrentVa
                                         aria-hidden
                                     />
                                     <span className={style.donutLegendLabel}>{s.label}</span>
+                                    {/* ak-xhhw (cgxj B1): the rupee value was hover-only; touch shows it inline (masked when hidden). */}
+                                    <span className={style.donutLegendAmount}>₹{formatCompact(s.value)}</span>
                                     <span className={style.donutLegendValue}>{s.pct.toFixed(1)}%</span>
                                 </button>
                             ))}

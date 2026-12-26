@@ -122,6 +122,8 @@ function sparklineEnd(path: string | null): string | null {
 const DAY_CHANGE_SERVICES: Record<MsnListKey, string> = {mf: "Mutual_Funds", stocks: "Stocks", nps: "NPS"};
 
 const MASK = "₹ ••••";
+const HIDE_AMOUNTS_NOTE = "Hides rupee amounts on every page and is remembered. Percentages and charts stay visible; exports and PDFs are not masked.";
+
 const money = (v: number, hide: boolean, compact = false): string => {
     if (hide) return MASK;
     if (compact) return `₹${formatCompact(v)}`;
@@ -582,10 +584,19 @@ const Home = () => {
                         onClick={toggleAmountsHidden}
                         className={`btn btn-secondary ${style.hideToggle}`}
                         aria-label={hide ? "Show amounts" : "Hide amounts"}
-                        title="Hides rupee amounts on every page and is remembered. Percentages and charts stay visible; exports and PDFs are not masked."
+                        title={HIDE_AMOUNTS_NOTE}
                     >
                         <i className={`ph ${hide ? "ph-eye" : "ph-eye-slash"}`}/>
                         <span>{hide ? "Show amounts" : "Hide amounts"}</span>
+                    </button>
+                    {/* ak-xhhw (cgxj B1): the toggle's explanation was hover-only; touch gets an info tap. */}
+                    <button
+                        type="button"
+                        className={style.hideInfo}
+                        aria-label="About Hide amounts"
+                        data-tap-tip={HIDE_AMOUNTS_NOTE}
+                    >
+                        <i className="ph ph-info" aria-hidden/>
                     </button>
                 </section>
 
@@ -703,6 +714,7 @@ const Home = () => {
                                         // placeholder — unknown until all six load.
                                         <span
                                             className={style.kpiUnknown}
+                                            data-tap-tip=""
                                             title={portfolioReadiness === "error"
                                                 ? "Some holdings failed to load — total unknown"
                                                 : "Loading holdings…"}
@@ -725,7 +737,7 @@ const Home = () => {
                                                 </>
                                             )}
                                             {portfolioTotals.partial && (
-                                                <span className={style.kpiUnknown} title="P&L and the exact total are unknown until every holding has a price">
+                                                <span className={style.kpiUnknown} data-tap-tip="" title="P&L and the exact total are unknown until every holding has a price">
                                                     {" · "}{unpricedNote(portfolioTotals.unpricedHoldings)}
                                                 </span>
                                             )}
@@ -737,6 +749,7 @@ const Home = () => {
                                             {portfolioStale && (
                                                 <span
                                                     className={style.kpiUnknown}
+                                                    data-tap-tip=""
                                                     title="The last refresh failed for at least one asset"
                                                 >
                                                     {" · "}may be stale
@@ -781,6 +794,7 @@ const Home = () => {
                                         </span>
                                     ) : (
                                         <span
+                                            data-tap-tip=""
                                             title="Unknown until every holdings list (MF, stocks, NPS) has loaded with a day basis — not flat"
                                             className={style.kpiUnknown}
                                         >

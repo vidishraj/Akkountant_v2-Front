@@ -98,6 +98,35 @@
     margin-left: auto;
 }
 
+/* ak-xhhw (cgxj B1): touch-only info button beside the toggle; the mouse
+ * keeps the toggle's tooltip. */
+.hideInfo {
+    display: none;
+}
+
+@media (pointer: coarse) {
+    .hideInfo {
+        all: unset;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: none;
+        min-width: 44px;
+        min-height: 44px;
+        /* sits close to the toggle, not a full .headline gap away */
+        margin-left: -10px;
+        box-sizing: border-box;
+        color: var(--color-neutral-400);
+        font-size: 18px;
+        cursor: pointer;
+
+        &:focus-visible {
+            outline: 2px solid var(--color-accent);
+            outline-offset: 2px;
+        }
+    }
+}
+
 /* ak-woby (ak-yr1w H1): on phones the headline, the ask bar and four tall
  * wrapped prompt pills pushed the Portfolio card to y≈780/844. The Hide
  * toggle stays beside the heading (icon only; aria-label keeps the name)

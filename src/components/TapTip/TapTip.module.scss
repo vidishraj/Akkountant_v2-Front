@@ -1,0 +1,17 @@
+// ak-xhhw: the tap-tip bubble (see TapTipLayer). Above dialogs and drawers,
+// below the session-expired prompt.
+.bubble {
+  position: fixed;
+  z-index: 1400;
+  max-width: min(280px, calc(100vw - 24px));
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border-radius: var(--radius-md, 8px);
+  background: var(--color-neutral-900, #292b31);
+  color: var(--color-text, #e9e9ed);
+  box-shadow: 0 0 0 1px var(--color-neutral-800, #3f424d), 0 8px 24px rgb(0 0 0 / 40%);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}

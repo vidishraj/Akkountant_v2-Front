@@ -414,6 +414,7 @@ const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey
                                         {pendingQuant > 0 && (
                                             <span
                                                 className={style.t1Tag}
+                                                data-tap-tip=""
                                                 title={`${formatQuantity(buyQuant)} settled · ${formatQuantity(pendingQuant)} pending settlement`}
                                             >
                                                 T+1 {formatQuantity(pendingQuant)}
@@ -426,7 +427,7 @@ const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey
                                         {/* ak-woby: the word drops on narrow phones so the line stays one row. */}
                                         {avgText && <span className={style.avgWord}> avg</span>}
                                         {!priceUnavailable && staleInfo.stale && (
-                                            <span className={style.staleChip} title={staleNote(staleInfo.priceAsOf)}>
+                                            <span className={style.staleChip} data-tap-tip="" title={staleNote(staleInfo.priceAsOf)}>
                                                 {" "}· stale
                                             </span>
                                         )}
@@ -438,11 +439,12 @@ const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey
                                         <span
                                             role="cell"
                                             className={`${style.num} ${style.wideOnly} ${style.warn}`}
+                                            data-tap-tip=""
                                             title={unknownReason.note}
                                         >
                                             {unknownReason.label}
                                         </span>
-                                        <span role="cell" className={`${style.num} ${style.muted}`} title={unknownReason.label}>—</span>
+                                        <span role="cell" className={`${style.num} ${style.muted}`} data-tap-tip="" title={unknownReason.label}>—</span>
                                         <span role="cell" className={`${style.num} ${style.wideOnly} ${style.muted}`}>—</span>
                                         <span role="cell" className={`${style.num} ${style.muted}`}>—</span>
                                     </>
@@ -457,6 +459,7 @@ const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey
                                                 {dayDisplay.sourcesDisagree && (
                                                     <i
                                                         className={`ph ph-warning ${style.disagree}`}
+                                                        data-tap-tip=""
                                                         title="Sources disagree: the market feed's day change points the other way. Showing the broker figure."
                                                         aria-label="Sources disagree"
                                                     />

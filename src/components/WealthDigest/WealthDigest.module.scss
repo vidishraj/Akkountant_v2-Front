@@ -1047,6 +1047,18 @@ a.newsSource {
   color: var(--color-neutral-400);
 }
 
+.donutLegendAmount {
+  display: none;
+  color: var(--color-neutral-400);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (pointer: coarse) {
+  .donutLegendAmount {
+    display: inline;
+  }
+}
+
 /* Kebab menu popover (DigestActions) */
 
 .kebabHost {
