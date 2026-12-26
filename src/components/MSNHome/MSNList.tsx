@@ -19,6 +19,7 @@ import {
     type DayChange,
     type PledgeInfo,
     getRowStale,
+    type RowStale,
     isRowUnpriced,
     isUnitsUnknown,
     unpricedReason,
@@ -27,7 +28,7 @@ import {
 } from "../../utils/holdings.ts";
 import {splitSchemeName} from "../../utils/schemeName.ts";
 import type {RowDayChangeDisplay} from "../../utils/holdings.ts";
-import {staleNote} from "../../utils/portfolioTotals.ts";
+import {rowStaleNote} from "../../utils/portfolioTotals.ts";
 import MSNDetails from "./MSNDetails.tsx";
 import {holdingRowKey, type HoldingsSortKey} from "./holdingsSort.ts";
 import style from "./HoldingsTable.module.scss";
@@ -67,7 +68,7 @@ interface ComputedStock {
     /** ak-owvz: label + tooltip for an unpriced row (price vs share count). */
     unknownReason: {label: string; note: string};
     unitsUnknown: boolean;
-    staleInfo: {stale: boolean; priceAsOf: string | null};
+    staleInfo: RowStale;
     pendingQuant: number;
     pendingValue: number;
     totalQuant: number;
@@ -422,8 +423,8 @@ const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey
                                         {/* ak-woby: the word drops on narrow phones so the line stays one row. */}
                                         {avgText && <span className={style.avgWord}> avg</span>}
                                         {!priceUnavailable && staleInfo.stale && (
-                                            <span className={style.staleChip} data-tap-tip="" title={staleNote(staleInfo.priceAsOf)}>
-                                                {" "}· stale
+                                            <span className={style.staleChip} data-tap-tip="" title={rowStaleNote(staleInfo)}>
+                                                {" "}· {staleInfo.priceOld ? "old price" : "stale"}
                                             </span>
                                         )}
                                     </span>

@@ -9,6 +9,7 @@ import {
     readEpgSummary,
     readMsnSummary,
     staleNote,
+    rowStaleNote,
     unpricedNote,
     initialSummaryStatus,
     portfolioTotalsIfReady,
@@ -131,6 +132,10 @@ check("unpriced note without a count", unpricedNote(0), "price unavailable for s
 check("stale note (IST time)", staleNote("2026-12-03T10:00:00Z"), "prices as of 3 Dec, 15:30");
 check("stale note (date only)", staleNote("2026-12-03"), "prices as of 3 Dec");
 check("stale note without a time", staleNote(null), "prices may be stale");
+// ak-j4wt: an old stored NAV says so after the as-of date (null-safe).
+check("row note, not old = the stale note", rowStaleNote({priceAsOf: "2026-12-03", priceOld: false}), "prices as of 3 Dec");
+check("row note, old price", rowStaleNote({priceAsOf: "2026-10-01", priceOld: true}), "prices as of 1 Oct · old price (over 30 days)");
+check("row note, old price with no date", rowStaleNote({priceAsOf: null, priceOld: true}), "prices may be stale · old price (over 30 days)");
 
 // ak-4wg4: an asset page shows its numbers only once its summary has data.
 check("hero gate: idle → loading (seeded zeros hidden)", assetHeroGate("idle"), "loading");
@@ -183,6 +188,15 @@ const hG = deriveHero("gold", unpricedGold as unknown as EPGResponse);
 check("hero: unpriced gold value/profit/return unknown, cost known", [hG.currentValue, hG.profit, hG.changePercent, hG.invested, hG.unpricedCount, hG.hasData], [null, null, null, 150, 2, true]);
 const hP = deriveHero("gold", {net: "200.00", netProfit: "20.00"} as unknown as EPGResponse);
 check("hero: priced gold unchanged", [hP.currentValue, hP.invested, hP.profit, round2(hP.changePercent ?? 0)], [200, 180, 20, 11.11]);
+
+{
+    const fsMod = await import("node:fs");
+    const list = fsMod.readFileSync("src/components/MSNHome/MSNList.tsx", "utf8");
+    const det = fsMod.readFileSync("src/components/MSNHome/MSNDetails.tsx", "utf8");
+    check("ak-j4wt: holdings row chip says 'old price' and its hint uses rowStaleNote",
+        /\{staleInfo\.priceOld \? "old price" : "stale"\}/.test(list) && /title=\{rowStaleNote\(staleInfo\)\}/.test(list), true);
+    check("ak-j4wt: detail chip text + hint use rowStaleNote", (det.match(/rowStaleNote\(rowStale\)/g) ?? []).length, 2);
+}
 
 if (failures > 0) {
     console.log(`\n${failures} check(s) failed`);

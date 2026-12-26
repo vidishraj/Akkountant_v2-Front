@@ -98,7 +98,7 @@ check("Home: unknown total '—' tappable", tagged(home, 'title={portfolioReadin
 check("Home: may-be-stale tappable", tagged(home, 'title="The last refresh failed for at least one asset"'));
 check("MSNList: T+1 tag tappable", tagged(msn, "title={`${formatQuantity(buyQuant)} settled"));
 check("MSNList: sources-disagree icon tappable", tagged(msn, 'title="Sources disagree'));
-check("MSNList: stale chip tappable", tagged(msn, "title={staleNote(staleInfo.priceAsOf)}"));
+check("MSNList: stale chip tappable", tagged(msn, "title={rowStaleNote(staleInfo)}"));
 check("MSNList: unpriced reason tappable", tagged(msn, "title={unknownReason.note}") && tagged(msn, "title={unknownReason.label}"));
 check("MSNList: unpriced cells themselves are not tip targets (rest of the cell expands the row)",
     !/role="cell"[^>]*data-tap-tip/.test(msn));

@@ -221,6 +221,10 @@ export interface MSNRateResponse {
     stale?: boolean;
     priceAsOf?: string | null;
     priceSource?: "cache" | "last_close" | string;
+    // BE ak-k3z9: MF/NPS valued from a stored NAV (priceSource "last_nav",
+    // stale: true) that is more than 30 days old (BE nav_fallback.OLD_NAV_DAYS).
+    // Absent = not old. Values are unchanged; display only.
+    priceOld?: boolean;
 }
 
 export interface MSNListResponse {

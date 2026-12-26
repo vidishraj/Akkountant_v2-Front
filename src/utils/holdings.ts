@@ -86,10 +86,21 @@ export const isRowUnpriced = (row: MSNListResponse, price: unknown): boolean =>
     || !isPresentNumber(price);
 
 /** ak-rrrr: valued at a last-known price (BE stale: true + priceAsOf). */
-export const getRowStale = (row: MSNListResponse): {stale: boolean; priceAsOf: string | null} => ({
-    stale: row?.info?.stale === true,
-    priceAsOf: typeof row?.info?.priceAsOf === "string" && row.info.priceAsOf ? row.info.priceAsOf : null,
-});
+export interface RowStale {
+    stale: boolean;
+    priceAsOf: string | null;
+    /** ak-j4wt (BE ak-k3z9): that last-known NAV is over 30 days old. Only with stale. */
+    priceOld: boolean;
+}
+export const NOT_STALE: RowStale = {stale: false, priceAsOf: null, priceOld: false};
+export const getRowStale = (row: MSNListResponse): RowStale => {
+    const stale = row?.info?.stale === true;
+    return {
+        stale,
+        priceAsOf: typeof row?.info?.priceAsOf === "string" && row.info.priceAsOf ? row.info.priceAsOf : null,
+        priceOld: stale && row?.info?.priceOld === true,
+    };
+};
 
 /** Settled/demat quantity — the quantity our cost basis covers. */
 export const getSettledQuantity = (row: MSNListResponse): number => toFiniteNumber(row?.buyQuant);

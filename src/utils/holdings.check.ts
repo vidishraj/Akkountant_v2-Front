@@ -524,7 +524,14 @@ check("null price alone counts as unpriced", isRowUnpriced(row({info: {...baseIn
 check("priced row is not unpriced", isRowUnpriced(row(), baseInfo.lastPrice), false);
 // The BE stale card ALWAYS carries `error` alongside stale: true (review MAJOR).
 const staleRow = row({info: {...baseInfo, change: null as unknown as number, pChange: null as unknown as number, stale: true, error: "API_FAILED", priceAsOf: "2026-12-03T10:00:00Z", priceSource: "last_close"}});
-check("stale row: flagged with asOf", getRowStale(staleRow), {stale: true, priceAsOf: "2026-12-03T10:00:00Z"});
+check("stale row: flagged with asOf", getRowStale(staleRow), {stale: true, priceAsOf: "2026-12-03T10:00:00Z", priceOld: false});
+// ak-j4wt (BE ak-k3z9): priceOld only with stale; absent / non-true = not old.
+const oldNavRow = row({info: {...baseInfo, stale: true, error: "API_FAILED", priceAsOf: "2026-10-01", priceSource: "last_nav", priceOld: true}});
+check("old stored NAV: priceOld", getRowStale(oldNavRow), {stale: true, priceAsOf: "2026-10-01", priceOld: true});
+check("priceOld absent → not old", getRowStale(row({info: {...baseInfo, stale: true, priceAsOf: "2026-12-20", priceSource: "last_nav"}})).priceOld, false);
+check("priceOld non-boolean ('true') → not old", getRowStale(row({info: {...baseInfo, stale: true, priceOld: "true" as unknown as boolean}})).priceOld, false);
+check("priceOld without stale → ignored", getRowStale(row({info: {...baseInfo, priceOld: true}})), {stale: false, priceAsOf: null, priceOld: false});
+check("no info at all → not stale, not old", getRowStale({buyID: 1} as unknown as MSNListResponse), {stale: false, priceAsOf: null, priceOld: false});
 check("stale row: null change/pChange → day change UNKNOWN (not flat 0%)", getDayChange(staleRow), null);
 check("stale row: display unknown even with a null fallback %", getRowDayChangeDisplay(staleRow, null as unknown as number).known, false);
 check("stale row: still priced (has a real lastPrice)", isRowUnpriced(staleRow, staleRow.info.lastPrice), false);

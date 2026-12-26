@@ -255,6 +255,15 @@ export function unpricedNote(n: number): string {
     return `price unavailable for ${n} holding${n === 1 ? "" : "s"}`;
 }
 
+/**
+ * ak-j4wt: one holding's stale note. With priceOld (BE ak-k3z9) the stored
+ * NAV is over 30 days old, so say so after the as-of date.
+ */
+export function rowStaleNote(s: {priceAsOf: string | null; priceOld: boolean}): string {
+    const base = staleNote(s.priceAsOf);
+    return s.priceOld ? `${base} · old price (over 30 days)` : base;
+}
+
 /** "prices as of 3 Dec, 15:30" (IST) or "prices may be stale" without a time. */
 export function staleNote(priceAsOf: string | null): string {
     if (!priceAsOf) return "prices may be stale";

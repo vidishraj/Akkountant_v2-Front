@@ -10,6 +10,7 @@ import {
     getRowInvestedOrNull,
     getRowUnrealizedPnL,
     getRowStale,
+    NOT_STALE,
     getT1Quantity,
     isRowUnpriced,
     unpricedReason,
@@ -17,7 +18,7 @@ import {
     toUnits,
     type PledgeInfo,
 } from "../../utils/holdings.ts";
-import {staleNote} from "../../utils/portfolioTotals.ts";
+import {rowStaleNote} from "../../utils/portfolioTotals.ts";
 import {DELETE_UNCHECKED_LABEL, KITE_UNVERIFIABLE_NOTE} from "../../utils/holdingDelete.ts";
 import style from "./MSNDetails.module.scss";
 import StockTechnicals from "./StockTechnicals.tsx";
@@ -85,7 +86,7 @@ const MSNDetails: React.FC<MSNDetailsProps> = ({details, displayName, pledge, on
     const priceUnavailable = details?.info
         ? isRowUnpriced(details, state.selectedCard.nps ? details.info.nav : details.info.lastPrice)
         : false;
-    const rowStale = details ? getRowStale(details) : {stale: false, priceAsOf: null};
+    const rowStale = details ? getRowStale(details) : NOT_STALE;
     // ak-owvz: price missing vs share count unknown (BE ak-9jnr UNITS_UNKNOWN).
     const unknownReason = details ? unpricedReason(details) : {label: "", note: ""};
 
@@ -283,8 +284,8 @@ const MSNDetails: React.FC<MSNDetailsProps> = ({details, displayName, pledge, on
                         <>
                             <span className={style.heroPrice}>₹{formatCurrency(activePrice)}</span>
                             {rowStale.stale && (
-                                <span className={style.staleChip} title={staleNote(rowStale.priceAsOf)}>
-                                    {staleNote(rowStale.priceAsOf)}
+                                <span className={style.staleChip} title={rowStaleNote(rowStale)}>
+                                    {rowStaleNote(rowStale)}
                                 </span>
                             )}
                             {heroDayChange ? (
