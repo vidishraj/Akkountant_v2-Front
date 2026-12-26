@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {EMAIL_IFRAME_SANDBOX, hardenEmailLinks, withEmailBodyCsp} from "../../utils/emailSandbox.ts";
+import {SENTINEL_TAB_STOPS, sentinelTarget} from "../../utils/focusSentinel";
 import {isMoneyMasked, MONEY_DIGITS_MASK} from "../WealthDigest/formatters.ts";
 import { createPortal } from 'react-dom';
 import { Customer, InvoiceData, CustomerEmailLink } from '../../utils/interfaces';
@@ -439,11 +440,18 @@ const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({ customer, ope
                         {/* ak-38wg #10 review m1: key events inside the email-body
                             iframe never reach this panel, so the Tab trap can't see a
                             Tab from there. Focus leaving the iframe lands here and is
-                            sent back to the first control (Close). */}
+                            sent to the first control (Close). m1b: a Shift+Tab wrap from
+                            Close also lands here and continues back to the iframe. */}
                         <span
                             tabIndex={0}
                             className={styles.focusSentinel}
-                            onFocus={() => emailViewerRef.current?.querySelector<HTMLElement>('button')?.focus()}
+                            onFocus={(e) => {
+                                const panel = emailViewerRef.current;
+                                if (!panel) return;
+                                const stops = Array.from(panel.querySelectorAll<HTMLElement>(SENTINEL_TAB_STOPS))
+                                    .filter((el) => el !== e.currentTarget);
+                                sentinelTarget(e.relatedTarget, stops)?.focus();
+                            }}
                         />
                     </div>
                 </div>

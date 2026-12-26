@@ -4,7 +4,7 @@ import {fetchUserSignatures, uploadSignature, deleteSignature, setDefaultSignatu
 import {Signature} from "../../utils/interfaces";
 import {useMessage} from "../../contexts/MessageContext";
 import useModalA11y from "../../hooks/useModalA11y";
-import {A4_MM, clampSignaturePos, clampTextPos, round1, type PageMm} from "../../utils/signPlacement";
+import {A4_MM, clampSignaturePos, clampTextPos, fieldText, parseTyped, POS_MIN, SIG_MIN_H, SIG_MIN_W, type PageMm} from "../../utils/signPlacement";
 import ownStyles from "../InvoiceSigner/InvoiceSigner.module.scss";
 import {SignatureLibraryPanel, SignLegalPanel} from "../SignatureLibrary/SignatureLibrary";
 import {signatureDataUrl, uploadedSignatureUrl} from "../../utils/signatureUrl";
@@ -290,17 +290,34 @@ const DocumentSigner = () => {
     // ak-38wg #10 m2/m3: typed values keep one decimal while typing and are
     // clamped to the drag's bounds when the field is left (and before signing),
     // so clamping never fights a half-typed number.
-    const setPos = (k: keyof typeof pos, v: string) => {
-        const n = parseFloat(v);
-        if (Number.isFinite(n)) setSignaturePosition(prev => ({...prev, [k]: round1(n)}));
+    // m3b: each field keeps its raw text while it is edited (keyed by input
+    // id), so it can be emptied or hold "19" on the way to "190"; a number
+    // still moves the preview live. Leaving the field drops the draft and
+    // clamps; an empty / non-number draft falls back to the last value.
+    const [drafts, setDrafts] = useState<Record<string, string>>({});
+    const setDraft = (id: string, raw: string) => setDrafts(prev => ({...prev, [id]: raw}));
+    const dropDraft = (id: string) => setDrafts(prev => {
+        const next = {...prev};
+        delete next[id];
+        return next;
+    });
+    const setPos = (id: string, k: keyof typeof pos, v: string) => {
+        setDraft(id, v);
+        const n = parseTyped(v);
+        if (n !== null) setSignaturePosition(prev => ({...prev, [k]: n}));
     };
-    const clampPos = () => setSignaturePosition(prev => clampSignaturePos(prev, pageMm));
+    const clampPos = (id: string) => {
+        dropDraft(id);
+        setSignaturePosition(prev => clampSignaturePos(prev, pageMm));
+    };
     // ak-38wg #10: same typed-mm rule as the signature, per text box.
-    const setTextPos = (id: string, k: 'x' | 'y', v: string) => {
-        const n = parseFloat(v);
-        if (Number.isFinite(n)) updateTextBox(id, {[k]: round1(n)});
+    const setTextPos = (fieldId: string, id: string, k: 'x' | 'y', v: string) => {
+        setDraft(fieldId, v);
+        const n = parseTyped(v);
+        if (n !== null) updateTextBox(id, {[k]: n});
     };
-    const clampTextBox = (id: string) => {
+    const clampTextBox = (fieldId: string, id: string) => {
+        dropDraft(fieldId);
         const box = textBoxes.find(b => b.id === id);
         if (box) updateTextBox(id, clampTextPos(box.x, box.y, pageMm));
     };
@@ -370,13 +387,13 @@ const DocumentSigner = () => {
                             <span className={ownStyles.hint}>Drag the signature or text on the page, or type exact values.</span>
                             <span className={ownStyles.sub}>Position (mm)</span>
                             <div className={ownStyles.two}>
-                                <div className="field"><label htmlFor="dsig-x">X</label><input id="dsig-x" className="input" type="number" min={0} step={0.1} value={round1(pos.x)} onChange={(e) => setPos('x', e.target.value)} onBlur={clampPos}/></div>
-                                <div className="field"><label htmlFor="dsig-y">Y</label><input id="dsig-y" className="input" type="number" min={0} step={0.1} value={round1(pos.y)} onChange={(e) => setPos('y', e.target.value)} onBlur={clampPos}/></div>
+                                <div className="field"><label htmlFor="dsig-x">X</label><input id="dsig-x" className="input" type="number" min={POS_MIN} step={0.1} value={fieldText(drafts["dsig-x"], pos.x)} onChange={(e) => setPos("dsig-x", 'x', e.target.value)} onBlur={() => clampPos("dsig-x")}/></div>
+                                <div className="field"><label htmlFor="dsig-y">Y</label><input id="dsig-y" className="input" type="number" min={POS_MIN} step={0.1} value={fieldText(drafts["dsig-y"], pos.y)} onChange={(e) => setPos("dsig-y", 'y', e.target.value)} onBlur={() => clampPos("dsig-y")}/></div>
                             </div>
                             <span className={ownStyles.sub}>Size (mm)</span>
                             <div className={ownStyles.two}>
-                                <div className="field"><label htmlFor="dsig-w">Width</label><input id="dsig-w" className="input" type="number" min={1} step={0.1} value={round1(pos.width)} onChange={(e) => setPos('width', e.target.value)} onBlur={clampPos}/></div>
-                                <div className="field"><label htmlFor="dsig-h">Height</label><input id="dsig-h" className="input" type="number" min={1} step={0.1} value={round1(pos.height)} onChange={(e) => setPos('height', e.target.value)} onBlur={clampPos}/></div>
+                                <div className="field"><label htmlFor="dsig-w">Width</label><input id="dsig-w" className="input" type="number" min={SIG_MIN_W} step={0.1} value={fieldText(drafts["dsig-w"], pos.width)} onChange={(e) => setPos("dsig-w", 'width', e.target.value)} onBlur={() => clampPos("dsig-w")}/></div>
+                                <div className="field"><label htmlFor="dsig-h">Height</label><input id="dsig-h" className="input" type="number" min={SIG_MIN_H} step={0.1} value={fieldText(drafts["dsig-h"], pos.height)} onChange={(e) => setPos("dsig-h", 'height', e.target.value)} onBlur={() => clampPos("dsig-h")}/></div>
                             </div>
                             <span className={ownStyles.sub}>Text on page</span>
                             {textBoxes.map((box, i) => (
@@ -405,8 +422,8 @@ const DocumentSigner = () => {
                                 </div>
                                 {/* ak-38wg #10: typed position, so text can be placed without a pointer drag. */}
                                 <div className={ownStyles.two}>
-                                    <div className="field"><label htmlFor={`dtext-${box.id}-x`}>Text {i + 1} X (mm)</label><input id={`dtext-${box.id}-x`} className="input" type="number" min={0} step={0.1} value={round1(box.x)} onChange={(e) => setTextPos(box.id, 'x', e.target.value)} onBlur={() => clampTextBox(box.id)}/></div>
-                                    <div className="field"><label htmlFor={`dtext-${box.id}-y`}>Text {i + 1} Y (mm)</label><input id={`dtext-${box.id}-y`} className="input" type="number" min={0} step={0.1} value={round1(box.y)} onChange={(e) => setTextPos(box.id, 'y', e.target.value)} onBlur={() => clampTextBox(box.id)}/></div>
+                                    <div className="field"><label htmlFor={`dtext-${box.id}-x`}>Text {i + 1} X (mm)</label><input id={`dtext-${box.id}-x`} className="input" type="number" min={POS_MIN} step={0.1} value={fieldText(drafts[`dtext-${box.id}-x`], box.x)} onChange={(e) => setTextPos(`dtext-${box.id}-x`, box.id, 'x', e.target.value)} onBlur={() => clampTextBox(`dtext-${box.id}-x`, box.id)}/></div>
+                                    <div className="field"><label htmlFor={`dtext-${box.id}-y`}>Text {i + 1} Y (mm)</label><input id={`dtext-${box.id}-y`} className="input" type="number" min={POS_MIN} step={0.1} value={fieldText(drafts[`dtext-${box.id}-y`], box.y)} onChange={(e) => setTextPos(`dtext-${box.id}-y`, box.id, 'y', e.target.value)} onBlur={() => clampTextBox(`dtext-${box.id}-y`, box.id)}/></div>
                                 </div>
                                 </React.Fragment>
                             ))}
