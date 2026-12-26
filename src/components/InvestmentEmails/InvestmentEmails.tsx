@@ -62,6 +62,10 @@ const InvestmentEmails = ({category, serviceTypeFilter, categories, customBadgeC
     const [page, setPage] = useState(1);
     const pageSize = 50;
     const [loading, setLoading] = useState(false);
+    // fkqi F27: a failed load is not "No emails found"; late responses are dropped.
+    const [loadFailed, setLoadFailed] = useState(false);
+    const listSeqRef = useRef(0);
+    const bodySeqRef = useRef(0);
     const [selectedEmail, setSelectedEmail] = useState<InvestmentEmail | null>(null);
     const [emailBodyHtml, setEmailBodyHtml] = useState<string | null>(null);
     const [emailBodyText, setEmailBodyText] = useState<string | null>(null);
@@ -82,17 +86,22 @@ const InvestmentEmails = ({category, serviceTypeFilter, categories, customBadgeC
     });
 
     const loadEmails = async (p: number) => {
+        const token = ++listSeqRef.current;
         setLoading(true);
         try {
             const data = await fetchInvestmentEmails(category, p, pageSize, serviceTypeFilter, categories);
-            setEmails(data.emails);
-            setTotal(data.total);
+            if (token !== listSeqRef.current) return;
+            setEmails(Array.isArray(data?.emails) ? data.emails : []);
+            setTotal(typeof data?.total === "number" && Number.isFinite(data.total) ? data.total : 0);
             setPage(p);
+            setLoadFailed(false);
         } catch {
+            if (token !== listSeqRef.current) return;
             setEmails([]);
             setTotal(0);
+            setLoadFailed(true);
         } finally {
-            setLoading(false);
+            if (token === listSeqRef.current) setLoading(false);
         }
     };
 
@@ -102,22 +111,29 @@ const InvestmentEmails = ({category, serviceTypeFilter, categories, customBadgeC
     }, [category, serviceTypeFilter, categories]);
 
     const handleRowClick = async (email: InvestmentEmail) => {
+        const token = ++bodySeqRef.current;
         setSelectedEmail(email);
         setEmailBodyHtml(null);
         setEmailBodyText(null);
         setBodyLoading(true);
         try {
             const data = await fetchEmailBody(email.gmail_id);
-            setEmailBodyHtml(data.body_html);
-            setEmailBodyText(data.body_text);
+            // fkqi F27: a body that arrives after another email was opened
+            // (or the viewer closed) must not show under the wrong subject.
+            if (token !== bodySeqRef.current) return;
+            setEmailBodyHtml(data?.body_html ?? null);
+            setEmailBodyText(data?.body_text ?? null);
         } catch {
+            if (token !== bodySeqRef.current) return;
             setEmailBodyText("Failed to load email body.");
         } finally {
-            setBodyLoading(false);
+            if (token === bodySeqRef.current) setBodyLoading(false);
         }
     };
 
     const handleClose = () => {
+        bodySeqRef.current += 1;
+        setBodyLoading(false);
         setSelectedEmail(null);
         setEmailBodyHtml(null);
         setEmailBodyText(null);
@@ -153,6 +169,15 @@ const InvestmentEmails = ({category, serviceTypeFilter, categories, customBadgeC
 
     if (loading) {
         return <div className={style.emptyState}>Loading emails…</div>;
+    }
+
+    if (emails.length === 0 && loadFailed) {
+        return (
+            <div className={style.emptyState} role="alert">
+                Couldn't load emails.{" "}
+                <button type="button" className="btn btn-secondary" onClick={() => void loadEmails(page)}>Retry</button>
+            </div>
+        );
     }
 
     if (emails.length === 0) {

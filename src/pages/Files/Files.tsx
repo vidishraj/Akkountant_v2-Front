@@ -44,6 +44,7 @@ const isPhoneWidth = (): boolean =>
     typeof window !== 'undefined' && window.matchMedia?.('(max-width: 600px)').matches === true;
 import {activityDate} from '../../utils/displayFormat';
 import {onReconnect} from '../../utils/connectivity';
+import {ENCRYPTED_PDF_WATERMARK_NOTE, isEncryptedPdfError, isLatestRequest, withoutPending} from '../../utils/vaultPending';
 
 // ──────────────────────────────── FE-10 (ak-2o3x) PII containment ─────────
 // Document-type classification from filename + label + extension. This is
@@ -344,6 +345,11 @@ const Files = () => {
         timerId: number;
     }>>(new Map());
     const deleteFolderDialogRef = useRef<HTMLDivElement>(null);
+    // fkqi F21: the ids in an undo window, readable from loadFiles.
+    const pendingFileIdsRef = useRef<ReadonlySet<string>>(new Set());
+    const pendingFolderIdsRef = useRef<ReadonlySet<string>>(new Set());
+    useEffect(() => { pendingFileIdsRef.current = new Set(pendingDeletes.keys()); }, [pendingDeletes]);
+    useEffect(() => { pendingFolderIdsRef.current = new Set(pendingFolderDeletes.keys()); }, [pendingFolderDeletes]);
     useModalA11y({
         open: deleteConfirmFolder !== null,
         panelRef: deleteFolderDialogRef as React.RefObject<HTMLElement>,
@@ -370,8 +376,9 @@ const Files = () => {
             const data = await listVaultFiles(folderId, clearCache);
             // ak-5tbv: drop a response for a folder that's no longer open.
             if (folderId !== currentFolderIdRef.current) return;
-            setFiles(data.files);
-            setFolders(data.folders);
+            // fkqi F21: keep items in their undo window out of a reload.
+            setFiles(withoutPending(data.files, pendingFileIdsRef.current));
+            setFolders(withoutPending(data.folders, pendingFolderIdsRef.current));
             setLoadError(false);
         } catch {
             if (folderId !== currentFolderIdRef.current) return;
@@ -699,6 +706,7 @@ const Files = () => {
     // reliably applied client-side to those formats.
     const downloadWithWatermark = async (file: UserFileData) => {
         setWatermarking(true);
+        let keepDialog = false;
         const stamp = watermarkStamp(watermarkPurpose, watermarkDateIst());
         try {
             const blob = await downloadVaultFile(file.id);
@@ -727,11 +735,18 @@ const Files = () => {
                     message: `Watermark not supported for .${ext} — downloaded original.`,
                 });
             }
-        } catch {
-            setPayload({type: 'error', message: 'Watermarked download failed'});
+        } catch (e) {
+            // fkqi F25: an encrypted PDF can't be stamped; keep the dialog
+            // open on its "original" option instead of a generic failure.
+            if (isEncryptedPdfError(e)) {
+                keepDialog = true;
+                setPayload({type: 'warning', message: ENCRYPTED_PDF_WATERMARK_NOTE});
+            } else {
+                setPayload({type: 'error', message: 'Watermarked download failed'});
+            }
         } finally {
             setWatermarking(false);
-            setDownloadWatermarkFile(null);
+            if (!keepDialog) setDownloadWatermarkFile(null);
         }
     };
 
@@ -818,6 +833,9 @@ const Files = () => {
     };
 
     // Preview
+    // fkqi F20: only the latest preview request may show; a replaced or
+    // late blob URL is revoked, never leaked.
+    const previewSeqRef = useRef(0);
     const handlePreview = async (file: UserFileData) => {
         // ak-gowv X2: render with a type pinned from the extension (PDF or a
         // raster image), never the served type, so an HTML file can't run.
@@ -826,23 +844,29 @@ const Files = () => {
             setPayload({type: 'info', message: 'No preview for this file type. Download it instead.'});
             return;
         }
+        const token = ++previewSeqRef.current;
+        setPreviewUrl((prev) => { if (prev) URL.revokeObjectURL(prev); return null; });
         setPreviewFile(file);
         setPreviewLoading(true);
         try {
             const blob = await viewVaultFile(file.id);
+            if (!isLatestRequest(token, previewSeqRef.current)) return;
             setPreviewUrl(URL.createObjectURL(new Blob([blob], {type: previewType})));
         } catch {
+            if (!isLatestRequest(token, previewSeqRef.current)) return;
             setPayload({type: 'error', message: 'Failed to load preview'});
             setPreviewFile(null);
         } finally {
-            setPreviewLoading(false);
+            if (isLatestRequest(token, previewSeqRef.current)) setPreviewLoading(false);
         }
     };
 
     const closePreview = () => {
+        previewSeqRef.current += 1;
         if (previewUrl) URL.revokeObjectURL(previewUrl);
         setPreviewUrl(null);
         setPreviewFile(null);
+        setPreviewLoading(false);
     };
 
     // Label editing

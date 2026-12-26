@@ -6,8 +6,8 @@ import axios from "../../services/AxiosConfig.tsx";
 import {uploadFile} from "../../services/investmentService.ts";
 import {requestCacheId} from "../../utils/requestCacheId.ts";
 import {uploadRefusalMessage} from "../../utils/uploadRefusal.ts";
+import {isAcceptedUpload, UPLOAD_FORMATS, uploadResult, type UploadAsset, type UploadDetails} from "../../utils/uploadResult.ts";
 import styles from "./FileUpload.module.scss";
-import {uploadResultMessage, uploadReviewNotes, type UploadDetails} from "../../utils/uploadResult";
 
 /**
  * ak-qjdw: "Upload <asset> statement" dialog per Akkountant Redesign.dc.html
@@ -22,24 +22,12 @@ import {uploadResultMessage, uploadReviewNotes, type UploadDetails} from "../../
  * are type-checked like picked ones.
  */
 
-export type UploadAsset = "stocks" | "nps" | "epf";
+export type {UploadAsset} from "../../utils/uploadResult.ts";
 
 const SERVICE: Record<UploadAsset, "Stocks" | "NPS" | "EPF"> = {stocks: "Stocks", nps: "NPS", epf: "EPF"};
 const TITLE: Record<UploadAsset, string> = {stocks: "Stocks", nps: "NPS", epf: "EPF"};
-const HINT: Record<UploadAsset, string> = {
-    stocks: "Equity or F&O tradebook — detected automatically · PDF, CSV, TXT, XLSX",
-    nps: "NPS statement · PDF, CSV, TXT, XLSX",
-    epf: "EPF passbook · PDF, CSV, TXT, XLSX",
-};
-
-const ACCEPT_TYPES = new Set([
-    "application/pdf",
-    "text/csv",
-    "text/plain",
-    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-]);
-const ACCEPT_EXT = /\.(pdf|csv|txt|xlsx)$/i;
-const isAccepted = (f: File): boolean => ACCEPT_TYPES.has(f.type) || ACCEPT_EXT.test(f.name);
+// fkqi F24: hints and accepted types say what the BE actually parses
+// (utils/uploadResult UPLOAD_FORMATS); F23: wording via uploadResult().
 
 type Phase = "idle" | "busy" | "done" | "error";
 
@@ -90,7 +78,7 @@ const FileUploadDialog: React.FC<FileUploadProps> = ({open, onClose, asset}) => 
 
     const pick = (f: File | undefined) => {
         if (!f) return;
-        if (!isAccepted(f)) {
+        if (!isAcceptedUpload(asset, f)) {
             setFile(undefined);
             setTypeError(true);
             return;
@@ -115,12 +103,10 @@ const FileUploadDialog: React.FC<FileUploadProps> = ({open, onClose, asset}) => 
             const response = (await uploadFile(file, {serviceType: service})) as unknown as {
                 data?: {Details?: UploadDetails};
             };
-            const details = response?.data?.Details;
-            const message = uploadResultMessage(details);
-            setResult(message);
+            const outcome = uploadResult(asset, response?.data?.Details);
+            setResult(outcome.message);
             setPhase("done");
-            // ak-gatr: sales stored with an unknown cost need his review.
-            setPayload({type: uploadReviewNotes(details).length ? "warning" : "success", message});
+            setPayload({type: outcome.type, message: outcome.message});
             // ak-4wg4 review M1: the hand-built key had literal backslashes and
             // never matched; use the same id the service caches under.
             void axios.storage.remove(requestCacheId("fetchUserSecurities", {serviceType: service}));
@@ -175,7 +161,7 @@ const FileUploadDialog: React.FC<FileUploadProps> = ({open, onClose, asset}) => 
                     <span className={styles.dropMain}>
                         <span className={styles.dropLink}>Select a PDF/CSV file</span> or drag it here
                     </span>
-                    <span className={styles.dropHint}>{HINT[asset]}</span>
+                    <span className={styles.dropHint}>{UPLOAD_FORMATS[asset].hint}</span>
                     {file && (
                         <span className={`tag tag-neutral ${styles.fileTag}`}>
                             <i className="ph ph-file-text" aria-hidden="true"/>{file.name}
@@ -186,7 +172,7 @@ const FileUploadDialog: React.FC<FileUploadProps> = ({open, onClose, asset}) => 
                     ref={inputRef}
                     type="file"
                     className={styles.hiddenInput}
-                    accept=".pdf,.csv,.txt,.xlsx"
+                    accept={UPLOAD_FORMATS[asset].accept}
                     onChange={(e) => {
                         pick(e.target.files?.[0]);
                         e.target.value = "";
@@ -196,7 +182,7 @@ const FileUploadDialog: React.FC<FileUploadProps> = ({open, onClose, asset}) => 
                 />
 
                 {typeError && (
-                    <span className={styles.error} role="alert">Unsupported file. Use a PDF, CSV, TXT or XLSX.</span>
+                    <span className={styles.error} role="alert">{UPLOAD_FORMATS[asset].wrongType}</span>
                 )}
                 {phase === "busy" && (
                     <div className={styles.status} aria-live="polite">

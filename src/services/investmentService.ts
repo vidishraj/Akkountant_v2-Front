@@ -728,8 +728,8 @@ export async function fetchEmailBody(gmailId: string): Promise<{
     body_html: string | null;
     body_text: string | null;
 }> {
-    const options = withRequestId('fetchEmailBody', {params: {gmailId}});
-    const response = await queueRequest(() => axios.get('/fetchEmailBody', options));
+    // fkqi F47: never cached; the viewer says bodies aren't kept.
+    const response = await queueRequest(() => axios.get('/fetchEmailBody', {params: {gmailId}, cache: false}));
     return response.data;
 }
 
