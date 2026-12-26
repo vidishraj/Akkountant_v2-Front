@@ -3,6 +3,7 @@
 //   npx esbuild src/components/AgentChat/confirmPreviewFormat.check.ts --bundle --platform=node --format=esm \
 //     --outfile=node_modules/.cache/confirmPreviewFormat.check.mjs && node node_modules/.cache/confirmPreviewFormat.check.mjs
 import { formatMoney, formatPreviewField, opVerb } from "./confirmPreviewFormat.ts";
+import { formatMoney as sharedFormatMoney } from "../../utils/currencySymbol.ts";
 import type { ConfirmPreviewField } from "../../services/agentService.ts";
 import { setMoneyMasked } from "../WealthDigest/formatters.ts";
 
@@ -46,7 +47,11 @@ check("large values: USD millions, INR crores", [formatMoney(12345678.9, "USD"),
 check("EUR / unknown code use thousands grouping", [formatMoney(250000, "EUR"), formatMoney(250000, "SGD")], ["€250,000.00", "SGD 250,000.00"]);
 check("card field: USD outstanding 100000", val({ key: "outstanding_before", label: "o", value: 100000, currency: "USD" }), "$100,000.00");
 check("card field: ≈ INR estimate 100000", val({ key: "inr_estimate", label: "e", value: 100000, currency: "INR", approximate: true }), "≈ ₹1,00,000.00");
-check("never a guessed $ for an unknown code", formatMoney(5, "JPY").startsWith("JPY "), true);
+check("never a guessed $ for an unknown code", [formatMoney(5, "SGD").startsWith("SGD "), formatMoney(5, "XYZ").startsWith("XYZ ")], [true, true]);
+// ak-dq7o: the shared formatter (utils/currencySymbol), so every BE currency is known.
+check("dq7o: re-exports the shared formatMoney (one implementation)", formatMoney === sharedFormatMoney, true);
+check("dq7o: CAD and JPY (BE CurrencyEnum) get their symbols; JPY has no decimals", [formatMoney(1200, "CAD"), formatMoney(12000, "JPY")], ["C$1,200.00", "¥12,000"]);
+check("dq7o: a CAD card field shows C$, not 'CAD '", val({ key: "outstanding_before", label: "o", value: 1500, currency: "CAD" }), "C$1,500.00");
 check("negative money uses U+2212", formatMoney(-12.5, "USD"), "−$12.50");
 check("zero outstanding_after", val({ key: "outstanding_after", label: "o", value: 0, currency: "USD" }), "$0.00");
 

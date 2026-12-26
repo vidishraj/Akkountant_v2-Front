@@ -1,6 +1,7 @@
 import type {ConfirmPreview, ConfirmPreviewField, OutcomeStatus} from "../../services/agentService";
 import {isMoneyMasked, MONEY_DIGITS_MASK} from "../WealthDigest/formatters.ts";
 import {maskAmountsInText} from "../../utils/maskAmounts.ts";
+import {currencySymbol, formatMoney} from "../../utils/currencySymbol.ts";
 
 /**
  * ak-10f2: display formatting for the ak-2ye9 confirm preview. The BE sends
@@ -19,22 +20,11 @@ const inr = (n: number, maxDigits = 2): string =>
         ? `₹${MONEY_DIGITS_MASK}`
         : `₹${n.toLocaleString("en-IN", {minimumFractionDigits: 2, maximumFractionDigits: maxDigits})}`;
 
-// ak-rj34: symbols for the invoice currencies in use; any other code is shown
-// as the code itself ("SGD 1,200.00"), never a guessed "$" or "₹".
-const CURRENCY_SYMBOL: Record<string, string> = {INR: "₹", USD: "$", EUR: "€", GBP: "£", AUD: "A$"};
-
-/**
- * "$100,000.00" / "₹1,00,000.00" / "SGD 1,200.00"; "−" for a negative value.
- * Lakh/crore grouping is for INR only; every other currency is grouped in
- * thousands (review: "$1,00,000.00" misreads a USD amount).
- */
-export function formatMoney(n: number, currency: string): string {
-    const code = (currency || "").trim().toUpperCase();
-    const sym = Object.prototype.hasOwnProperty.call(CURRENCY_SYMBOL, code) ? CURRENCY_SYMBOL[code] : `${code} `;
-    const locale = code === "INR" ? "en-IN" : "en-US";
-    const digits = Math.abs(n).toLocaleString(locale, {minimumFractionDigits: 2, maximumFractionDigits: 2});
-    return `${n < 0 ? "−" : ""}${sym}${digits}`;
-}
+// ak-dq7o (ds0q review): money in a field's own currency uses the app's one
+// shared formatter (utils/currencySymbol): every BE currency incl. CAD / JPY,
+// lakh grouping for INR only, JPY with no decimals, an unknown code shown as
+// the code itself, never a guessed "$" or "₹". Re-exported for callers.
+export {formatMoney};
 
 /** ak-rj34: readable invoice status for status_after. */
 const STATUS_LABEL: Record<string, string> = {paid: "Paid", partially_paid: "Part-paid"};
@@ -63,11 +53,6 @@ const isNonMoneyKey = (key: string): boolean => NON_MONEY_NUMERIC.has(key) || /(
 /** m4: a money value sent as a numeric STRING ("41500.50", "1,200"). */
 const NUMERIC_STRING = /^\s*[-−]?[\d,]*\.?\d+\s*$/;
 
-function currencySym(currency: string): string {
-    const code = (currency || "").trim().toUpperCase();
-    return Object.prototype.hasOwnProperty.call(CURRENCY_SYMBOL, code) ? CURRENCY_SYMBOL[code] : `${code} `;
-}
-
 export function formatPreviewField(f: ConfirmPreviewField): PreviewRow {
     const v = f.value;
     let value: string;
@@ -80,7 +65,7 @@ export function formatPreviewField(f: ConfirmPreviewField): PreviewRow {
     } else if (hidden && (typeof v === "number" ? Number.isFinite(v) : typeof v === "string" && NUMERIC_STRING.test(v))
         && (hasCurrency || !isNonMoneyKey(f.key))) {
         value = hasCurrency
-            ? `${f.approximate ? "≈ " : ""}${currencySym(f.currency as string)}${MONEY_DIGITS_MASK}`
+            ? `${f.approximate ? "≈ " : ""}${currencySymbol(f.currency as string)}${MONEY_DIGITS_MASK}`
             : MONEY_KEYS.has(f.key) || f.key === "nav" ? `₹${MONEY_DIGITS_MASK}` : MONEY_DIGITS_MASK;
     } else if (typeof v === "number" && Number.isFinite(v) && hasCurrency) {
         // ak-rj34: money in the field's own currency; "≈" when converted.
