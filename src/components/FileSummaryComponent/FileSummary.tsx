@@ -31,6 +31,10 @@ const FileSummary: React.FC<FileSummaryProps> = ({files, transactionsKnown = tru
         return acc;
     }, {});
 
+    // fkqi F16: the chips count this page only; the Statements total is
+    // across every page. Say so whenever there's more than this page.
+    const chipsPageOnly = statementsKnown && state.fileCount > data.length && data.length > 0;
+
     return (
         <div className={styles.strip}>
             <div className={styles.total}>
@@ -49,6 +53,7 @@ const FileSummary: React.FC<FileSummaryProps> = ({files, transactionsKnown = tru
             </div>
             <span className={styles.divider} aria-hidden="true"/>
             <div className={styles.chips}>
+                {chipsPageOnly && <span className={styles.chipsScope}>On this page</span>}
                 {Object.entries(bankCounts).map(([bank, count]) => (
                     <span key={bank} className={styles.chip}>
                         <span className={styles.chipMono} aria-hidden="true">{bankMonogram(bank)}</span>

@@ -59,6 +59,18 @@ export function saveBlobAs(blob: Blob, filename: string, env: BlobSaveEnv): void
     }
 }
 
+/** fkqi F41: the real browser BlobSaveEnv (for callers outside the file card). */
+export function browserSaveEnv(): BlobSaveEnv {
+    return {
+        createObjectURL: (b) => URL.createObjectURL(b),
+        revokeObjectURL: (u) => URL.revokeObjectURL(u),
+        createAnchor: () => document.createElement("a"),
+        attach: (a) => document.body.appendChild(a as HTMLAnchorElement),
+        detach: (a) => document.body.removeChild(a as HTMLAnchorElement),
+        later: (fn, ms) => { window.setTimeout(fn, ms); },
+    };
+}
+
 /** True once `expires_at` has passed (a card can show Expired before any request). */
 export function isExpiredAt(expiresAt: unknown, nowMs: number): boolean {
     const ms = expiryMs(expiresAt);

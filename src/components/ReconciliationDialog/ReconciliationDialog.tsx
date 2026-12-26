@@ -97,6 +97,7 @@ const ReconciliationDialog = ({open, onClose, onResolved}: ReconciliationDialogP
 
     const [status, setStatus] = useState<ReconciliationIssueStatus>("open");
     const [loading, setLoading] = useState(false);
+    const [loadFailed, setLoadFailed] = useState(false);
     const [issues, setIssues] = useState<ReconciliationIssue[]>([]);
     const [expandedId, setExpandedId] = useState<number | null>(null);
     const [resolvingId, setResolvingId] = useState<number | null>(null);
@@ -120,9 +121,12 @@ const ReconciliationDialog = ({open, onClose, onResolved}: ReconciliationDialogP
                 const res = await getReconciliationIssues(next, clearCache);
                 if (isActive && !isActive()) return;
                 setIssues(Array.isArray(res?.issues) ? res.issues : []);
+                setLoadFailed(false);
             } catch {
                 if (isActive && !isActive()) return;
                 setIssues([]);
+                // fkqi F19: a failed load is not "nothing to review".
+                setLoadFailed(true);
                 setPayload({type: "error", message: "Failed to load reconciliation issues"});
             } finally {
                 if (!isActive || isActive()) setLoading(false);
@@ -137,13 +141,16 @@ const ReconciliationDialog = ({open, onClose, onResolved}: ReconciliationDialogP
     useEffect(() => {
         if (!open) {
             setIssues([]);
+            setLoadFailed(false);
             setExpandedId(null);
             setArmedIds(new Set());
             setNoteDrafts({});
             return;
         }
         let cancelled = false;
-        void load(status, false, () => !cancelled);
+        // fkqi F19: fresh on open; a cached list can still show issues
+        // resolved in the last few minutes.
+        void load(status, true, () => !cancelled);
         return () => {
             cancelled = true;
         };
@@ -279,6 +286,13 @@ const ReconciliationDialog = ({open, onClose, onResolved}: ReconciliationDialogP
                 <div className={styles.body}>
                     {loading && issues.length === 0 ? (
                         <div className={styles.emptyState}>Loading issues…</div>
+                    ) : issues.length === 0 && loadFailed ? (
+                        <div className={styles.emptyState} role="alert">
+                            Couldn't load reconciliation issues.{" "}
+                            <button type="button" className="btn btn-secondary" onClick={() => void load(status, true)}>
+                                Retry
+                            </button>
+                        </div>
                     ) : issues.length === 0 ? (
                         <div className={styles.emptyState}>
                             {status === "open"

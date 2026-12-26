@@ -98,6 +98,9 @@ function safePatternPrefill(memo: string): string {
     return out.join(" ").slice(0, 100);
 }
 
+/** fkqi F13: toast when the note save that closing started fails. */
+const NOTE_SAVE_ON_CLOSE_FAILED = "Couldn't save your note. Open the transaction and try again.";
+
 const TransactionDetailDrawer: React.FC<Props> = ({txn, onClose, onAgent, onChanged, revealIds = false, amountsHidden = false, docked = false}) => {
     const {setPayload} = useMessage();
     const panelRef = useRef<HTMLElement | null>(null);
@@ -127,7 +130,7 @@ const TransactionDetailDrawer: React.FC<Props> = ({txn, onClose, onAgent, onChan
     const [busy, setBusy] = useState(false);
     const [catError, setCatError] = useState<string | null>(null);
 
-    // Reset per transaction.
+    // Reset per transaction (the page also keys the drawer by referenceID).
     useEffect(() => {
         setCategory(txn?.tag ?? "");
         const n = txn?.note ?? "";
@@ -137,7 +140,11 @@ const TransactionDetailDrawer: React.FC<Props> = ({txn, onClose, onAgent, onChan
         setEditing(false);
         setCatError(null);
         setBusy(false);
-    }, [txn]);
+        // fkqi F14: per transaction, not per object. The page re-picks the
+        // same transaction from refreshed rows (fresh transfer state in the
+        // header); that must not wipe a note being typed.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [txn?.referenceID]);
 
     // Esc → the latest close() (which flushes a dirty note). Docked, the
     // page stays live (other dialogs may be open over it), so Esc only
@@ -173,7 +180,9 @@ const TransactionDetailDrawer: React.FC<Props> = ({txn, onClose, onAgent, onChan
     const memo = txn.details || "";
     const ref = txn.referenceID;
 
-    const saveNote = async () => {
+    // fkqi F13: a save started by closing finishes after the panel is gone,
+    // so its failure would only set state nobody sees; say so in a toast.
+    const saveNote = async (closing = false) => {
         if (note === savedNote) return;
         setNoteState("saving");
         try {
@@ -185,12 +194,13 @@ const TransactionDetailDrawer: React.FC<Props> = ({txn, onClose, onAgent, onChan
             onChanged();
         } catch {
             setNoteState("error");
+            if (closing) setPayload({type: "error", message: NOTE_SAVE_ON_CLOSE_FAILED});
         }
     };
 
     // Closing (Esc / X / backdrop) must not drop an unsaved note.
     const close = () => {
-        if (note !== savedNote) void saveNote();
+        if (note !== savedNote) void saveNote(true);
         // Docked there is no modal focus-restore: hand focus back to the
         // selected ledger row rather than dropping it on <body>.
         if (docked && panelRef.current?.contains(document.activeElement)) {

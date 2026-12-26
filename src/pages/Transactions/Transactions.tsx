@@ -60,6 +60,8 @@ import {useAmountsHidden} from "../../contexts/PrivacyContext.tsx";
 import useMenuKeyboard from "../../hooks/useMenuKeyboard.ts";
 import {menuAlign, type MenuAlign} from "../../utils/menuAlign.ts";
 import {canDeleteStatement, EMAIL_STATEMENT_DELETE_UNAVAILABLE, fileDeletedMessage} from "../../utils/fileDeleteMessage.ts";
+import {repickById} from "../../utils/txnDetail.ts";
+import {browserSaveEnv, saveBlobAs} from "../../utils/fileCardMeta.ts";
 import {ledgerRowsLine, ledgerScope, ledgerView, readFileDetailsPage, readLedgerPage, shownScope, UNKNOWN_FIGURE, type LedgerFetch, type LedgerScope} from "../../utils/ledgerLoad.ts";
 import {readEnumParam, withParams} from "../../utils/tabParams.ts";
 
@@ -1069,6 +1071,12 @@ const Transactions = () => {
         if (agentDocked && detailWasDockedRef.current) setDetailTx(null);
         detailWasDockedRef.current = detailDocked;
     }, [agentDocked, detailDocked]);
+    // fkqi F14: after a refresh (transfer confirmed / unlinked, note saved)
+    // show the open transaction from the new rows, not the stale object.
+    const ledgerTxns = state.transactions.transaction;
+    useEffect(() => {
+        setDetailTx((cur) => repickById(cur, ledgerTxns));
+    }, [ledgerTxns]);
 
     // ak-glom a11y: ArrowUp / ArrowDown / Home / End move focus between ledger rows.
     // m2: which row holds the grid's single Tab stop (roving tabindex).
@@ -1520,14 +1528,9 @@ const Transactions = () => {
                                 onDownload={() => {
                                     downloadFile(file.fileID)
                                         .then((res: {data: BlobPart}) => {
-                                            const url = window.URL.createObjectURL(new Blob([res.data]));
-                                            const link = document.createElement("a");
-                                            link.href = url;
-                                            link.setAttribute("download", file.fileName);
-                                            document.body.appendChild(link);
-                                            link.click();
+                                            // fkqi F41: saveBlobAs revokes the object URL after the click.
+                                            saveBlobAs(new Blob([res.data]), file.fileName, browserSaveEnv());
                                             setPayload({message: "Download started", type: "success"});
-                                            document.body.removeChild(link);
                                         })
                                         .catch(() => {
                                             setPayload({type: "error", message: "Error downloading file"});
@@ -1656,7 +1659,10 @@ const Transactions = () => {
 
             {/* ak-0dgh: detail drawer extracted to TransactionDetailDrawer
                 (design header/memo/meta/category/note; ak-ep4i contract). */}
+            {/* fkqi F12: keyed per transaction, so a note / category save
+                still in flight for the previous one can't write into this one. */}
             <TransactionDetailDrawer
+                key={detailTx?.referenceID ?? "none"}
                 txn={detailTx}
                 onClose={closeDetail}
                 onAgent={draftAgent}

@@ -1,4 +1,4 @@
-import React, {useEffect, useCallback, useId, useState} from "react";
+import React, {useEffect, useCallback, useId, useRef, useState} from "react";
 import {bankName} from "../../utils/bankLabels.ts";
 import {debounce} from "lodash";
 import {TransactionSource, useFilterContext} from "../../contexts/FilterContext.tsx";
@@ -46,8 +46,14 @@ const SearchFilterCompact = ({apply, isMobile, setDrawerState, trailing}: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     const debouncedFetchData = useCallback(debounce(fetchData, 500), [fetchData]);
 
-    // Trigger debounced fetch when the state changes
+    // Trigger debounced fetch when the state changes. fkqi F40: not on
+    // mount; the page fetches the ledger itself then (it was fetched twice).
+    const filtersMounted = useRef(false);
     useEffect(() => {
+        if (!filtersMounted.current) {
+            filtersMounted.current = true;
+            return;
+        }
         debouncedFetchData();
         return () => debouncedFetchData.cancel(); // Cleanup on unmount or dependency change
     }, [debouncedFetchData]);
