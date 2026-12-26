@@ -80,7 +80,11 @@ const tsxF5 = readFileSync("src/components/AgentChat/AgentChat.tsx", "utf8");
 check("F5: the wire texts still match what handleConfirm sends", tsxF5.includes("sendMessage(`" + CONFIRM_TURN_PREFIX + "${confirmDialog.tool}`") && (tsxF5.match(new RegExp(`sendMessage\\("${CANCEL_TURN_TEXT.replace(".", "\\.")}"`, "g")) || []).length === 2, true);
 check("F5: a decision turn renders no user bubble", /decision \? \(\s*proposals\.some\(\(p\) => p\.beforeIndex === i \+ 1\) \? null : \(/.test(tsxF5), true);
 check("F5: without a live record it reads as the decision line", tsxF5.includes("{decisionLine(decision)}"), true);
-check("F5: decision turns are still sent to the API (history unchanged)", /for \(const msg of messages\)|messages\.(map|forEach|filter)/.test(tsxF5.slice(tsxF5.indexOf("const buildMessagesForAPI"), tsxF5.indexOf("return apiMessages;"))) && !tsxF5.slice(tsxF5.indexOf("const buildMessagesForAPI"), tsxF5.indexOf("return apiMessages;")).includes("decisionTurn"), true);
+// fkqi F36: history is built by historyForApi (apiHistory.ts), which drops
+// only local error turns; decision turns still go.
+const apiBuildF5 = tsxF5.slice(tsxF5.indexOf("const buildMessagesForAPI"), tsxF5.indexOf("}, [messages]);", tsxF5.indexOf("const buildMessagesForAPI")));
+const apiHistF5 = readFileSync("src/components/AgentChat/apiHistory.ts", "utf8");
+check("F5: decision turns are still sent to the API (history unchanged)", apiBuildF5.includes("return historyForApi(messages);") && !apiBuildF5.includes("decisionTurn") && !apiHistF5.includes("decisionTurn") && apiHistF5.includes("messages.filter((m) => !m.failed)"), true);
 
 // F6: the composer grows with its text, within the CSS bounds.
 check("F6: border-box height = content + padding + border", composerHeightPx({scrollHeight: 120, borderY: 2, paddingY: 12, boxSizing: "border-box"}), 122);
@@ -109,7 +113,11 @@ check("F7: retry decided per turn (attachments, decision turn)", tsxF7.includes(
 check("F7 (review n1, privacy): the failed-turn detail goes through the Hide amounts mask", tsxF7.includes("{shown(failedTurnDetail(msg.content))}") && !/>\{failedTurnDetail\(msg\.content\)\}</.test(tsxF7), true);
 check("F7: rendered as an alert", /className=\{styles\.failedTurn\} role="alert"/.test(tsxF7), true);
 check("F7: Try again only on the latest message, disabled while busy", /msg\.failed\.retryText && i === messages\.length - 1 && \(\s*<button[\s\S]{0,260}onClick=\{\(\) => void sendMessage\(msg\.failed\?\.retryText \?\? undefined\)\}\s*disabled=\{isLoading\}/.test(tsxF7), true);
-check("F7: the failed flag never reaches the API", !tsxF7.slice(tsxF7.indexOf("const buildMessagesForAPI"), tsxF7.indexOf("return apiMessages;")).includes("failed"), true);
+// fkqi F36: failed turns are now left out entirely; the flag is never serialised.
+const apiHistF7 = readFileSync("src/components/AgentChat/apiHistory.ts", "utf8");
+const toApiAt = apiHistF7.indexOf("export function historyMessageForApi");
+const toApiF7 = toApiAt < 0 ? "" : apiHistF7.slice(toApiAt, apiHistF7.indexOf("\n}\n", toApiAt));
+check("F7: the failed flag never reaches the API", toApiF7.length > 0 && !/failed/.test(toApiF7.slice(toApiF7.indexOf("return"))) && !tsxF7.slice(tsxF7.indexOf("const buildMessagesForAPI"), tsxF7.indexOf("}, [messages]);", tsxF7.indexOf("const buildMessagesForAPI"))).includes("failed:"), true);
 const retryRule = (() => { const at = scss.indexOf(".failedTurnRetry {"); return at < 0 ? "" : scss.slice(at, scss.indexOf("\n}\n", at)); })();
 check("F7: Try again is 44px on touch", /@media \(pointer: coarse\) \{\s*min-height:\s*44px/.test(retryRule), true);
 

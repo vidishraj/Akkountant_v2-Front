@@ -53,6 +53,9 @@ const RULES: RegExp[] = [
     new RegExp(`${NB}${SIGN}\\d{1,3}(?:,\\d{2,3})+(?:\\.\\d+)?${NOT_PCT}`, "gi"),
     // 5. bare 5+ digit number
     new RegExp(`${NB}${SIGN}\\d{5,}(?:\\.\\d+)?${NOT_PCT}`, "gi"),
+    // 6. fkqi F31: a plain money-shaped number, 3+ digits and exactly two
+    //    decimals ("Total: 9999.50", "| 3200.00 |"). 3.14 or 12.5 stay.
+    new RegExp(`${NB}${SIGN}\\d{3,}\\.\\d{2}${NOT_PCT}`, "gi"),
 ];
 
 const MASK_RE = MONEY_MASK.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

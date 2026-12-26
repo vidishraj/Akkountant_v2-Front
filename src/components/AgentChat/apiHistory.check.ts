@@ -31,8 +31,11 @@ check("assistant file blocks → text only, in order",
 
 // Wiring (static)
 const chat = readFileSync("src/components/AgentChat/AgentChat.tsx", "utf8");
+// fkqi F36: via historyForApi, which leaves out only local error turns.
+const apiHist = readFileSync("src/components/AgentChat/apiHistory.ts", "utf8");
 check("buildMessagesForAPI maps every message through historyMessageForApi",
-  /buildMessagesForAPI = useCallback\([\s\S]{0,300}apiMessages\.push\(historyMessageForApi\(msg\)\)/.test(chat), true);
+  /buildMessagesForAPI = useCallback\([\s\S]{0,300}return historyForApi\(messages\);/.test(chat)
+  && apiHist.includes("return messages.filter((m) => !m.failed).map(historyMessageForApi);"), true);
 
 // (2) same-tick confirm guard
 const hc = chat.slice(chat.indexOf("const handleConfirm = useCallback"), chat.indexOf("const renderProposalRecord"));

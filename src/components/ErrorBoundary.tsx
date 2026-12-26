@@ -1,5 +1,6 @@
 import {Component, ErrorInfo, ReactNode} from 'react';
 import {handleChunkError, isChunkLoadError, reloadIfReachable} from '../utils/chunkReload.ts';
+import {errorBoundaryDetail} from '../utils/errorBoundaryCopy.ts';
 
 interface Props {
     children: ReactNode;
@@ -31,8 +32,10 @@ class ErrorBoundary extends Component<Props, State> {
             return (
                 <div style={{padding: '2rem', textAlign: 'center'}}>
                     <h2>Something went wrong.</h2>
-                    {/* ak-cgxj P3-A5: a long error string (URL, stack token) wraps instead of running off a phone screen. */}
-                    <p style={{color: '#666', overflowWrap: 'anywhere'}}>{this.state.error?.message}</p>
+                    {/* fkqi F48: generic copy, never the raw error text (it can carry
+                        URLs, ids or data); the details go to the console above.
+                        ak-cgxj P3-A5: the line still wraps on a phone. */}
+                    <p style={{color: '#666', overflowWrap: 'anywhere'}}>{errorBoundaryDetail(this.state.error)}</p>
                     <button
                         onClick={() => this.setState({hasError: false, error: null})}
                         style={{

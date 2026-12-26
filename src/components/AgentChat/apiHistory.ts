@@ -14,6 +14,8 @@ export interface HistoryMessage {
   role: AgentMessage["role"];
   content: string | readonly Block[];
   attachments?: readonly unknown[];
+  /** Set on a local error turn ("Error: …"); never sent to the model. */
+  failed?: unknown;
 }
 
 export function historyMessageForApi(msg: HistoryMessage): AgentMessage {
@@ -26,4 +28,14 @@ export function historyMessageForApi(msg: HistoryMessage): AgentMessage {
           .join("");
   const hadAttachments = msg.role === "user" && Array.isArray(msg.attachments) && msg.attachments.length > 0;
   return hadAttachments ? { role: msg.role, content, attachments: true } : { role: msg.role, content };
+}
+
+/**
+ * fkqi F36: the /agent/chat history. Local error turns (failed) are the
+ * FE's own "Error: …" lines, not the assistant's words; sending them back
+ * as assistant history made the model treat them as its own replies. The
+ * BE formats history as text, so two user turns in a row are fine.
+ */
+export function historyForApi(messages: readonly HistoryMessage[]): AgentMessage[] {
+  return messages.filter((m) => !m.failed).map(historyMessageForApi);
 }

@@ -3,6 +3,7 @@ import { API_BASE_URL, getFirebaseAuthHeader } from "./AxiosConfig.tsx";
 import { reportIfSessionUnauthorized } from "./sessionExpiry.ts";
 import { createTurnSettler } from "./streamSettle";
 import { optionalFileExtras } from "../utils/fileCardMeta.ts";
+import { isNonTerminalError, normalizeSseEvent } from "../utils/sseFrames.ts";
 
 // ak-8yzz (BE ak-ajn2 S1): "main" is the cross-domain Assistant — same
 // /agent/chat + /agent/conversations endpoints, agent_type "main".
@@ -282,6 +283,9 @@ interface StreamCallbacks {
   // ak-cvqr / ak-b5sv: degraded-dedup notice from a scan tool. Arrives
   // with the buffered tool events, and also before an `error` frame.
   onIngestNotice?: (notice: IngestNotice) => void;
+  // fkqi F32: a non-terminal server notice (an `error` frame with code
+  // confirm_unavailable: the action was blocked, the reply carries on).
+  onNotice?: (message: string) => void;
   onDone: (mutations: string[]) => void;
   onError: (message: string) => void;
   // ak-bs32 F8: the caller aborted the turn (Stop). Terminal, like onDone /
@@ -520,6 +524,7 @@ export async function streamAgentChat(
           // Ignore malformed SSE lines (matches pre-polyfill behaviour).
           return;
         }
+        event = normalizeSseEvent(event, ev.event);
 
         switch (event.type) {
           case "conversation_id":
@@ -583,6 +588,12 @@ export async function streamAgentChat(
             settle.done(event.mutations || []);
             break;
           case "error":
+            // fkqi F32: confirm_unavailable is sent mid-stream while the BE
+            // keeps going; ending the turn here orphaned the rest of it.
+            if (isNonTerminalError(event)) {
+              callbacks.onNotice?.(event.message || "");
+              break;
+            }
             settle.error(event.message || "Unknown error");
             break;
           case "ingest_notice":

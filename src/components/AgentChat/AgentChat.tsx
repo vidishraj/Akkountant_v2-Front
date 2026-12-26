@@ -23,7 +23,8 @@ import { optionalFileExtras } from "../../utils/fileCardMeta";
 import { confirmBlockedReason, confirmReasonNote, formatPreviewField, opVerb, OUTCOME_ICON } from "./confirmPreviewFormat";
 import { confirmKey, enqueueConfirm, removeConfirm } from "./confirmQueue";
 import { assistantTurnContent } from "./turnContent";
-import { historyMessageForApi } from "./apiHistory";
+import { historyForApi } from "./apiHistory";
+import { commandWaitsForReply, decisionSends, tokensAfterTurn } from "./turnRules";
 import { consultStep, pageDataMutations, type Step } from "./consultStep";
 import DegradedDedupBanner from "../DegradedDedupBanner/DegradedDedupBanner";
 import styles from "./AgentChat.module.scss";
@@ -832,15 +833,9 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
   );
 
   const buildMessagesForAPI = useCallback((): AgentMessage[] => {
-    const apiMessages: AgentMessage[] = [];
-
-    for (const msg of messages) {
-      // ak-wzyv: text only for assistant files; a flag on user turns that
-      // had attachments (see apiHistory.ts).
-      apiMessages.push(historyMessageForApi(msg));
-    }
-
-    return apiMessages;
+    // ak-wzyv: text only for assistant files; a flag on user turns that
+    // had attachments. fkqi F36: local error turns are left out (apiHistory.ts).
+    return historyForApi(messages);
   }, [messages]);
 
   const sendMessage = useCallback(
@@ -1031,6 +1026,11 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
               }),
             );
           },
+          // fkqi F32: a blocked action (confirm_unavailable) is a notice;
+          // the reply keeps streaming.
+          onNotice: (message) => {
+            if (message) setPayload({type: "warning", message});
+          },
           onIngestNotice: (notice) => {
             if (notice.degradedDedupRows <= 0) return;
             turnDedupRows += notice.degradedDedupRows;
@@ -1198,6 +1198,11 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
         ]);
       } finally {
         if (turnAbortRef.current === turnAbort) turnAbortRef.current = null;
+        // fkqi F38: whatever the turn's end (done, error, stop, throw), the
+        // tokens it carried are spent; never re-send one on a later turn.
+        if (effectiveCalls.length > 0) {
+          setConfirmedCalls((prev) => tokensAfterTurn(prev, effectiveCalls));
+        }
       }
     },
     [
@@ -1232,6 +1237,14 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
       const token = confirmDialog.confirmId && confirmDialog.confirmId.length > 0
         ? confirmDialog.confirmId
         : undefined;
+      // fkqi F48: record a decision only when a request goes out. A Confirm
+      // with no usable token sends nothing (guard; the card shows no Confirm
+      // then), so it must not leave "You confirmed" in the thread, nor hold
+      // the in-flight ref (nothing would ever release it).
+      if (!decisionSends(approved, token, cancelledIdsRef.current)) {
+        decisionInFlightRef.current = false;
+        return;
+      }
       const isDestructive =
         confirmDialog.destructiveness === "destructive" ||
         (confirmDialog.destructiveness === undefined &&
@@ -1388,6 +1401,13 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
     if (!command) return;
     // ak-8yzz: leave a command meant for another drawer on the bridge.
     if (!commandIsFor(command.target, agentType)) return;
+    // fkqi F34: while a reply streams, sendMessage / switchConversation
+    // return early, and the command used to be cleared anyway (lost). Keep
+    // it on the bridge; this effect runs it once isLoading drops.
+    if (commandWaitsForReply(command.type, isLoading)) {
+      setIsOpen(true);
+      return;
+    }
     if (command.type === "send_message") {
       setIsOpen(true);
       setTimeout(() => sendMessage(command.payload), 50);
@@ -1417,7 +1437,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
       setIsOpen(true);
     }
     clearCommand();
-  }, [command, clearCommand, sendMessage, switchConversation, agentType]);
+  }, [command, clearCommand, sendMessage, switchConversation, agentType, isLoading]);
 
   // Only show the agent's own conversations even though the bridge may briefly
   // hold a prior agent's list during an agentType swap (mount-effect repopulates

@@ -71,7 +71,8 @@ check("Digest title is smaller under 480px", /@media \(max-width: 480px\)\s*\{\s
 
 // A5: the crash screen's message wraps.
 const eb = readFileSync("src/components/ErrorBoundary.tsx", "utf8");
-check("ErrorBoundary message wraps long strings", /overflowWrap: 'anywhere'\}\}>\{this\.state\.error\?\.message\}/.test(eb));
+// fkqi F48: the line is generic copy now (never the raw message); it still wraps.
+check("ErrorBoundary message wraps long strings", /overflowWrap: 'anywhere'\}\}>\{errorBoundaryDetail\(this\.state\.error\)\}/.test(eb));
 
 if (failures) {
     console.log(`\n${failures} check(s) failed`);

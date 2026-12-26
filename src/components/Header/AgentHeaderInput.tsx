@@ -1,6 +1,8 @@
 import { useState, useRef, useEffect } from "react";
 import { AgentType } from "../../services/agentService";
 import { useAgentChatBridge } from "../../contexts/AgentChatBridgeContext";
+import { useAmountsHidden } from "../../contexts/PrivacyContext";
+import { maskAmountsInText } from "../../utils/maskAmounts";
 import styles from "./Header.module.scss";
 
 const PLACEHOLDER: Record<AgentType, string> = {
@@ -19,6 +21,12 @@ const AgentHeaderInput = ({ agentType }: AgentHeaderInputProps) => {
   const [showDropdown, setShowDropdown] = useState(false);
   const { setCommand, conversationsFor } = useAgentChatBridge();
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  // fkqi F31: the drawer masks conversation titles under Hide amounts;
+  // the header list showed them in clear.
+  const { amountsHidden } = useAmountsHidden();
+  const titleShown = (t: string): string => (amountsHidden ? maskAmountsInText(t) : t);
 
   // Show only conversations for the agent currently mounted in the page
   // (ak-8yzz: the bridge keeps one list per agent type).
@@ -44,7 +52,42 @@ const AgentHeaderInput = ({ agentType }: AgentHeaderInputProps) => {
     }
   };
 
+  // fkqi F48: the list is reachable by keyboard (ArrowDown from the input,
+  // ArrowUp/Down between items, Escape closes).
+  const focusItem = (index: number) => {
+    const items = listRef.current?.querySelectorAll<HTMLButtonElement>("button");
+    if (!items || items.length === 0) return;
+    items[Math.max(0, Math.min(index, items.length - 1))].focus();
+  };
+
+  const handleListKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const items = Array.from(listRef.current?.querySelectorAll<HTMLButtonElement>("button") ?? []);
+    const at = items.indexOf(document.activeElement as HTMLButtonElement);
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      focusItem(at + 1);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      if (at <= 0) inputRef.current?.focus();
+      else focusItem(at - 1);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      setShowDropdown(false);
+      inputRef.current?.focus();
+    }
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Escape" && showDropdown) {
+      e.preventDefault();
+      setShowDropdown(false);
+      return;
+    }
+    if (e.key === "ArrowDown" && showDropdown && visibleConversations.length > 0) {
+      e.preventDefault();
+      focusItem(0);
+      return;
+    }
     if (e.key === "Enter" && text.trim()) {
       e.preventDefault();
       setCommand({
@@ -75,6 +118,7 @@ const AgentHeaderInput = ({ agentType }: AgentHeaderInputProps) => {
       {/* ak-c2f9 (A7): design sparkle inside the ask input. */}
       <i className={`ph ph-sparkle ${styles.headerInputIcon}`} aria-hidden="true"/>
       <input
+        ref={inputRef}
         className={styles.headerInputField}
         type="text"
         value={text}
@@ -84,15 +128,16 @@ const AgentHeaderInput = ({ agentType }: AgentHeaderInputProps) => {
         placeholder={PLACEHOLDER[agentType]}
       />
       {showDropdown && visibleConversations.length > 0 && (
-        <div className={styles.dropdown}>
+        <div className={styles.dropdown} ref={listRef} role="group" aria-label="Recent conversations" onKeyDown={handleListKeyDown}>
           {visibleConversations.map((conv) => (
-            <div
+            <button
+              type="button"
               key={conv.id}
               className={styles.dropdownItem}
-              onMouseDown={() => handleConversationClick(conv.id)}
+              onClick={() => handleConversationClick(conv.id)}
             >
-              {conv.title}
-            </div>
+              {titleShown(conv.title)}
+            </button>
           ))}
         </div>
       )}
