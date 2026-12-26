@@ -33,6 +33,7 @@ import {staleNote} from "../../utils/portfolioTotals.ts";
 import MSNDetails from "./MSNDetails.tsx";
 import {holdingRowKey, type HoldingsSortKey} from "./holdingsSort.ts";
 import style from "./HoldingsTable.module.scss";
+import {msnListStatus, STALE_LIST_DETAIL, STALE_LIST_TITLE} from "../../utils/msnListStatus.ts";
 
 
 interface MSNListProps {
@@ -260,7 +261,8 @@ const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey
     // ak-amhf: don't claim "no holdings" while the list is still loading.
     const ctxKey = asset as keyof typeof state.loadingState;
     const listLoading = Boolean(state.loadingState?.[ctxKey]?.list);
-    if (list.length === 0 && listLoading) {
+    const listStatus = msnListStatus(list.length, listLoading, Boolean(state.loadingState?.[ctxKey]?.listError));
+    if (listStatus === "loading") {
         return (
             <div className={style.emptyPanel}>
                 <span className={style.emptySub}>Loading holdings…</span>
@@ -268,7 +270,7 @@ const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey
         );
     }
     // ak-4wg4 review: a failed fetch is not "no holdings".
-    if (list.length === 0 && state.loadingState?.[ctxKey]?.listError) {
+    if (listStatus === "error") {
         return (
             <div className={style.emptyPanel} role="alert">
                 <span className={style.emptyPrimary}>Couldn't load holdings</span>
@@ -278,7 +280,7 @@ const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey
             </div>
         );
     }
-    if (list.length === 0) {
+    if (listStatus === "empty") {
         return (
             <div className={style.emptyPanel}>
                 <span className={style.emptyPrimary}>No holdings yet</span>
@@ -295,6 +297,19 @@ const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey
     const colDay = asset === "nps" ? "1W" : "Day";
 
     return (
+        <>
+        {listStatus === "stale" && (
+            // ak-1omn: the rows below are from an earlier load; say so.
+            <div className={style.staleBanner} role="status">
+                <i className="ph ph-warning-circle" aria-hidden />
+                <span className={style.staleText}>
+                    <strong>{STALE_LIST_TITLE}</strong> {STALE_LIST_DETAIL}
+                </span>
+                <button type="button" className={`btn btn-secondary ${style.staleRetry}`} onClick={() => void fetchAndSetUserSecurities(true)}>
+                    Retry
+                </button>
+            </div>
+        )}
         <div className={style.tableScroll}>
             <div className={style.table} role="table" aria-label={`${colName} holdings`}>
                 <div className={`${style.gridRow} ${style.head}`} role="row">
@@ -474,6 +489,7 @@ const MSNList: React.FC<MSNListProps> = ({list, asset, sortKey, sortAsc, openKey
                 })}
             </div>
         </div>
+        </>
     );
 };
 

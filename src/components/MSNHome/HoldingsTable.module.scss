@@ -254,3 +254,38 @@
   font-size: 11px;
   color: oklch(0.82 0.12 75);
 }
+
+/* ak-1omn: the rows are from an earlier load; the latest refresh failed. */
+.staleBanner {
+    /* Same caution hue as the confirm card's warning (oklch 0.82 0.12 75). */
+    --stale-warn: oklch(0.82 0.12 75);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+    margin-bottom: 8px;
+    padding: 10px 12px;
+    border-radius: var(--radius-md, 8px);
+    font-size: 12.5px;
+    color: var(--color-text);
+    background: color-mix(in srgb, var(--stale-warn) 10%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--stale-warn) 35%, transparent);
+
+    > i {
+        color: var(--stale-warn);
+        font-size: 16px;
+    }
+}
+
+.staleText {
+    flex: 1 1 200px;
+    min-width: 0;
+}
+
+.staleRetry {
+    font-size: 12.5px;
+
+    @media (pointer: coarse) {
+        min-height: 44px;
+    }
+}
