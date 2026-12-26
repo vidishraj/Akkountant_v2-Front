@@ -44,6 +44,20 @@ $dock-w: 380px;
     }
 }
 
+/* cgxj T9: the docked assistant (from 1100px, index.css) takes the same ~384px
+   lane, so the rail drops below the ledger for it too. */
+@media (max-width: 1480px) {
+    :global(body.agent-docked) .page {
+        .pageBody {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .sidebar:not(.sidebarMobile) {
+            position: static;
+        }
+    }
+}
+
 .pageTop {
     display: flex;
     flex-direction: column;

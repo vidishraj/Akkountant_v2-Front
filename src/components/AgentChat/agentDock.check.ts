@@ -47,6 +47,10 @@ check("page lane only for a docked detail", txn.includes("const detailDocked = d
 check("a docked detail closes when the assistant docks",
     /if \(agentDocked && detailWasDockedRef\.current\) setDetailTx\(null\);/.test(txn));
 
+const txCss = read("src/pages/Transactions/Transaction.module.scss");
+check("Transactions rail drops below the ledger while the assistant is docked (<=1480px)",
+    /@media \(max-width: 1480px\) \{\s*:global\(body\.agent-docked\) \.page \{\s*\.pageBody \{\s*grid-template-columns: minmax\(0, 1fr\);/.test(txCss));
+
 if (failures) {
     console.log(`\n${failures} check(s) failed`);
     process.exit(1);
