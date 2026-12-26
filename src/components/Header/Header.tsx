@@ -292,7 +292,8 @@ const Header = () => {
         await forgetPushHere().catch(() => undefined);
         // ak-ev73: deliberate sign-out commits at once (no grace hold).
         markExplicitSignOut();
-        getAuth()
+        // ak-hpnu: return the promise so the dialog's busy guard holds until done.
+        return getAuth()
             .signOut()
             .then(() => {
                 setSignOutOpen(false);

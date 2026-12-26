@@ -153,6 +153,12 @@ check("chart title names its basis", dash.includes("Monthly Paid Earnings by inv
 // ── ak-0wny: backend-authoritative unpaid INR ──
 check("old payload (no unpaidTotalInr) → undefined", readBeUnpaidTotal(undefined), undefined);
 check("non-contract object → undefined", readBeUnpaidTotal({foo: 1}), undefined);
+// ak-hpnu: Number("") / Number(false) are 0 — a blank or boolean total is no total.
+check("ak-hpnu: total '' → undefined (not 0)", readBeUnpaidTotal({total: ""}), undefined);
+check("ak-hpnu: total '  ' → undefined", readBeUnpaidTotal({total: "  "}), undefined);
+check("ak-hpnu: total false → undefined", readBeUnpaidTotal({total: false}), undefined);
+check("ak-hpnu: numeric string total still reads", readBeUnpaidTotal({total: "1200.5"})?.total, 1200.5);
+check("ak-hpnu: null total stays unknown", readBeUnpaidTotal({total: null})?.total, null);
 const beOk = readBeUnpaidTotal({total: 155991.13, knownTotal: 155991.13, unconvertedCurrencies: [], approximate: false, rateVintage: null, rateAsOf: "2026-11-24T10:00:00Z"});
 check("BE total consumed verbatim (not recomputed)", unpaidView(beOk, {total: 1, approx: true}).total, 155991.13);
 check("BE exact → no ≈, source backend", [unpaidView(beOk, null).approx, unpaidView(beOk, null).source], [false, "backend"]);

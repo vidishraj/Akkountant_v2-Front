@@ -899,7 +899,8 @@ const Home = () => {
                         <span className={style.kpiKicker}>Owed to you</span>
                         <span
                             className={style.kpiValue}
-                            title={unpaidTotalINR?.note ?? undefined}
+                            // ak-hpnu: the note can carry an amount; no hover text with Hide amounts on.
+                            title={hide ? undefined : unpaidTotalINR?.note ?? undefined}
                         >
                             {unpaidTotalINR?.approx && !hide ? "≈ " : ""}
                             {moneyOrUnknown(unpaidTotalINR?.total ?? null)}

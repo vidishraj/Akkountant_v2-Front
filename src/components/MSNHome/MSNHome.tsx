@@ -26,7 +26,7 @@ import {useMSNContext} from "../../contexts/MSNContext.tsx";
 import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext.tsx";
 import AssetDetailShell, {type AssetAction, type HeroMetric} from "../AssetDetail/AssetDetailShell.tsx";
 import {confirmHoldingDelete, fetchSecurityScheme, previewHoldingDelete} from "../../services/investmentService.ts";
-import {getRowDayChangeAmount} from "../../utils/holdings.ts";
+import {getRowDayChangeAmount, isRowUnpriced} from "../../utils/holdings.ts";
 import {assetHeroGate, readMsnSummary, staleNote, unpricedNote} from "../../utils/portfolioTotals.ts";
 import {readDayChange} from "../../utils/serverInvestments.ts";
 import {unknownCostCount, unknownCostNote} from "../../utils/unknownCostSells";
@@ -591,7 +591,8 @@ const MSNHome = () => {
                                         >
                                             <span>{holdingName(r)}</span>
                                             <span className={style.findHint}>
-                                                {r.info?.error ? "Price unavailable" : "Held"}
+                                                {/* ak-hpnu: same rule as the list (a stale last-known price is still priced). */}
+                                                {isRowUnpriced(r, state.selectedCard.nps ? r.info?.nav : r.info?.lastPrice) ? "Price unavailable" : "Held"}
                                             </span>
                                         </button>
                                     ))}

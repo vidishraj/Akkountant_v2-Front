@@ -126,7 +126,8 @@ export const hasPendingSettlement = (row: MSNListResponse): boolean => getT1Quan
  * must not display a value derived from an errored price feed.
  */
 export const getPendingValue = (row: MSNListResponse, lastPrice: number): number => {
-    if (row?.info?.error) return 0;
+    // ak-hpnu: a stale row is valued at its last-known price, so it keeps the T+1 value.
+    if (row?.info?.error && row?.info?.stale !== true) return 0;
     const price = toFiniteNumber(lastPrice);
     if (price <= 0) return 0;
     return price * getT1Quantity(row);

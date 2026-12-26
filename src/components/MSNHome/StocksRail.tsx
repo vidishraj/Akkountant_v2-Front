@@ -3,12 +3,13 @@ import {useKite} from "../../contexts/KiteContext.tsx";
 import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext.tsx";
 import {getReconciliationIssues} from "../../services/reconciliationService.ts";
 import ReconciliationDialog from "../ReconciliationDialog/ReconciliationDialog.tsx";
-import {formatCurrency} from "../WealthDigest/formatters.ts";
 import type {KiteGtt, ReconciliationIssue} from "../../utils/interfaces.ts";
 import style from "./StocksRail.module.scss";
 import {kiteAvailableFunds} from "../../utils/kiteMargins.ts";
 import {draftCommand} from "../../utils/agentDraft";
 import {discrepancyLabel} from "../../utils/reconcileLabel";
+import {kiteSliceView} from "../../utils/kiteSlice.ts";
+import {alertKey, alertThreshold, gttKey, inr} from "./stocksRailFormat.ts";
 
 /**
  * ak-v6xr: Stocks right rail per Akkountant Redesign.dc.html (L467-499):
@@ -26,9 +27,6 @@ import {discrepancyLabel} from "../../utils/reconcileLabel";
 const MAX_GTT = 4;
 const MAX_ALERTS = 3;
 const MAX_ISSUES = 3;
-
-const inr = (v: number | null | undefined): string =>
-    v === null || v === undefined || !Number.isFinite(v) ? "—" : `₹${formatCurrency(v)}`;
 
 const titleCase = (s?: string): string => (s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : "");
 
@@ -107,6 +105,15 @@ const StocksRail: React.FC = () => {
 
     const gtts = (kite.gtts.data || []).filter((g) => !g.status || g.status === "active").slice(0, MAX_GTT);
     const alerts = (kite.alerts.data || []).filter((a) => a.status !== "disabled").slice(0, MAX_ALERTS);
+    // ak-u2du: a failed load says so (with Retry); it is never "No active …".
+    const gttsView = kiteSliceView(kite.gtts);
+    const alertsView = kiteSliceView(kite.alerts);
+    const loadFailed = (what: string, retry: () => void) => (
+        <span className={style.muted} role="alert">
+            Couldn't load your {what}.{" "}
+            <button type="button" className={`btn btn-ghost ${style.smallBtn}`} onClick={retry}>Retry</button>
+        </span>
+    );
 
     return (
         <>
@@ -155,16 +162,18 @@ const StocksRail: React.FC = () => {
                 <span className={style.kicker}>GTT triggers</span>
                 {!connected ? (
                     <span className={style.muted}>Connect Kite to see your GTTs.</span>
+                ) : gttsView === "failed" ? (
+                    loadFailed("GTTs", () => void refreshGtts(false))
                 ) : gtts.length === 0 ? (
-                    <span className={style.muted}>{kite.gtts.checked ? "No active GTTs." : "Loading…"}</span>
+                    <span className={style.muted}>{gttsView === "ready" ? "No active GTTs." : "Loading…"}</span>
                 ) : (
-                    gtts.map((g, i) => {
+                    gtts.map((g) => {
                         const sym = g.condition?.tradingsymbol || "—";
                         const kind = titleCase(g.orders?.[0]?.transaction_type);
                         const dist = gttDistance(g);
                         const near = dist !== null && Math.abs(dist) < 6;
                         return (
-                            <div key={g.id ?? i} className={style.gtt}>
+                            <div key={gttKey(g)} className={style.gtt}>
                                 <div className={style.row}>
                                     <span className={style.sym}>{sym}</span>
                                     {kind && <span className="tag tag-neutral">{kind}</span>}
@@ -192,18 +201,20 @@ const StocksRail: React.FC = () => {
                 <span className={style.kicker}>Price alerts</span>
                 {!connected ? (
                     <span className={style.muted}>Connect Kite to see your alerts.</span>
+                ) : alertsView === "failed" ? (
+                    loadFailed("price alerts", () => void refreshAlerts(false))
                 ) : alerts.length === 0 ? (
-                    <span className={style.muted}>{kite.alerts.checked ? "No active alerts." : "Loading…"}</span>
+                    <span className={style.muted}>{alertsView === "ready" ? "No active alerts." : "Loading…"}</span>
                 ) : (
-                    alerts.map((a, i) => (
-                        <div key={a.uuid ?? i} className={style.row}>
+                    alerts.map((a) => (
+                        <div key={alertKey(a)} className={style.row}>
                             <span className={style.sym}>{a.lhs_tradingsymbol || a.name || "—"}</span>
                             <span className="tag tag-neutral">
                                 {a.lhs_attribute === "LastTradedPrice" ? "LTP" : a.lhs_attribute || "Value"} {prettyOp(a.operator)}
                             </span>
                             <span className={style.spacer}/>
                             <span className={style.num}>
-                                {typeof a.rhs_constant === "number" ? inr(a.rhs_constant) : a.rhs_tradingsymbol || "—"}
+                                {alertThreshold(a)}
                             </span>
                         </div>
                     ))

@@ -92,6 +92,16 @@ check(
     0,
 );
 check("zero price -> no pending value", getPendingValue(row({t1_qty: 50}), 0), 0);
+check(
+    "ak-hpnu: stale row (last-known price) keeps its T+1 value",
+    getPendingValue(row({t1_qty: 50, info: {...baseInfo, error: "API_FAILED", stale: true, priceAsOf: "2026-12-24"}}), 2450.5),
+    122525,
+);
+check(
+    "ak-hpnu: stale row is priced, so search shows it as Held",
+    isRowUnpriced(row({info: {...baseInfo, error: "API_FAILED", stale: true, priceAsOf: "2026-12-24"}}), 2450.5),
+    false,
+);
 
 // --- ak-yz9c shared fold-in fixture -------------------------------------------
 // Same fixture as BE mutation-test (agreed with backend on the contract exchange):

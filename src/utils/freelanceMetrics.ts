@@ -333,7 +333,10 @@ export function readBeUnpaidTotal(raw: unknown): BeUnpaidTotal | undefined {
     if (!raw || typeof raw !== "object") return undefined;
     const r = raw as Record<string, unknown>;
     if (!("total" in r)) return undefined;
-    const total = r.total === null ? null : Number(r.total);
+    // ak-hpnu: Number("") and Number(false) are 0; only a number or a
+    // non-blank numeric string is a total, anything else is no BE total.
+    const numeric = typeof r.total === "number" || (typeof r.total === "string" && r.total.trim() !== "");
+    const total = r.total === null ? null : numeric ? Number(r.total) : NaN;
     if (total !== null && !Number.isFinite(total)) return undefined;
     const known = Number(r.knownTotal);
     return {

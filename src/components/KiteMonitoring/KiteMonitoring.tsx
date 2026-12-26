@@ -32,6 +32,7 @@ import {formatCurrency} from "../../components/WealthDigest/formatters.ts";
 import AlertHistoryModal from "./AlertHistoryModal.tsx";
 import style from "./KiteMonitoring.module.scss";
 import ScrollFade from "../ScrollFade/ScrollFade.tsx";
+import {kiteSliceView} from "../../utils/kiteSlice.ts";
 
 // OKLCH triples from the shared signed-money palette used across
 // Investments pages (gain / loss / warning). Sanctioned by FE scope.
@@ -219,12 +220,13 @@ const KiteMonitoring: React.FC = () => {
 
                 <div className={style.tabBody} role="tabpanel">
                     {activeTab === "gtts" && (
-                        <GttsPanel state={state.gtts}/>
+                        <GttsPanel state={state.gtts} onRetry={() => void refreshGtts(false)}/>
                     )}
                     {activeTab === "alerts" && (
                         <AlertsPanel
                             state={state.alerts}
                             onAlertClick={handleAlertClick}
+                            onRetry={() => void refreshAlerts(false)}
                         />
                     )}
                 </div>
@@ -242,11 +244,22 @@ const KiteMonitoring: React.FC = () => {
     );
 };
 
+// ak-u2du: a failed load (checked, data null) is its own state with Retry,
+// never the "nothing configured" empty text.
+const LoadFailed: React.FC<{what: string; onRetry: () => void}> = ({what, onRetry}) => (
+    <div className={style.empty} role="alert">
+        Couldn't load your {what}.{" "}
+        <button type="button" className="btn btn-ghost" onClick={onRetry}>Retry</button>
+    </div>
+);
+
 // ─────────────────────── GTT panel ───────────────────────
 
-const GttsPanel: React.FC<{state: {data: KiteGtt[] | null; loading: boolean; checked: boolean}}> = ({state}) => {
-    if (state.loading) return <div className={style.empty}>Loading GTTs…</div>;
-    if (!state.checked) return <div className={style.empty}>—</div>;
+const GttsPanel: React.FC<{state: {data: KiteGtt[] | null; loading: boolean; checked: boolean}; onRetry: () => void}> = ({state, onRetry}) => {
+    const view = kiteSliceView(state);
+    if (view === "loading") return <div className={style.empty}>Loading GTTs…</div>;
+    if (view === "idle") return <div className={style.empty}>—</div>;
+    if (view === "failed") return <LoadFailed what="GTTs" onRetry={onRetry}/>;
     const list = state.data ?? [];
     if (list.length === 0) return <div className={style.empty}>No active GTTs.</div>;
 
@@ -325,9 +338,12 @@ const GttsPanel: React.FC<{state: {data: KiteGtt[] | null; loading: boolean; che
 const AlertsPanel: React.FC<{
     state: {data: KiteAlert[] | null; loading: boolean; checked: boolean};
     onAlertClick: (alert: KiteAlert) => void;
-}> = ({state, onAlertClick}) => {
-    if (state.loading) return <div className={style.empty}>Loading alerts…</div>;
-    if (!state.checked) return <div className={style.empty}>—</div>;
+    onRetry: () => void;
+}> = ({state, onAlertClick, onRetry}) => {
+    const view = kiteSliceView(state);
+    if (view === "loading") return <div className={style.empty}>Loading alerts…</div>;
+    if (view === "idle") return <div className={style.empty}>—</div>;
+    if (view === "failed") return <LoadFailed what="price alerts" onRetry={onRetry}/>;
     const list = state.data ?? [];
     if (list.length === 0) return <div className={style.empty}>No alerts configured.</div>;
 
