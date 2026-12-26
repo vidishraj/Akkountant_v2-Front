@@ -1,4 +1,4 @@
-import {useState, useEffect, useCallback, useRef} from "react";
+import {useState, useEffect, useCallback, useMemo, useRef} from "react";
 import {Customer} from "../../utils/interfaces";
 import {
     fetchAllInvoices,
@@ -17,6 +17,7 @@ import {changedTdsBase, changedTdsDefaults, customerDefaultsPayload, customerTds
 import {INVOICE_CURRENCIES} from "../../utils/currencySymbol";
 import CustomerDetailModal from "./CustomerDetailModal";
 import {initials, pctLabel, shareOfPaid} from "../../utils/freelanceDashboardView";
+import {customerListView, fetchAllCustomerPages, type CustomerSortBy, type SortOrder} from "../../utils/customerList";
 
 // ak-mv9b: billing defaults ride on the customer form.
 const EMPTY_FORM = {name: "", email: "", company: "", address: "", phone: "", defaultRate: "", defaultCurrency: "", defaultTdsRate: "", defaultTdsSection: "", defaultTdsBase: "taxable" as "taxable" | "gross"};
@@ -77,15 +78,16 @@ const SHOW_EMAIL_ON_CARD = false;
  */
 
 const CustomerManager = () => {
-    const [customers, setCustomers] = useState<Customer[]>([]);
+    // ak-38wg: every customer; search, sort and paging happen on the client
+    // (the BE ignores ?search= and has no sort). See utils/customerList.
+    const [allCustomers, setAllCustomers] = useState<Customer[]>([]);
     const [dialogMode, setDialogMode] = useState<"add" | "edit" | null>(null);
     const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
     const [currentPage, setCurrentPage] = useState(1);
-    const [totalCustomers, setTotalCustomers] = useState(0);
     const [searchTerm, setSearchTerm] = useState("");
     const [debouncedSearch, setDebouncedSearch] = useState("");
-    const [sortBy, setSortBy] = useState<"name" | "earnings" | "lastInvoice">("name");
-    const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
+    const [sortBy, setSortBy] = useState<CustomerSortBy>("name");
+    const [sortOrder, setSortOrder] = useState<SortOrder>("asc");
     const [loading, setLoading] = useState(false);
     const [detailCustomer, setDetailCustomer] = useState<Customer | null>(null);
     // ak-mm8r: card data. totalPaid = the dashboard's all-time paid earnings
@@ -132,24 +134,23 @@ const CustomerManager = () => {
         return () => clearTimeout(timer);
     }, [searchTerm]);
 
-    // Reset page when search changes
+    // Back to page 1 when the search or the sort changes.
     useEffect(() => {
         setCurrentPage(1);
-    }, [debouncedSearch]);
+    }, [debouncedSearch, sortBy, sortOrder]);
 
+    // Loads all customers; create/edit/delete call it again to refetch.
     const loadCustomers = useCallback(async () => {
         try {
             setLoading(true);
-            const response = await fetchCustomers(currentPage, itemsPerPage, debouncedSearch);
-            setCustomers(response.customers);
-            setTotalCustomers(response.total_count);
+            setAllCustomers(await fetchAllCustomerPages((page, limit) => fetchCustomers(page, limit)));
         } catch (error) {
             setPayload({type: "error", message: "Failed to load customers"});
             console.error("Error loading customers:", error);
         } finally {
             setLoading(false);
         }
-    }, [currentPage, itemsPerPage, debouncedSearch, setPayload]);
+    }, [setPayload]);
 
     useEffect(() => {
         void loadCustomers();
@@ -305,22 +306,17 @@ const CustomerManager = () => {
         setEditingCustomer(null);
     };
 
-    // Client-side sort (backend returns paginated, so sort within page).
-    const sortedCustomers = [...customers].sort((a, b) => {
-        const dir = sortOrder === "asc" ? 1 : -1;
-        switch (sortBy) {
-            case "earnings":
-                return (a.totalEarnings - b.totalEarnings) * dir;
-            case "lastInvoice":
-                return (a.lastInvoiceDate || "").localeCompare(b.lastInvoiceDate || "") * dir;
-            default:
-                return a.name.localeCompare(b.name) * dir;
-        }
-    });
+    // Search and sort run over every customer, then one page is shown.
+    const listView = useMemo(
+        () => customerListView(allCustomers, {search: debouncedSearch, sortBy, order: sortOrder, page: currentPage, perPage: itemsPerPage}),
+        [allCustomers, debouncedSearch, sortBy, sortOrder, currentPage],
+    );
+    const pageCustomers = listView.rows;
+    const page = listView.page;
 
     // Design: card bar width is relative to the largest share on screen;
     // the leaders (≥ 80% of it) get the full accent.
-    const topShare = Math.max(0, ...customers.map((c) => shareOfPaid(c.totalEarnings, totalPaid) ?? 0));
+    const topShare = Math.max(0, ...pageCustomers.map((c) => shareOfPaid(c.totalEarnings, totalPaid) ?? 0));
 
     const hasActiveFilters = searchTerm !== "" || sortBy !== "name" || sortOrder !== "asc";
 
@@ -357,7 +353,7 @@ const CustomerManager = () => {
                 </div>
                 <div className={`field ${ownStyles.fOrder}`}>
                     <label htmlFor="cust-order">Order</label>
-                    <select id="cust-order" className="input" value={sortOrder} onChange={(e) => setSortOrder(e.target.value as "asc" | "desc")}>
+                    <select id="cust-order" className="input" value={sortOrder} onChange={(e) => setSortOrder(e.target.value as SortOrder)}>
                         <option value="asc">Ascending</option>
                         <option value="desc">Descending</option>
                     </select>
@@ -405,15 +401,15 @@ const CustomerManager = () => {
                 editingName={editingCustomer?.name}
             />
 
-            {loading && customers.length === 0 ? (
+            {loading && allCustomers.length === 0 ? (
                 <div className={ownStyles.empty}>Loading customers…</div>
-            ) : sortedCustomers.length === 0 ? (
+            ) : pageCustomers.length === 0 ? (
                 <div className={ownStyles.empty}>
-                    {totalCustomers === 0 ? "No customers yet. Add your first customer." : "No customers match your search."}
+                    {allCustomers.length === 0 ? "No customers yet. Add your first customer." : "No customers match your search."}
                 </div>
             ) : (
                 <div className={ownStyles.grid}>
-                    {sortedCustomers.map((customer) => {
+                    {pageCustomers.map((customer) => {
                         const share = shareOfPaid(customer.totalEarnings, totalPaid);
                         const width = share === null || topShare <= 0 ? 0 : (share / topShare) * 100;
                         const overdue = overdueIds.has(customer.id);
@@ -523,22 +519,22 @@ const CustomerManager = () => {
             )}
 
             {/* Pagination */}
-            {totalCustomers > itemsPerPage && (
+            {listView.matched > itemsPerPage && (
                 <div className={ownStyles.paginationStrip}>
                     <button
                         className="btn btn-secondary"
-                        onClick={() => setCurrentPage(currentPage - 1)}
-                        disabled={currentPage === 1 || loading}
+                        onClick={() => setCurrentPage(page - 1)}
+                        disabled={page === 1 || loading}
                     >
                         Previous
                     </button>
                     <span className={ownStyles.paginationLabel}>
-                        Page {currentPage} of {Math.ceil(totalCustomers / itemsPerPage)} ({totalCustomers} total)
+                        Page {page} of {listView.pageCount} ({listView.matched} {debouncedSearch.trim() ? "matching" : "total"})
                     </span>
                     <button
                         className="btn btn-secondary"
-                        onClick={() => setCurrentPage(currentPage + 1)}
-                        disabled={currentPage >= Math.ceil(totalCustomers / itemsPerPage) || loading}
+                        onClick={() => setCurrentPage(page + 1)}
+                        disabled={page >= listView.pageCount || loading}
                     >
                         Next
                     </button>
