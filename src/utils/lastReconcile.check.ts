@@ -7,6 +7,7 @@
 import {readFileSync} from "node:fs";
 import {
     NO_DELTAS_TEXT,
+    asUtcStamp,
     parseLastReconcile,
     reconcileEmptyText,
     reconcileNotChecked,
@@ -39,6 +40,22 @@ check("empty / non-string at and reason → null", parseLastReconcile({at: "", c
 check("UTC stamp → IST wall time", reconcileRunTime(AT), WHEN);
 check("UTC evening rolls to the next IST day", reconcileRunTime("2026-03-02T20:00:00Z"), "Mar 3, 2026, 1:30 AM IST");
 check("null / unparseable → null", [reconcileRunTime(null), reconcileRunTime("not a date")], [null, null]);
+
+// 2b. A naive stamp (no Z / offset) is UTC, whatever the browser zone. Run under
+// TZ=UTC, TZ=Asia/Kolkata and TZ=America/New_York; each must give the same IST time.
+const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
+const NAIVE = "2026-03-02T11:00:00";
+check(`[${ZONE}] naive stamp read as UTC`, reconcileRunTime(NAIVE), WHEN);
+check(`[${ZONE}] naive stamp with fraction / space separator read as UTC`,
+    [reconcileRunTime("2026-03-02T11:00:00.123456"), reconcileRunTime("2026-03-02 11:00:00")], [WHEN, WHEN]);
+check(`[${ZONE}] parse normalises a naive stamp to Z`, parseLastReconcile({at: NAIVE, checked: true, reason: null})?.at, `${NAIVE}Z`);
+check(`[${ZONE}] naive checked stamp in the rail line`, reconcileStatusText(parseLastReconcile({at: NAIVE, checked: true, reason: null})), `Last checked ${WHEN}.`);
+check(`[${ZONE}] explicit offsets are kept as sent`,
+    [asUtcStamp(AT), asUtcStamp("2026-03-02T16:30:00+05:30"), asUtcStamp("2026-03-02T06:00:00-0500"), asUtcStamp("2026-03-02T11:00:00z")],
+    [AT, "2026-03-02T16:30:00+05:30", "2026-03-02T06:00:00-0500", "2026-03-02T11:00:00z"]);
+check(`[${ZONE}] +05:30 / -05:00 stamps give the same IST time`,
+    [reconcileRunTime("2026-03-02T16:30:00+05:30"), reconcileRunTime("2026-03-02T06:00:00-05:00")], [WHEN, WHEN]);
+check(`[${ZONE}] date-only / non-date strings left alone`, [asUtcStamp("2026-03-02"), asUtcStamp("not a date")], ["2026-03-02", "not a date"]);
 
 // 3. Empty-state wording.
 check("unknown keeps today's text exactly", reconcileEmptyText(null), NO_DELTAS_TEXT);

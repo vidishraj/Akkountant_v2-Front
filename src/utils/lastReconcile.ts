@@ -16,13 +16,22 @@ export interface LastReconcile {
     reason: string | null;
 }
 
+const NAIVE_DATETIME = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/;
+const HAS_OFFSET = /(?:Z|[+-]\d{2}(?::?\d{2})?)$/i;
+
+/** The backend stamps are UTC: a date-time with no Z / +hh:mm offset is read as UTC, not browser-local. */
+export function asUtcStamp(at: string): string {
+    if (!NAIVE_DATETIME.test(at) || HAS_OFFSET.test(at)) return at;
+    return `${at.replace(" ", "T")}Z`;
+}
+
 /** The field as sent, or null when it is missing / malformed (unknown). */
 export function parseLastReconcile(raw: unknown): LastReconcile | null {
     if (!raw || typeof raw !== "object") return null;
     const r = raw as Record<string, unknown>;
     if (typeof r.checked !== "boolean") return null;
     return {
-        at: typeof r.at === "string" && r.at ? r.at : null,
+        at: typeof r.at === "string" && r.at ? asUtcStamp(r.at) : null,
         checked: r.checked,
         reason: typeof r.reason === "string" && r.reason ? r.reason : null,
     };
@@ -40,7 +49,7 @@ const IST_STAMP = new Intl.DateTimeFormat("en-US", {
 /** "Dec 26, 2026, 4:30 PM IST", or null for a missing / unparseable stamp. */
 export function reconcileRunTime(at: string | null | undefined): string | null {
     if (!at) return null;
-    const ms = Date.parse(at);
+    const ms = Date.parse(asUtcStamp(at));
     if (Number.isNaN(ms)) return null;
     return `${IST_STAMP.format(new Date(ms))} IST`;
 }
