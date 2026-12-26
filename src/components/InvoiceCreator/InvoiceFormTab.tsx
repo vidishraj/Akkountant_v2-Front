@@ -17,6 +17,7 @@ import {useUser} from '../../contexts/GlobalContext';
 import CustomerDropdown from './CustomerDropdown';
 import TemplateDropdown from './TemplateDropdown';
 import {fillFromLastInvoice, latestInvoice, recalcInvoice} from '../../utils/invoiceFill';
+import {breakdownFromRows, invalidRowIds, newBreakdownRow, rowsFromBreakdown, sameBreakdown, type BreakdownRow} from '../../utils/paymentBreakdown';
 import formStyles from './InvoiceForm.module.scss';
 import {INVOICE_CURRENCIES, currencyOptionLabel, formatMoney} from '../../utils/currencySymbol';
 import {invoiceSaveErrorText} from '../../utils/invoicePayload';
@@ -107,6 +108,10 @@ const InvoiceFormTab = ({
     // ref too, because updateFormData normalises synchronously.
     const [sellerProfile, setSellerProfile] = useState<SellerProfile | null | undefined>(undefined);
     const sellerProfileRef = useRef<SellerProfile | null | undefined>(undefined);
+    // ak-38wg: the breakdown editor works on rows with stable ids (see
+    // utils/paymentBreakdown); formData keeps the label → amount record.
+    const [breakdownRows, setBreakdownRows] = useState<BreakdownRow[]>([]);
+    const breakdownIssuesRef = useRef<string[]>([]);
     const [showTemplateActions, setShowTemplateActions] = useState(false);
     const [editingTemplate, setEditingTemplate] = useState<InvoiceTemplate | null>(null);
     const [editTemplateName, setEditTemplateName] = useState('');
@@ -220,6 +225,8 @@ const InvoiceFormTab = ({
             if (!data.payment?.amountReceived || data.payment.amountReceived <= 0)
                 errs.push('Amount received must be > 0 for paid invoices');
         }
+
+        errs.push(...breakdownIssuesRef.current);
 
         if (data.customFields) {
             // ak-mv9b: profile-stamped (reserved) fields don't count toward the cap.
@@ -336,37 +343,33 @@ const InvoiceFormTab = ({
         });
     };
 
-    // Payment breakdown
-    const addBreakdownEntry = () => {
-        setFormData(prev => {
-            const breakdown = {...(prev.payment?.breakdown || {})};
-            breakdown[`Item ${Object.keys(breakdown).length + 1}`] = 0;
-            const next = {...prev, payment: {...(prev.payment || {paymentMethod: '', amountReceived: 0, breakdown: {}}), breakdown}};
-            updateFormData(next);
-            return next;
+    // Payment breakdown (ak-38wg: rows with stable ids; the record is derived).
+    // A breakdown that arrives from outside (load for edit, template, reset)
+    // replaces the rows; our own writes derive the same record, so no reset.
+    const formBreakdown = formData.payment?.breakdown;
+    useEffect(() => {
+        setBreakdownRows((rows) => {
+            if (sameBreakdown(formBreakdown, breakdownFromRows(rows).breakdown)) return rows;
+            breakdownIssuesRef.current = [];
+            return rowsFromBreakdown(formBreakdown);
         });
-    };
+    }, [formBreakdown]);
 
-    const removeBreakdownEntry = (key: string) => {
+    const applyBreakdownRows = (rows: BreakdownRow[]) => {
+        const {breakdown, issues} = breakdownFromRows(rows);
+        breakdownIssuesRef.current = issues;
+        setBreakdownRows(rows);
         setFormData(prev => {
-            const breakdown = {...(prev.payment?.breakdown || {})};
-            delete breakdown[key];
             const next = {...prev, payment: {...(prev.payment || {paymentMethod: '', amountReceived: 0, breakdown: {}}), breakdown}};
             updateFormData(next);
             return next;
         });
     };
-
-    const updateBreakdownEntry = (oldKey: string, newKey: string, value: number) => {
-        setFormData(prev => {
-            const breakdown = {...(prev.payment?.breakdown || {})};
-            if (oldKey !== newKey) delete breakdown[oldKey];
-            breakdown[newKey] = value;
-            const next = {...prev, payment: {...(prev.payment || {paymentMethod: '', amountReceived: 0, breakdown: {}}), breakdown}};
-            updateFormData(next);
-            return next;
-        });
-    };
+    const addBreakdownEntry = () => applyBreakdownRows([...breakdownRows, newBreakdownRow(breakdownRows)]);
+    const removeBreakdownEntry = (id: string) => applyBreakdownRows(breakdownRows.filter(r => r.id !== id));
+    const updateBreakdownEntry = (id: string, patch: Partial<Pick<BreakdownRow, 'label' | 'amount'>>) =>
+        applyBreakdownRows(breakdownRows.map(r => (r.id === id ? {...r, ...patch} : r)));
+    const invalidBreakdownIds = invalidRowIds(breakdownRows);
 
     // Customer selection
     const handleCustomerSelection = (customerId: string, customer?: Customer) => {
@@ -999,11 +1002,11 @@ const InvoiceFormTab = ({
                             </div>
                             <div className={formStyles.breakdown}>
                                 <span className={formStyles.subLabel}>Payment Breakdown (optional)</span>
-                                {Object.entries(formData.payment?.breakdown || {}).map(([key, val]) => (
-                                    <div key={key} className={formStyles.breakdownGrid}>
-                                        <input className="input" aria-label="Breakdown label" value={key} onChange={e => updateBreakdownEntry(key, e.target.value, val)} placeholder="Label"/>
-                                        <input className="input" type="number" aria-label={`${key} amount`} value={val} onChange={e => updateBreakdownEntry(key, key, parseFloat(e.target.value) || 0)} min={0} step="0.01"/>
-                                        <button type="button" className={`btn btn-icon ${formStyles.iconBtn}`} onClick={() => removeBreakdownEntry(key)} aria-label={`Remove ${key}`}>
+                                {breakdownRows.map((row, i) => (
+                                    <div key={row.id} className={formStyles.breakdownGrid}>
+                                        <input className="input" aria-label={`Breakdown row ${i + 1} label`} aria-invalid={invalidBreakdownIds.has(row.id) || undefined} value={row.label} onChange={e => updateBreakdownEntry(row.id, {label: e.target.value})} placeholder="Label"/>
+                                        <input className="input" type="number" aria-label={`Breakdown row ${i + 1} amount`} value={row.amount} onChange={e => updateBreakdownEntry(row.id, {amount: parseFloat(e.target.value) || 0})} min={0} step="0.01"/>
+                                        <button type="button" className={`btn btn-icon ${formStyles.iconBtn}`} onClick={() => removeBreakdownEntry(row.id)} aria-label={`Remove breakdown row ${i + 1}`}>
                                             <i className="ph ph-x" aria-hidden/>
                                         </button>
                                     </div>
