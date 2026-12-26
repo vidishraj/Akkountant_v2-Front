@@ -861,6 +861,8 @@ $m-bad: oklch(0.74 0.15 25);
 
 .tableWrap {
   overflow-x: auto;
+  // cgxj T9 review m2: the Actions pin below keys on this wrapper's width.
+  container: invoiceTable / inline-size;
 }
 
 .table {
@@ -1041,34 +1043,38 @@ $m-bad: oklch(0.74 0.15 25);
   text-align: right;
 }
 
-// ak-dxx5 (TS-4): at tablet width (721-1100px) the 900px table scrolls inside
-// its wrapper and the Actions column started off-screen. Keep Actions pinned to
-// the right edge while the other columns scroll under it (Jobs dialog pattern).
+// ak-dxx5 (TS-4): when the 900px table scrolls inside its wrapper, the Actions
+// column started off-screen. Keep Actions pinned to the right edge while the
+// other columns scroll under it (Jobs dialog pattern).
+// cgxj T9 review m2: keyed to the wrapper, not the viewport, so it also holds
+// at 1100-1300px with the assistant docked (the page is ~384px narrower).
 // Under 720px the rows are cards (ak-adlq), so this stops there.
-@media (min-width: 721px) and (max-width: 1100px) {
-  .table th:last-child,
-  .table td.cActions {
-    position: sticky;
-    right: 0;
-    z-index: 1;
-    background: var(--color-bg);
-    // Nocturne paints the row rule on the <tr> background, which this opaque
-    // cell covers, so it repaints its own bottom rule.
-    box-shadow:
-      -1px 0 0 var(--color-divider),
-      inset 0 -1px 0 color-mix(in srgb, var(--color-text) 8%, transparent);
-  }
+@media (min-width: 721px) {
+  @container invoiceTable (max-width: 899.98px) {
+    .table th:last-child,
+    .table td.cActions {
+      position: sticky;
+      right: 0;
+      z-index: 1;
+      background: var(--color-bg);
+      // Nocturne paints the row rule on the <tr> background, which this opaque
+      // cell covers, so it repaints its own bottom rule.
+      box-shadow:
+        -1px 0 0 var(--color-divider),
+        inset 0 -1px 0 color-mix(in srgb, var(--color-text) 8%, transparent);
+    }
 
-  .table th:last-child {
-    box-shadow: -1px 0 0 var(--color-divider), inset 0 -1px 0 var(--color-divider);
-  }
+    .table th:last-child {
+      box-shadow: -1px 0 0 var(--color-divider), inset 0 -1px 0 var(--color-divider);
+    }
 
-  .table tbody tr:hover td.cActions {
-    background: color-mix(in srgb, var(--color-text) 4%, var(--color-bg));
-  }
+    .table tbody tr:hover td.cActions {
+      background: color-mix(in srgb, var(--color-text) 4%, var(--color-bg));
+    }
 
-  .table .rowSelected td.cActions {
-    background: color-mix(in srgb, var(--color-accent) 6%, var(--color-bg));
+    .table .rowSelected td.cActions {
+      background: color-mix(in srgb, var(--color-accent) 6%, var(--color-bg));
+    }
   }
 }
 

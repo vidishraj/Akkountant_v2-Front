@@ -35,6 +35,17 @@ check("1180 leaves ~800px of page", 1180 - panel >= 790 && 1180 - panel <= 800, 
 check("no stale 1280 dock width in the dock rules",
     !/DOCK_QUERY = "\(min-width: 1280px\)"/.test(tsx) && !/@media \(min-width: 1280px\) \{\s*body\.agent-docked/.test(css));
 
+// Review m1: the docked transaction detail never shares the right edge with
+// the docked assistant (overlay while the assistant is docked; closes when it docks).
+const txn = read("src/pages/Transactions/Transactions.tsx");
+const hook = read("src/hooks/useAgentDocked.ts");
+check("useAgentDocked watches body.agent-docked", hook.includes('AGENT_DOCKED_CLASS = "agent-docked"') && hook.includes("MutationObserver"));
+check("AgentChat toggles the same class", /classList\.add\("agent-docked"\)/.test(tsx));
+check("detail docks only while the assistant is not docked", txn.includes("const detailDocks = isWide && !agentDocked;") && txn.includes("docked={detailDocks}"));
+check("page lane only for a docked detail", txn.includes("const detailDocked = detailDocks && detailTx !== null;"));
+check("a docked detail closes when the assistant docks",
+    /if \(agentDocked && detailWasDockedRef\.current\) setDetailTx\(null\);/.test(txn));
+
 if (failures) {
     console.log(`\n${failures} check(s) failed`);
     process.exit(1);

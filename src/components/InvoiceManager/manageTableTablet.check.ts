@@ -1,6 +1,7 @@
 // Checks for the Freelance Manage table at tablet width (ak-dxx5 TS-4): the
 // 900px table scrolls in its wrapper, so Actions stays pinned to the right
-// edge at 721-1100px. Static checks on the shipped SCSS; no test runner:
+// edge. cgxj T9 m2: the pin keys on the wrapper's width (container query), so
+// it holds with the assistant docked at 1100-1300px too. Static checks on the shipped SCSS; no test runner:
 //   npx esbuild src/components/InvoiceManager/manageTableTablet.check.ts --bundle --platform=node --format=esm \
 //     --outfile=node_modules/.cache/manageTableTablet.check.mjs && node node_modules/.cache/manageTableTablet.check.mjs
 import {readFileSync} from "node:fs";
@@ -32,8 +33,13 @@ const sel = (body: string, selector: string): string => {
 };
 
 const scss = readFileSync("src/components/InvoiceManager/InvoiceManager.module.scss", "utf8");
-const band = media(scss, "(min-width: 721px) and (max-width: 1100px)");
-check("tablet band block exists (721-1100px)", band.length > 0);
+const band = media(scss, "(min-width: 721px)");
+check("pin block exists above the phone cards (>=721px)", band.length > 0);
+check("pin keys on the wrapper narrower than the 900px table, not the viewport",
+    band.includes("@container invoiceTable (max-width: 899.98px) {") && /\.table \{\s*min-width: 900px;/.test(scss));
+check("the table wrapper is the invoiceTable container",
+    /\.tableWrap \{[^}]*container: invoiceTable \/ inline-size;/.test(scss));
+check("no viewport-only 721-1100 band left", !scss.includes("@media (min-width: 721px) and (max-width: 1100px)"));
 const pinned = sel(band, ".table td.cActions");
 check("Actions cells sticky", /position:\s*sticky/.test(pinned) && /right:\s*0/.test(pinned));
 check("Actions header pinned with them", /\.table th:last-child,\s*\.table td\.cActions/.test(band));

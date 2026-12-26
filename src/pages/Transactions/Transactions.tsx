@@ -43,6 +43,7 @@ import {fetchPendingTransferPairs} from "../../services/transferPairService.ts";
 import {maskAccountIds} from "../../utils/maskAccountIds.ts";
 import useModalA11y from "../../hooks/useModalA11y.ts";
 import {useAgentChatBridge} from "../../contexts/AgentChatBridgeContext.tsx";
+import {useAgentDocked} from "../../hooks/useAgentDocked.ts";
 import {useMainAssistantMutations} from "../../hooks/useMainAssistantMutations.ts";
 import {useAppResume} from "../../hooks/useAppResume.ts";
 import {useMessage} from "../../contexts/MessageContext.tsx";
@@ -785,8 +786,14 @@ const Transactions = () => {
     // so both panels could be open at once.
     const isWide = !isMobile;
 
+    // cgxj T9 review m1: the assistant now docks from 1100px on the same right
+    // edge. The two never share it: while the assistant is docked the detail
+    // opens as the overlay drawer (above it), and a docked detail closes when
+    // the assistant docks, so the page never reserves both lanes.
+    const agentDocked = useAgentDocked();
+    const detailDocks = isWide && !agentDocked;
     // The page reserves the docked panel's width while it is open.
-    const detailDocked = isWide && detailTx !== null;
+    const detailDocked = detailDocks && detailTx !== null;
 
     // ak-h28x: the filter context starts at zeros, so totals and the row
     // count are only shown once a load for this mount has landed.
@@ -1056,6 +1063,12 @@ const Transactions = () => {
 
     // ak-0dgh: the drawer owns its a11y (focus trap, Esc, backdrop).
     const closeDetail = useCallback(() => setDetailTx(null), []);
+    // T9 m1: the assistant docking takes the right edge from a docked detail.
+    const detailWasDockedRef = useRef(false);
+    useEffect(() => {
+        if (agentDocked && detailWasDockedRef.current) setDetailTx(null);
+        detailWasDockedRef.current = detailDocked;
+    }, [agentDocked, detailDocked]);
 
     // ak-glom a11y: ArrowUp / ArrowDown / Home / End move focus between ledger rows.
     // m2: which row holds the grid's single Tab stop (roving tabindex).
@@ -1650,7 +1663,7 @@ const Transactions = () => {
                 revealIds={revealIds}
                 amountsHidden={amountsHidden}
                 onChanged={onTransfersChanged}
-                docked={isWide}
+                docked={detailDocks}
             />
 
             <TransferReviewDialog
