@@ -32,6 +32,21 @@ check("other price attribute → rupees", alertThreshold({lhs_attribute: "CloseP
 check("percent attribute → %", alertThreshold({lhs_attribute: "DayChangePercent", rhs_constant: -2.5}), "−2.5%");
 check("volume attribute → plain count", alertThreshold({lhs_attribute: "VolumeTraded", rhs_constant: 1500000}), "15,00,000");
 check("open interest → plain count, no ₹", alertThreshold({lhs_attribute: "OpenInterest", rhs_constant: 2500}), "2,500");
+// review m1: rupee changes are rupees, unknown attributes stay rupees, and
+// Hide amounts masks every non-percent threshold (as inr() did before).
+check("DayChange → rupees", alertThreshold({lhs_attribute: "DayChange", rhs_constant: -12.5}), "−₹12.50");
+check("IntraDayChange → rupees", alertThreshold({lhs_attribute: "IntraDayChange", rhs_constant: 40}), "₹40.00");
+check("AverageTradePrice → rupees", alertThreshold({lhs_attribute: "AverageTradePrice", rhs_constant: 99}), "₹99.00");
+check("unknown attribute → rupees (the old default)", alertThreshold({lhs_attribute: "SomethingNew", rhs_constant: 5}), "₹5.00");
+check("missing attribute → rupees", alertThreshold({rhs_constant: 5}), "₹5.00");
+check("quantity → plain count", alertThreshold({lhs_attribute: "LastTradedQuantity", rhs_constant: 1200}), "1,200");
+setMoneyMasked(true);
+check("masked: LTP threshold hidden", alertThreshold({lhs_attribute: "LastTradedPrice", rhs_constant: 2450.5}), "₹••••");
+check("masked: DayChange threshold hidden", alertThreshold({lhs_attribute: "DayChange", rhs_constant: -12.5}), "₹••••");
+check("masked: volume threshold hidden", alertThreshold({lhs_attribute: "VolumeTraded", rhs_constant: 1500000}), "••••");
+check("masked: unknown attribute hidden", alertThreshold({lhs_attribute: "SomethingNew", rhs_constant: 5}), "₹••••");
+check("masked: percent stays (not an amount)", alertThreshold({lhs_attribute: "DayChangePercent", rhs_constant: -2.5}), "−2.5%");
+setMoneyMasked(false);
 check("instrument-vs-instrument → the other symbol", alertThreshold({lhs_attribute: "LastTradedPrice", rhs_tradingsymbol: "SYNTH-B"}), "SYNTH-B");
 check("no constant, no symbol → —", alertThreshold({lhs_attribute: "LastTradedPrice"}), "—");
 
