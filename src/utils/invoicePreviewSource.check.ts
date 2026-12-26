@@ -76,6 +76,10 @@ check("going back to the form ends list-Preview follow mode", /if \(tab === 'cre
 check("a stale load (moved to another invoice) is ignored", /if \(invoiceId === editingIdRef\.current\) dispatchPreview\(\{type: 'loaded', update\}\);/.test(creator), true);
 check("the form reports its edit load, success and failure", /onEditLoad\?\.\(invoiceId, updateFormData\(invoice\)\);/.test(form) && /catch \{\s*onEditLoad\?\.\(invoiceId, null\);/.test(form), true);
 check("the form hands up every draft with its errors", /onInvoiceDataChange\(recalculated, update\)/.test(form) && /onInvoiceDataChange\(null, update\)/.test(form), true);
+{
+    const profileEffect = form.match(/ak-mv9b: when the profile arrives[\s\S]*?\}, \[sellerProfile\]\);/)?.[0] ?? "";
+    check("seller profile re-show uses the latest invoice, not a stale formData (Edit never blanks)", profileEffect.includes("updateFormData(latestFormRef.current);") && !/updateFormData\(formData\)/.test(profileEffect) && /latestFormRef\.current = recalculated;\s*setFormData\(recalculated\);/.test(form), true);
+}
 const pdf = readFileSync("src/components/InvoiceCreator/InvoicePDFPreview.tsx", "utf8");
 check("m5: Download is disabled while the preview is out of date, with the reason", /disabled=\{loading \|\| !!staleReason\} title=\{staleReason\} aria-describedby=\{staleReason \? 'pdf-download-off' : undefined\}/.test(pdf) && /const staleReason = staleIssues\.length > 0 \?/.test(pdf) && /if \(stale\) return;/.test(pdf), true);
 check("m6: no PDF is generated or shown while stale (no Open PDF, no viewer)", /const stale = view\.kind === 'preview' && view\.staleIssues\.length > 0;/.test(pdf) && /const pdfSource = stale \? null : invoiceData;/.test(pdf) && /if \(!pdfSource\) \{[^}]*setPreviewUrl\(null\);\s*setLoading\(false\);\s*return;/.test(pdf) && /generateInvoicePDFLocal\(pdfSource\)/.test(pdf) && /\}, \[pdfSource\]\);/.test(pdf) && /\{stale \? \([\s\S]*?No PDF while the preview is out of date[\s\S]*?\) : previewUrl && !showFallback \?/.test(pdf), true);

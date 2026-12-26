@@ -121,6 +121,10 @@ const InvoiceFormTab = ({
     // reaching updateFormData (load for edit, template, reset, fill) is
     // external: the rows and their issues are reset before validating.
     const ownBreakdownRef = useRef<PaymentBreakdown | undefined>(undefined);
+    // The last invoice handed to updateFormData, set synchronously. Effects read
+    // this, not the render's formData, which can be older (e.g. the Edit load
+    // landing between a render and its effect).
+    const latestFormRef = useRef<InvoiceData>(formData);
     const [showTemplateActions, setShowTemplateActions] = useState(false);
     const [editingTemplate, setEditingTemplate] = useState<InvoiceTemplate | null>(null);
     const [editTemplateName, setEditTemplateName] = useState('');
@@ -184,9 +188,11 @@ const InvoiceFormTab = ({
     }, []);
 
     // ak-mv9b: when the profile arrives, re-show the current invoice with it.
+    // ak-38wg: the latest invoice, never this render's formData; that could be
+    // the blank pre-load form and would wipe an invoice opened with Edit.
     useEffect(() => {
         if (sellerProfile === undefined) return;
-        updateFormData(formData);
+        updateFormData(latestFormRef.current);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [sellerProfile]);
 
@@ -260,6 +266,7 @@ const InvoiceFormTab = ({
         }
         // ak-mv9b: show the invoice as the server will save it (profile-stamped).
         const recalculated = recalculate(applySellerProfile(data, sellerProfileRef.current));
+        latestFormRef.current = recalculated;
         setFormData(recalculated);
         const validationErrors = validate(recalculated);
         setErrors(validationErrors);
