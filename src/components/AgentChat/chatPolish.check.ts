@@ -86,10 +86,10 @@ check("F12: unread date → blocked with the reason", confirmBlockedReason(unpar
 check("F12: readable date / no preview → not blocked", [confirmBlockedReason(fine as never), confirmBlockedReason(undefined)], [null, null]);
 check("F12: the warning no longer promises a rejection the user could still trigger", /rejected/.test(formatPreviewField(unparsed.fields[0] as never).note ?? "") || /rejected/.test(UNPARSED_DATE_NOTE), false);
 check("F12: the field row still warns", formatPreviewField(unparsed.fields[0] as never).warn, true);
-check("F12: Confirm disabled while blocked", tsx.includes("disabled={isLoading || blockedReason !== null}") && tsx.includes("aria-describedby={blockedReason ? blockedId : undefined}"), true);
+check("F12: Confirm disabled while blocked", tsx.includes("disabled={isLoading || hasUploadingAttachment || blockedReason !== null}") && tsx.includes("aria-describedby={blockedReason ? blockedId : undefined}"), true);
 check("F12: a disabled Confirm looks disabled", /&:disabled \{\s*opacity:\s*0\.45;/.test(block(scss, ".confirmBtn")), true);
 check("F12: handleConfirm refuses a blocked confirm too", tsx.includes("if (approved && confirmBlockedReason(confirmDialog.preview) !== null) return;"), true);
-check("F12: Cancel stays available", /handleConfirm\(confirmDialog, false\)[\s\S]{0,200}disabled=\{isLoading && Boolean\(confirmDialog\.confirmId\)\}/.test(tsx), true);
+check("F12: Cancel stays available", /handleConfirm\(confirmDialog, false\)[\s\S]{0,200}disabled=\{\(isLoading \|\| hasUploadingAttachment\) && Boolean\(confirmDialog\.confirmId\)\}/.test(tsx), true); // not blockedReason
 
 // F13: wide tables and code blocks show an edge shadow while they scroll.
 const md = block(scss, ".assistantMessage,\n.streamingIndicator");
