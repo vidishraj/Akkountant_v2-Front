@@ -37,6 +37,9 @@ check("later-day rate → ≈ on the INR part", paymentAmountText(readLedgerSumm
     "$500.00 · ≈ ₹41,250.00 @ 82.5000 (openexchangerates)");
 check("INR payment: just the amount", paymentAmountText(readLedgerSummary({...raw, payments: [pay({originalCurrency: "INR", originalAmount: 50000, inrAmount: 50000, fxRate: 1})]})!.payments[0]), "₹50,000.00");
 check("legacy row (no original amount): INR alone", paymentAmountText(readLedgerSummary({...raw, payments: [pay({originalAmount: null, originalCurrency: null})]})!.payments[0]), "₹41,250.00");
+// ak-dq7o (ds0q review): an original amount with a null currency is never a bare number; the INR amount stands in.
+check("original amount but null currency: INR, never a bare '500.00'", paymentAmountText(readLedgerSummary({...raw, payments: [pay({originalAmount: 500, originalCurrency: null})]})!.payments[0]), "₹41,250.00");
+check("null currency and no INR amount: '—', never a bare number", paymentAmountText(readLedgerSummary({...raw, payments: [pay({originalAmount: 500, originalCurrency: null, inrAmount: null})]})!.payments[0]), "—");
 
 const approx = readLedgerSummary({...raw, balanceCurrency: "INR", balanceApproximate: true, outstanding: 82500})!;
 check("mixed/legacy basis → outstanding (FX-dependent) gets ≈", balanceText(approx, approx.outstanding, true), "≈ ₹82,500.00");
