@@ -45,6 +45,7 @@ const isPhoneWidth = (): boolean =>
 import {activityDate} from '../../utils/displayFormat';
 import {onReconnect} from '../../utils/connectivity';
 import {ENCRYPTED_PDF_WATERMARK_NOTE, isEncryptedPdfError, isLatestRequest, withoutPending} from '../../utils/vaultPending';
+import {watermarkColor} from '../../utils/watermarkColor';
 
 // ──────────────────────────────── FE-10 (ak-2o3x) PII containment ─────────
 // Document-type classification from filename + label + extension. This is
@@ -639,6 +640,7 @@ const Files = () => {
         const {PDFDocument, rgb, StandardFonts, degrees} = await import('pdf-lib');
         const doc = await PDFDocument.load(bytes);
         const font = await doc.embedFont(StandardFonts.HelveticaBold);
+        const accent = watermarkColor();
         for (const page of doc.getPages()) {
             const {width, height} = page.getSize();
             page.drawText(stamp, {
@@ -646,7 +648,7 @@ const Files = () => {
                 y: height * 0.5,
                 size: Math.max(16, width / 28),
                 font,
-                color: rgb(0.57, 0.52, 0.85), // Nocturne accent-ish; low-opacity
+                color: rgb(accent.r, accent.g, accent.b), // ak-d4id: --color-accent; low-opacity
                 opacity: 0.22,
                 rotate: degrees(-28),
             });
@@ -671,7 +673,7 @@ const Files = () => {
                     ctx.drawImage(img, 0, 0);
                     ctx.save();
                     ctx.globalAlpha = 0.22;
-                    ctx.fillStyle = '#9184d9';
+                    ctx.fillStyle = watermarkColor().css; // ak-d4id: --color-accent
                     ctx.translate(canvas.width * 0.5, canvas.height * 0.5);
                     ctx.rotate(-0.49); // ~ -28deg
                     const fontSize = Math.max(16, canvas.width / 24);

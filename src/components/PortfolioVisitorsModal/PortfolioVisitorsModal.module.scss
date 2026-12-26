@@ -326,7 +326,12 @@
   font-size: 0.78rem;
 }
 
-.truncateCell {
+/* ak-270y: city and ISP keep one width whether masked ("—") or revealed, so
+   revealing a row doesn't reflow the columns; long values ellipsize (full
+   text in the title). */
+.piiFixedCell {
+  width: 150px;
+  min-width: 150px;
   max-width: 150px;
   overflow: hidden;
   text-overflow: ellipsis;

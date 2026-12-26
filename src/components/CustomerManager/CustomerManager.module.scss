@@ -1,3 +1,5 @@
+@use "../../styles/destructiveGate" as gate;
+
 // Customer card styles
 .customerGrid {
   display: grid;
@@ -868,87 +870,7 @@
  * to this module since this is the only gate the component surfaces.
  */
 
-.dialogBackdrop {
-  position: fixed;
-  inset: 0;
-  background: color-mix(in srgb, var(--color-bg) 75%, transparent);
-  backdrop-filter: blur(2px);
-  z-index: 1200;
-}
-
-.confirmDialog {
-  position: fixed;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  z-index: 1210;
-  width: min(440px, calc(100vw - 32px));
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 18px 20px;
-  border-radius: 10px;
-  background: color-mix(in srgb, oklch(0.74 0.15 25) 10%, var(--color-surface));
-  box-shadow: inset 0 0 0 1px oklch(0.74 0.15 25),
-              0 10px 30px color-mix(in srgb, var(--color-bg) 70%, transparent);
-  color: var(--color-text);
-
-  &:focus-visible {
-    outline: 2px solid var(--color-accent);
-    outline-offset: 2px;
-  }
-}
-
-.confirmKicker {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  font-weight: 600;
-  color: oklch(0.74 0.15 25);
-
-  i { font-size: 15px; }
-}
-
-.confirmTitle {
-  font-size: 15px;
-  font-weight: 500;
-}
-
-.confirmBody {
-  font-size: 13px;
-  line-height: 1.55;
-  color: color-mix(in srgb, var(--color-text) 85%, transparent);
-}
-
-.confirmActions {
-  display: flex;
-  gap: 10px;
-  justify-content: flex-end;
-  margin-top: 6px;
-}
-
-.confirmYesDestructive {
-  all: unset;
-  cursor: pointer;
-  padding: 7px 14px;
-  border-radius: 6px;
-  background: oklch(0.74 0.15 25);
-  color: var(--color-text);
-  font-size: 13px;
-  font-weight: 500;
-
-  &:hover {
-    filter: brightness(1.08);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--color-accent);
-    outline-offset: 2px;
-  }
-}
+@include gate.destructive-gate;
 
 /* ─── ak-c453: Edit/Delete buttons in the detail header ────────────── */
 

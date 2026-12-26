@@ -613,7 +613,7 @@ const PortfolioVisitorsModal: React.FC<PortfolioVisitorsModalProps> = ({open, on
                                                         <td className={`${style.mono} ${style.noWrap}`}>
                                                             {revealed ? v.ip : <span className={style.piiMask} aria-label="IP hidden">•••.•••.•••.•••</span>}
                                                         </td>
-                                                        <td className={style.noWrap}>
+                                                        <td className={style.piiFixedCell} title={revealed && v.city ? v.city : undefined}>
                                                             {revealed ? (v.city || '-') : <span className={style.piiMask}>—</span>}
                                                         </td>
                                                         <td className={style.noWrap}>
@@ -622,7 +622,7 @@ const PortfolioVisitorsModal: React.FC<PortfolioVisitorsModalProps> = ({open, on
                                                                 <span>{v.country || '-'}</span>
                                                             </span>
                                                         </td>
-                                                        <td className={`${style.truncateCell}`}>
+                                                        <td className={style.piiFixedCell} title={revealed && v.isp ? v.isp : undefined}>
                                                             {revealed ? (v.isp || '-') : <span className={style.piiMask}>—</span>}
                                                         </td>
                                                         <td>{truncateUA(v.user_agent)}</td>

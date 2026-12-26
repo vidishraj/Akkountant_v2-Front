@@ -15,7 +15,9 @@
   width: 100%;
   max-width: 595px;
   margin: 0 auto;
-  background-color: var(--color-text);
+  /* ak-2kb6: a light paper surface behind the page (dark ink stays legible),
+     not the foreground --color-text; neutral-200 is the nearest light step. */
+  background-color: var(--color-neutral-200);
   box-shadow: var(--shadow-md);
   border-radius: 4px;
   overflow: hidden;
