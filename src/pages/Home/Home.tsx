@@ -37,6 +37,7 @@ import {useAmountsHidden} from "../../contexts/PrivacyContext.tsx";
 import {NetWorthCard, ReviewHub} from "../../components/NetWorth/NetWorthCard.tsx";
 import style from "./Home.module.scss";
 import {readStatusCounts} from "../../utils/invoiceCounts";
+import {recentActivityView, type SourceState} from "../../utils/recentActivity.ts";
 
 /**
  * FE-2 (ak-7mru) Home status dashboard. Replaces the legacy 4-lottie
@@ -148,6 +149,10 @@ const Home = () => {
     // ── async wiring (mounts once; services cached via AxiosQueueManager) ──
     const [freelance, setFreelance] = useState<FreelanceDashboard | null>(null);
     const [recentTx, setRecentTx] = useState<Transaction[]>([]);
+    // ak-alg5 H5: per-source load state, so "Recent activity" can tell
+    // loading / failed apart from a genuinely empty list.
+    const [txLoad, setTxLoad] = useState<SourceState>("loading");
+    const [invLoad, setInvLoad] = useState<SourceState>("loading");
     // ak-5rg0 (ak-p3id companion): rebound to the new canonical BE
     // fields `in_sum` (≥ 0) + `out_sum` (≥ 0) + signed `net`
     // (in_sum − out_sum). Pre-ak-p3id the Home ledger tile read raw
@@ -191,12 +196,18 @@ const Home = () => {
     useEffect(() => {
         let cancelled = false;
         const fresh = reloadTick > 0;
+        setTxLoad("loading");
+        setInvLoad("loading");
         fetchFreelanceDashboard()
             .then((d) => {
-                if (!cancelled) setFreelance(d);
+                if (cancelled) return;
+                setFreelance(d);
+                setInvLoad("ok");
             })
             .catch(() => {
-                if (!cancelled) setFreelance(null);
+                if (cancelled) return;
+                setFreelance(null);
+                setInvLoad("failed");
             });
         // ak-f9kg: ask for NEWEST first. Without `sorted` the BE returned page
         // 1 in its default order, so "Recent activity" showed months-old rows.
@@ -204,6 +215,7 @@ const Home = () => {
             .then((res) => {
                 if (cancelled) return;
                 setRecentTx(res.results || []);
+                setTxLoad(Array.isArray(res.results) ? "ok" : "failed");
                 setTxTotal(Number.isFinite(Number(res.total_count)) ? Number(res.total_count) : null);
                 // ak-5rg0: CONSUME ak-p3id canonical fields verbatim.
                 // No FE-side subtraction / sign-flip; the BE's `net`
@@ -216,6 +228,7 @@ const Home = () => {
             .catch(() => {
                 if (!cancelled) {
                     setRecentTx([]);
+                    setTxLoad("failed");
                     setLedger(null);
                     setLedgerFailed(true);
                     setLedgerTransfers(null);
@@ -506,6 +519,11 @@ const Home = () => {
         (freelance?.recentInvoices || []).slice(0, 4).forEach(ingestInvoice);
         return out.sort((a, b) => b.when - a.when).slice(0, 7);
     }, [recentTx, freelance, hide]);
+    const activityView = recentActivityView(txLoad, invLoad, activity.length);
+    const retryActivity = () => setReloadTick((t) => t + 1);
+    const activityRetry = (
+        <button type="button" className={style.activityRetry} onClick={retryActivity}>Retry</button>
+    );
 
     // ak-5rg0: `ledgerNet` is now BE-authoritative — the signed
     // `net = in_sum - out_sum` field directly, no FE re-derivation.
@@ -1024,8 +1042,14 @@ const Home = () => {
                             <h4 className={style.sectionTitle}>Recent activity</h4>
                             <span className={style.sectionSub}>Across your ledger and invoices</span>
                         </div>
-                        <div className={style.activityList}>
-                            {activity.length === 0 ? (
+                        <div className={style.activityList} aria-busy={activityView.kind === "loading"}>
+                            {activityView.kind === "loading" ? (
+                                <span className={style.activityEmpty}>Loading recent activity…</span>
+                            ) : activityView.kind === "failed" ? (
+                                <span className={style.activityEmpty} role="alert">
+                                    Couldn't load recent activity.{" "}{activityRetry}
+                                </span>
+                            ) : activityView.kind === "empty" ? (
                                 <span className={style.activityEmpty}>
                                     No recent activity found.
                                 </span>
@@ -1062,6 +1086,11 @@ const Home = () => {
                                         </span>
                                     </a>
                                 ))
+                            )}
+                            {activityView.kind === "list" && activityView.partial && (
+                                <span className={style.activityPartial} role="status">
+                                    Some activity couldn't load.{" "}{activityRetry}
+                                </span>
                             )}
                         </div>
                     </section>
