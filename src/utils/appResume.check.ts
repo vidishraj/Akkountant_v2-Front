@@ -85,7 +85,7 @@ check("bridge listens for visibilitychange + polls", /"visibilitychange"/.test(b
 const kite = src("contexts/KiteContext.tsx");
 check("resume Kite check skips the response cache",
     /getKiteStatus\(fresh = false\)/.test(src("services/investmentService.ts")) && /fresh \? \{cache: false\}/.test(src("services/investmentService.ts")), true);
-check("KiteContext re-runs refreshStatus on resume", /useAppResume\(\(\) => \{\s*void refreshStatus\(true\);/.test(kite), true);
+check("KiteContext re-runs refreshStatus on resume (ak-3rr4: when signed in)", /useAppResume\(\(\) => \{\s*if \(!canCheckKite\(auth, currentSessionExpiry\(\)\)\) return;\s*void refreshStatus\(true\);/.test(kite), true);
 check("digest context soft-reloads on resume", /useAppResume\(\(\) => \{\s*if \(auth\.currentUser\) void load\(true\);/.test(src("contexts/WealthDigestContext.tsx")), true);
 for (const [file, call] of [
     ["pages/Home/Home.tsx", "useAppResume(handleMainMutation)"],

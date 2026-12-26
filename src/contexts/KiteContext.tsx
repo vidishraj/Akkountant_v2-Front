@@ -13,6 +13,9 @@ import {
 } from '../services/investmentService';
 import {useAppResume} from '../hooks/useAppResume';
 import {useMessage} from './MessageContext';
+import {useAuth} from './AuthContext';
+import {canCheckKite} from '../utils/kiteAuthGate';
+import {currentSessionExpiry} from '../services/sessionExpiry';
 import {isFresh, isStandalone, openSignIn, parseExpiry, watchForSignIn, type SignInUrl} from '../utils/oauthWindow';
 
 // ak-u60: ReconnectInfo is the FE's view of the BE's /kite/status payload.
@@ -489,6 +492,11 @@ const STATUS_URL_LIFETIME_MS = 10 * 60 * 1000;
 export const KiteProvider: React.FC<{children: ReactNode}> = ({children}) => {
     const [state, dispatch] = useReducer(kiteReducer, initialState);
     const {setPayload} = useMessage();
+    // ak-3rr4: this provider wraps the login page too; never ask /kite/status
+    // without a signed-in user, or once a token refresh has failed (session
+    // expired): either way it would go out unauthenticated.
+    const auth = useAuth();
+    const signedInUid = canCheckKite(auth, currentSessionExpiry()) ? (auth.currentUser?.uid ?? null) : null;
 
     // ak-n18d: a popup-mode sign-in URL fetched ahead of the tap. The signed
     // state inside it lives 10 minutes; isFresh() keeps a minute of margin.
@@ -599,13 +607,16 @@ export const KiteProvider: React.FC<{children: ReactNode}> = ({children}) => {
     // Auto-fire the status check once per session on provider mount.
     // Deliberately NOT polled — the daily cycle is 24h; one-shot on mount
     // + on-demand after a Kite op is the explicit bead design.
+    // ak-3rr4: only once signed in (and again after a sign-out then sign-in).
     useEffect(() => {
+        if (!signedInUid) return;
         void refreshStatus();
-    }, [refreshStatus]);
+    }, [refreshStatus, signedInUid]);
     // ak-84mp (ak-cgxj b3 P2-3): a warm app never remounts, so the one-shot
     // check above went stale overnight (tokens lapse at 06:00 IST). Re-check
     // when the app comes back from a long hide or past that reset.
     useAppResume(() => {
+        if (!canCheckKite(auth, currentSessionExpiry())) return;
         void refreshStatus(true);
     });
 
