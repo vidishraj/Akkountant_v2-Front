@@ -1,10 +1,15 @@
 // Checks for services/currencyService.ts (ak-8nkw). No test runner; run:
 //   npx esbuild src/services/currencyService.check.ts --bundle --platform=node --format=esm \
-//     --alias:axios=./src/services/checkStubs/axiosStub.ts \
-//     --outfile=node_modules/.cache/currencyService.check.mjs \
+//     --packages=external --outfile=node_modules/.cache/currencyService.check.mjs \
 //     && node node_modules/.cache/currencyService.check.mjs
-import {calls, fail, pendingCount, release} from "./checkStubs/axiosStub.ts";
-import {currencyService} from "./currencyService.ts";
+// ak-4u7n: self-contained. It used to need `--alias:axios=…axiosStub.ts`;
+// without that flag the real axios fetched live rates, so 8 checks failed on
+// any plain run (and it hit the network). The stub is now installed as the
+// axios adapter BEFORE the service is imported (its singleton fetches on import).
+// --packages=external: axios's Node build can't be inlined into an ESM bundle.
+import axios from "axios";
+import {calls, fail, pendingCount, release, stubAdapter} from "./checkStubs/axiosStub.ts";
+import type {CurrencyService} from "./currencyService.ts";
 
 let failures = 0;
 const check = (label: string, actual: unknown, expected: unknown): void => {
@@ -19,8 +24,16 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 const silence = console.warn;
 
 (async () => {
+    axios.defaults.adapter = stubAdapter;
+    if (axios.defaults.adapter !== stubAdapter) {
+        console.log("FAIL axios stub adapter not installed; refusing to run against the network");
+        process.exit(1);
+    }
+    const {currencyService}: {currencyService: CurrencyService} = await import("./currencyService.ts");
+    await tick();
     // The singleton started its startup fetch on import.
     check("startup fetch in flight", pendingCount(), 1);
+    check("…through the stub, never the network", calls.every((u) => u.startsWith("https://")) && calls.length === 1, true);
     check("before live rates: USD is the labelled static approx", currencyService.getRateToINR("USD"), {rate: 88, approx: true});
     check("INR is exact", currencyService.getRateToINR("inr"), {rate: 1, approx: false});
     check("unknown currency → null (no 1:1)", currencyService.getRateToINR("XYZ"), null);
