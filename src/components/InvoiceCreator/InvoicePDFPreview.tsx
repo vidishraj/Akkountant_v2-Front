@@ -18,6 +18,11 @@ interface InvoicePDFPreviewProps {
 const InvoicePDFPreview = ({invoiceData: savedInvoice, view: viewProp, onBackToEditing}: InvoicePDFPreviewProps) => {
     const view: PreviewView = viewProp ?? (savedInvoice ? {kind: 'preview', invoice: savedInvoice, staleIssues: [], savedIssues: []} : {kind: 'empty'});
     const invoiceData = view.kind === 'preview' ? view.invoice : null;
+    // ak-38wg review m6: an out-of-date preview is still a real PDF that could be
+    // saved outside the Download button (phone Open PDF, the desktop viewer's own
+    // download), carrying superseded totals. While stale, no PDF is made at all.
+    const stale = view.kind === 'preview' && view.staleIssues.length > 0;
+    const pdfSource = stale ? null : invoiceData;
     const [loading, setLoading] = useState(false);
     const [previewUrl, setPreviewUrl] = useState<string | null>(null);
     const [showFallback, setShowFallback] = useState(false);
@@ -40,7 +45,7 @@ const InvoicePDFPreview = ({invoiceData: savedInvoice, view: viewProp, onBackToE
     }, []);
 
     const handleDownloadPDF = async () => {
-        if (view.kind === 'preview' && view.staleIssues.length > 0) return;
+        if (stale) return;
         if (!invoiceData) {
             setPayload({
                 type: 'error',
@@ -80,11 +85,14 @@ const InvoicePDFPreview = ({invoiceData: savedInvoice, view: viewProp, onBackToE
     // design shows the invoice directly; generation is local via pdf-lib).
     // Old object URLs are revoked so repeated previews don't leak.
     useEffect(() => {
-        if (!invoiceData) return;
+        if (!pdfSource) {
+            setPreviewUrl(null);
+            return;
+        }
         let live = true;
         let url: string | null = null;
         setLoading(true);
-        generateInvoicePDFLocal(invoiceData)
+        generateInvoicePDFLocal(pdfSource)
             .then((blob) => {
                 if (!live) return;
                 url = URL.createObjectURL(blob);
@@ -103,7 +111,7 @@ const InvoicePDFPreview = ({invoiceData: savedInvoice, view: viewProp, onBackToE
             if (url) URL.revokeObjectURL(url);
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [invoiceData]);
+    }, [pdfSource]);
 
     const backButton = onBackToEditing && (
         <button type="button" className={`btn btn-secondary ${styles.btn125}`} onClick={onBackToEditing}>
@@ -197,7 +205,12 @@ const InvoicePDFPreview = ({invoiceData: savedInvoice, view: viewProp, onBackToE
                 <span className={styles.subLabel}>The downloaded PDF is full A4 quality; use browser zoom to resize the preview.</span>
             </aside>
             <div className={styles.pdfPane}>
-                {previewUrl && !showFallback ? (
+                {stale ? (
+                    <div className={styles.previewEmpty}>
+                        <i className={`ph ph-file-pdf ${styles.previewEmptyIcon}`} aria-hidden/>
+                        <span className={styles.subLabel}>No PDF while the preview is out of date. Fix the issues above to see it again.</span>
+                    </div>
+                ) : previewUrl && !showFallback ? (
                     <iframe
                         ref={iframeRef}
                         src={previewUrl}
