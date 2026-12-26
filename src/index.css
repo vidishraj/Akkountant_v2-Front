@@ -105,9 +105,10 @@ button {
 /* ak-9d0l: the Vite template light-mode block was removed: Nocturne is
  * dark-only, and it turned unstyled buttons #f9f9f9 on light-mode phones. */
 
-/* ak-wzgi (I1): with the assistant docked (≥1280px) the page keeps a lane
- * free for it instead of being covered. AgentChat toggles the class. */
-@media (min-width: 1280px) {
+/* ak-wzgi (I1): with the assistant docked (≥1100px, cgxj T9; was 1280) the
+ * page keeps a lane free for it instead of being covered. AgentChat toggles
+ * the class; keep the width in step with DOCK_MIN_WIDTH. */
+@media (min-width: 1100px) {
     body.agent-docked .layout > .content {
         padding-right: 384px;
         box-sizing: border-box;

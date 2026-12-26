@@ -291,7 +291,11 @@ const COMPOSER_PROMPTS: Record<AgentType, string[]> = {
 
 // ak-wzgi (I1): at this width the panel docks beside the page instead of
 // covering it (design: docked aside, page stays usable).
-const DOCK_QUERY = "(min-width: 1280px)";
+// cgxj T9 (Overseer): from 1100px, so iPad landscape (1180) gets a ~380px
+// panel beside a ~800px page; 1024 stays an overlay. Keep in step with
+// index.css `body.agent-docked`.
+const DOCK_MIN_WIDTH = 1100;
+const DOCK_QUERY = `(min-width: ${DOCK_MIN_WIDTH}px)`;
 
 // One-shot per browser session: clear the legacy localStorage cache that
 // ak-5v9 retires. Idempotent thereafter — repeated calls are no-ops once the
