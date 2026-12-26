@@ -173,10 +173,11 @@
    broken after a comma reads as two amounts). It stays whole on one line and
    a long one shrinks to fit the tile: StatTile sets --tile-chars to the
    figure's length, and ~0.6em per character keeps it inside 100cqi. Short
-   figures keep the design size. */
+   figures keep the design size. The fit-to-tile size is in @supports below:
+   a declaration with var() parses everywhere, so without cqi it would
+   override the plain size and then compute to unset. */
 .tileValue {
-  font-size: 22px; /* fallback where cqi / min() are unsupported */
-  font-size: min(22px, max(12px, calc(100cqi / (var(--tile-chars, 1) * 0.6))));
+  font-size: 22px;
   font-weight: 500;
   letter-spacing: -0.02em;
   line-height: 1.2;
@@ -187,8 +188,7 @@
 .tileValueHero {
   /* design size per width; a long figure shrinks below it (see .tileValue) */
   --hero-size: 44px;
-  font-size: var(--hero-size); /* fallback where cqi / min() are unsupported */
-  font-size: min(var(--hero-size), max(12px, calc(100cqi / (var(--tile-chars, 1) * 0.6))));
+  font-size: var(--hero-size);
   font-weight: 500;
   letter-spacing: -0.03em;
   line-height: 1;
@@ -202,6 +202,17 @@
 
   @media (max-width: 400px) {
     --hero-size: 30px;
+  }
+}
+
+/* ak-cgxj P3-A4: fit-to-tile size, only where container units exist. */
+@supports (font-size: 1cqi) {
+  .tileValue {
+    font-size: min(22px, max(12px, calc(100cqi / (var(--tile-chars, 1) * 0.6))));
+  }
+
+  .tileValueHero {
+    font-size: min(var(--hero-size), max(12px, calc(100cqi / (var(--tile-chars, 1) * 0.6))));
   }
 }
 

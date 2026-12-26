@@ -55,13 +55,15 @@ check("MF SIP grid uses minmax(min(100%, 260px), 1fr)",
 // A4: a money tile value is never "…" and never split mid-number (one line,
 // a long figure shrinks to the tile); the digest title steps down on phones.
 const fitsTile = /font-size:\s*min\([^;]*calc\(100cqi \/ \(var\(--tile-chars, 1\) \* 0\.6\)\)/;
-for (const sel of [".tileValue", ".tileValueHero"]) {
+const supports = block(wd, "@supports (font-size: 1cqi)");
+check("fit-to-tile sizes live only inside @supports (font-size: 1cqi)",
+    supports.length > 0 && (wd.match(/100cqi/g) ?? []).length === (supports.match(/100cqi/g) ?? []).length);
+for (const [sel, plain] of [[".tileValue", "22px"], [".tileValueHero", "var(--hero-size)"]] as const) {
     const b = block(wd, sel);
     check(`${sel}: not truncated with an ellipsis or clipped`, !/text-overflow:\s*ellipsis/.test(b) && !/overflow:\s*hidden/.test(b));
     check(`${sel}: never breaks mid-number`, /white-space:\s*nowrap/.test(b) && !/overflow-wrap|word-break/.test(b));
-    check(`${sel}: a long figure shrinks to the tile width`, fitsTile.test(b));
-    check(`${sel}: plain font-size fallback before the cqi size`,
-        /font-size:\s*(22px|var\(--hero-size\));[^\n]*\n\s*font-size:\s*min\(/.test(b));
+    check(`${sel}: plain design size outside @supports`, b.includes(`font-size: ${plain};`) && !b.includes("cqi"));
+    check(`${sel}: a long figure shrinks to the tile width (in @supports)`, fitsTile.test(block(supports, `  ${sel}`) || block(supports.replace(/\n\s+/g, "\n"), sel)));
 }
 check("Digest tile is the size container", /container-type:\s*inline-size/.test(block(wd, ".tile")));
 check("StatTile passes the figure length", /"--tile-chars": value\.length/.test(readFileSync("src/components/WealthDigest/StatTile.tsx", "utf8")));
