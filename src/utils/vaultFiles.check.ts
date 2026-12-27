@@ -5,6 +5,8 @@ import {readFileSync} from "node:fs";
 import {
     clampMenuPosition,
     collectFolderTree,
+    foldersToOptions,
+    loadFolderOptions,
     hardDeleteConfirmed,
     partitionUploads,
     skippedSummary,
@@ -83,6 +85,54 @@ const check = (label: string, actual: unknown, expected: unknown): void => {
     let calls = 0;
     const capped = await collectFolderTree(async () => { calls++; return [{id: `x${calls}`, name: "Loop"}]; }, 5);
     check("call cap stops a runaway tree", [calls, capped.length], [5, 5]);
+
+    // ak-75br (BE ak-qupj): one GET /folders, 404/405 falls back to the walk.
+    const BODY = {
+        folders: [
+            {id: "f1", name: "Tax", parent_folder_id: null, path: "Tax", path_names: ["Tax"], depth: 0, created_at: "", updated_at: ""},
+            {id: "f11", name: "2025", parent_folder_id: "f1", path: "Tax / 2025", path_names: ["Tax", "2025"], depth: 1, created_at: "", updated_at: ""},
+            {id: "f111", name: "Q1", parent_folder_id: "f11", path: "Tax / 2025 / Q1", path_names: ["Tax", "2025", "Q1"], depth: 2, created_at: "", updated_at: ""},
+            {id: "f2", name: "Home", parent_folder_id: null, path: "Home", path_names: ["Home"], depth: 0, created_at: "", updated_at: ""},
+        ],
+        count: 4,
+    };
+    const WANT = [
+        {id: "f1", path: "Tax", depth: 0},
+        {id: "f11", path: "Tax / 2025", depth: 1},
+        {id: "f111", path: "Tax / 2025 / Q1", depth: 2},
+        {id: "f2", path: "Home", depth: 0},
+    ];
+    check("folders: contract body maps in order to {id, path, depth}", foldersToOptions(BODY), WANT);
+    check("folders: same options as the old walk of the same tree", foldersToOptions(BODY), opts);
+    check("folders: empty list", foldersToOptions({folders: [], count: 0}), []);
+    check("folders: no folders array -> null", [foldersToOptions(null), foldersToOptions({}), foldersToOptions("<html>"), foldersToOptions({folders: "x"})], [null, null, null, null]);
+    check("folders: rows without an id skipped", foldersToOptions({folders: [null, {name: "x"}, {id: "", path: "y"}, {id: "a", path: "A", depth: 0}]}), [{id: "a", path: "A", depth: 0}]);
+    check("folders: path falls back to path_names, then name", foldersToOptions({folders: [
+        {id: "a", path_names: ["Tax", "a / b"], depth: 1},
+        {id: "b", name: "Solo", depth: 0},
+    ]}), [{id: "a", path: "Tax / a / b", depth: 1}, {id: "b", path: "Solo", depth: 0}]);
+    check("folders: bad depth reads as 0", foldersToOptions({folders: [{id: "a", path: "A", depth: -1}, {id: "b", path: "B", depth: "2"}, {id: "c", path: "C", depth: 1.5}]})?.map((o) => o.depth), [0, 0, 0]);
+
+    let walked = 0;
+    const listChildren = async (p: string | null) => { walked++; return tree[p ?? "root"] ?? []; };
+    check("load: GET /folders used, no walk", [await loadFolderOptions(async () => BODY, listChildren), walked], [WANT, 0]);
+    walked = 0;
+    check("load: route missing (null) -> old walk", [await loadFolderOptions(async () => null, listChildren), walked], [opts, 5]);
+    walked = 0;
+    check("load: 200 without a folders array -> old walk", [await loadFolderOptions(async () => "<html>", listChildren), walked], [opts, 5]);
+    walked = 0;
+    let threw = "";
+    try { await loadFolderOptions(async () => { throw new Error("500"); }, listChildren); } catch (e) { threw = (e as Error).message; }
+    check("load: other failures still throw, no walk", [threw, walked], ["500", 0]);
+
+    const svcSrc = readFileSync("src/services/fileStorageService.ts", "utf8");
+    const svcBody = svcSrc.slice(svcSrc.indexOf("export async function listAllFolders"), svcSrc.indexOf("export async function downloadVaultFile"));
+    check("service: GET folders, uncached", /axios\.get\('folders', \{cache: false\}/.test(svcBody), true);
+    check("service: 404 and 405 resolve null, others rethrow", /if \(status === 404 \|\| status === 405\) return null;\s*throw e;/.test(svcBody), true);
+    const moveSrc = readFileSync("src/pages/Files/Files.tsx", "utf8");
+    check("Files: Move dialog loads via loadFolderOptions(listAllFolders, walk)",
+        moveSrc.includes("setAllFolders(await loadFolderOptions(listAllFolders, async (parentId) => (await listVaultFiles(parentId)).folders));")
+        && !/collectFolderTree/.test(moveSrc), true);
 
     // ak-gowv X2: preview type comes from the extension, never the served type.
     check("preview: pdf -> application/pdf", vaultPreviewType({file_extension: "pdf", original_filename: "a.pdf"}), "application/pdf");

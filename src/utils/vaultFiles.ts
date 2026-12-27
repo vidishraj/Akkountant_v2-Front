@@ -121,6 +121,45 @@ export async function collectFolderTree(
 }
 
 /**
+ * ak-75br (BE ak-qupj): GET /folders returns every folder in one call,
+ * already depth-first with path and depth. Maps it onto FolderOption[];
+ * null when the body is not that shape (no folders array). Rows without an
+ * id are skipped; a row without a path falls back to path_names, then name.
+ */
+export function foldersToOptions(data: unknown): FolderOption[] | null {
+    const rows = (data as {folders?: unknown} | null | undefined)?.folders;
+    if (!Array.isArray(rows)) return null;
+    const out: FolderOption[] = [];
+    for (const row of rows) {
+        const r = row as Record<string, unknown> | null;
+        if (!r || typeof r.id !== 'string' || !r.id) continue;
+        const names = Array.isArray(r.path_names) && r.path_names.every((n) => typeof n === 'string')
+            ? (r.path_names as string[]).join(' / ')
+            : '';
+        const path = (typeof r.path === 'string' && r.path) || names || (typeof r.name === 'string' ? r.name : '');
+        const depth = typeof r.depth === 'number' && Number.isInteger(r.depth) && r.depth >= 0 ? r.depth : 0;
+        out.push({id: r.id, path, depth});
+    }
+    return out;
+}
+
+/**
+ * The Move dialog's folder list: one GET /folders when the BE has it.
+ * `fetchAll` resolves null when the route is missing (an older BE: 404, or
+ * 405 because only POST /folders exists); that, or a body without a
+ * folders array, falls back to the old one-call-per-folder walk. Any other
+ * failure is thrown, as before.
+ */
+export async function loadFolderOptions(
+    fetchAll: () => Promise<unknown | null>,
+    listChildren: (parentId: string | null) => Promise<FolderNode[]>,
+): Promise<FolderOption[]> {
+    const data = await fetchAll();
+    const options = data === null ? null : foldersToOptions(data);
+    return options ?? collectFolderTree(listChildren);
+}
+
+/**
  * ak-gowv (X2): the MIME type a vault preview is rendered with. The served
  * type is whatever was declared at upload, so an HTML-typed file shown in an
  * iframe ran script on the app origin. The preview now re-wraps the bytes

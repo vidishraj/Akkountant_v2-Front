@@ -79,6 +79,25 @@ export async function listVaultFiles(folderId?: string | null, clearCache = fals
     return {files: data.files as UserFileData[], folders: Array.isArray(data.folders) ? data.folders as UserFolderData[] : []};
 }
 
+/**
+ * ak-75br (BE ak-qupj): every folder of the user in one call (no files, no
+ * thumbnails). Resolves null when this BE has no GET /folders yet (404, or
+ * 405 while only POST /folders exists) so the caller can fall back to the
+ * per-folder walk. Not cached: the Move dialog wants the current tree.
+ */
+export async function listAllFolders(): Promise<unknown | null> {
+    try {
+        const response = await queueRequest(() =>
+            axios.get('folders', {cache: false} as Record<string, unknown>)
+        );
+        return response.data;
+    } catch (e) {
+        const status = (e as {response?: {status?: number}})?.response?.status;
+        if (status === 404 || status === 405) return null;
+        throw e;
+    }
+}
+
 export async function downloadVaultFile(fileId: string): Promise<Blob> {
     const response = await queueRequest(() =>
         axios.get(`files/${fileId}/download`, {

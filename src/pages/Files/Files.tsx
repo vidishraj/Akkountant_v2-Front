@@ -5,6 +5,7 @@ import style from './Files.module.scss';
 import {TrashedFileData, UserFileData, UserFolderData} from '../../utils/interfaces';
 import {
     uploadVaultFile,
+    listAllFolders,
     listVaultFiles,
     downloadVaultFile,
     viewVaultFile,
@@ -23,7 +24,7 @@ import useModalA11y from '../../hooks/useModalA11y';
 import useMenuKeyboard from '../../hooks/useMenuKeyboard';
 import {
     clampMenuPosition,
-    collectFolderTree,
+    loadFolderOptions,
     FolderOption,
     HARD_DELETE_WORD,
     hardDeleteConfirmed,
@@ -1010,11 +1011,12 @@ const Files = () => {
         setMovingFile(file);
         setMoveTargetFolderId(undefined);
         // ak-5tbv (audit ak-5pas): list every folder, nested ones included
-        // (it listed only the top level). The BE lists one level per call.
+        // (it listed only the top level). ak-75br: one GET /folders; an
+        // older BE without it falls back to the one-call-per-folder walk.
         setAllFolders([]);
         setAllFoldersLoading(true);
         try {
-            setAllFolders(await collectFolderTree(async (parentId) => (await listVaultFiles(parentId)).folders));
+            setAllFolders(await loadFolderOptions(listAllFolders, async (parentId) => (await listVaultFiles(parentId)).folders));
         } catch {
             setAllFolders([]);
         } finally {
