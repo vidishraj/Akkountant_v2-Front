@@ -110,7 +110,7 @@ const CustomerDialog = ({
                                 type="email"
                                 value={formData.email}
                                 onChange={(e) => updateField("email", e.target.value)}
-                                placeholder="customer@email.com"
+                                placeholder="customer@example.com"
                             />
                         </div>
                         <div className="field">

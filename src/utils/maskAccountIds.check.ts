@@ -46,12 +46,12 @@ check("lowercase PAN", maskAccountIds("pan abcde1234f on file"), "pan ab••�
 check("lowercase client code", maskAccountIds("client ha1234 note"), "client ha•••• note");
 check("dashed account", maskAccountIds("A/c 5010-0123-4567-89 debited"), "A/c ••••6789 debited");
 check("spaced account", maskAccountIds("A/c 5010 0123 4567 89"), "A/c ••••6789");
-check("spaced phone", maskAccountIds("Call 98765 43210 now"), "Call ••••3210 now");
-check("+91 spaced phone", maskAccountIds("Mobile +91 98765 43210"), "Mobile +••••3210");
-check("unspaced phone", maskAccountIds("Mobile 9876543210"), "Mobile ••••3210");
-check("UPI id", maskAccountIds("Paid to vidish.raj@okicici via UPI"), "Paid to vi••••@okicici via UPI");
-check("UPI id with digits", maskAccountIds("from 9876543210@ybl"), "from 98••••@ybl");
-check("email address NOT treated as UPI", maskAccountIds("from alerts@hdfcbank.net"), "from alerts@hdfcbank.net");
+check("spaced phone", maskAccountIds("Call 99999 00001 now"), "Call ••••0001 now");
+check("+91 spaced phone", maskAccountIds("Mobile +91 99999 00001"), "Mobile +••••0001");
+check("unspaced phone", maskAccountIds("Mobile 9999900001"), "Mobile ••••0001");
+check("UPI id", maskAccountIds("Paid to test.payee@okicici via UPI"), "Paid to te••••@okicici via UPI");
+check("UPI id with digits", maskAccountIds("from 9999900001@ybl"), "from 99••••@ybl");
+check("email address NOT treated as UPI", maskAccountIds("from alerts@bank.example.com"), "from alerts@bank.example.com");
 // Money is never masked (review MAJOR: '12345678.50' → '••••5678.50').
 check("decimal amount untouched", maskAccountIds("Credited 12345678.50 today"), "Credited 12345678.50 today");
 check("comma-decimal amount untouched", maskAccountIds("Total 1234567,00"), "Total 1234567,00");
@@ -118,21 +118,21 @@ const M = {memo: true};
 check("memo: amount after a year stays", maskAccountIds("Salary NOV 2026 250000", M), "Salary NOV 2026 250000");
 check("memo: 7-digit amount stays", maskAccountIds("NEFT CR SAMPLE CO 1250000", M), "NEFT CR SAMPLE CO 1250000");
 check("memo: 8-digit date stays", maskAccountIds("Interest till 20261001", M), "Interest till 20261001");
-check("memo: 14-digit account masked", maskAccountIds("Sweep Trf From: 84021234561746", M), "Sweep Trf From: ••••1746");
+check("memo: 14-digit account masked", maskAccountIds("Sweep Trf From: 90001234561111", M), "Sweep Trf From: ••••1111");
 check("memo: 12-digit UPI ref masked", maskAccountIds("UPI/123456789012/SAMPLE", M), "UPI/••••9012/SAMPLE");
 check("memo: dashed account masked", maskAccountIds("To 5010-0123-4567 ok", M), "To ••••4567 ok");
 check("memo: dashed date stays", maskAccountIds("Interest paid till 30-09-2026", M), "Interest paid till 30-09-2026");
 check("memo: spaced groups stay (year + amount)", maskAccountIds("Bill 2026 99999 paid", M), "Bill 2026 99999 paid");
 check("memo: decimal amount stays", maskAccountIds("Charge 123456789.50 applied", M), "Charge 123456789.50 applied");
 check("memo keepFirst4: 14 digits → first4+last4",
-    maskAccountIds("Sweep Trf From: 84021234561746", {memo: true, keepFirst4: true}), "Sweep Trf From: 8402••••1746");
+    maskAccountIds("Sweep Trf From: 90001234561111", {memo: true, keepFirst4: true}), "Sweep Trf From: 9000••••1111");
 check("memo keepFirst4: 10 digits → last4 only",
-    maskAccountIds("A/c 6272000556", {memo: true, keepFirst4: true}), "A/c ••••0556");
+    maskAccountIds("A/c 9999000001", {memo: true, keepFirst4: true}), "A/c ••••0001");
 check("memo keepFirst4: 12 digits → last4 only (8 of 12 would leak)",
     maskAccountIds("Ref 501001234567", {memo: true, keepFirst4: true}), "Ref ••••4567");
 check("memo keepFirst4: 13 digits → last4 only",
     maskAccountIds("Ref 5010012345678", {memo: true, keepFirst4: true}), "Ref ••••5678");
-check("default mode unchanged: spaced phone masked", maskAccountIds("Call 98765 43210"), "Call ••••3210");
+check("default mode unchanged: spaced phone masked", maskAccountIds("Call 99999 00001"), "Call ••••0001");
 check("containsAccountId memo: amount-only memo", containsAccountId("Salary NOV 2026 250000", M), false);
 
 if (failures > 0) {

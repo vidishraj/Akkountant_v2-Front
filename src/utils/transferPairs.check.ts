@@ -77,7 +77,7 @@ check("money in shown signed", legAmountText("-25000", false, fmt), "+₹25,000.
 check("hidden → ₹•••• (no digits)", legAmountText("25000", true, fmt), "₹••••");
 
 // ── evidence masking ──
-const ACCT = "840258110011746";
+const ACCT = "900000000001111";
 const masked = evidenceLines(`Sweep Trf From: ${ACCT}`, false);
 check("evidence string: full account number never shown", masked.some((l) => l.includes(ACCT)), false);
 check("evidence string: revealed when asked", evidenceLines(`Sweep Trf From: ${ACCT}`, true), [`Sweep Trf From: ${ACCT}`]);

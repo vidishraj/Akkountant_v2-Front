@@ -1,7 +1,7 @@
 // Checks for ak-alg5 H5: Home "Recent activity" tells loading / failed apart
 // from empty. No test runner:
 //   npx esbuild src/utils/recentActivity.check.ts --bundle --platform=node --format=esm \
-//     --outfile=/home/opc/data/tmp/recentActivity.check.mjs && node /home/opc/data/tmp/recentActivity.check.mjs
+//     --outfile=node_modules/.cache/recentActivity.check.mjs && node node_modules/.cache/recentActivity.check.mjs
 // Run from the repo root.
 import {readFileSync} from "node:fs";
 import {recentActivityView} from "./recentActivity.ts";

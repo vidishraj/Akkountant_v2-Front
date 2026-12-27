@@ -130,7 +130,7 @@ import {readEnumParam, withParams} from "../../utils/tabParams.ts";
 // ak-5aw4: bank labels + the statements allow-list come from
 // utils/bankLabels (shared map incl. the ak-iu8i banks); no local copies.
 
-// ak-9z54: ledger memo masking — memo mode + design "8402••••1746" format.
+// ak-9z54: ledger memo masking — memo mode + design "9000••••1111" format.
 const MEMO_MASK = {memo: true, keepFirst4: true} as const;
 
 // ak-3qom: shown in place of any amount while "Hide amounts" is on.

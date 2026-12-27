@@ -89,7 +89,7 @@ export function invoiceAmount(amount: number | string | null | undefined, curren
 /**
  * Bank memo for the activity feed: the memo stays the source of truth (no
  * re-wording), but whitespace is collapsed and account / reference numbers
- * are masked, matching the design's "Sweep Trf From: 8402••••1746".
+ * are masked, matching the design's "Sweep Trf From: 9000••••1111".
  */
 export function activityMemo(details: string | null | undefined): string {
     const collapsed = (details || "").replace(/\s+/g, " ").trim();

@@ -1,7 +1,7 @@
 // Checks for ak-38wg (P1): the PDF preview shows the form's unsaved edits and
 // never swaps in a refetched saved copy. Static wiring checks; run from the repo root:
 //   npx esbuild src/utils/invoicePreviewSource.check.ts --bundle --platform=node --format=esm \
-//     --outfile=/home/opc/data/tmp/invoicePreviewSource.check.mjs && node /home/opc/data/tmp/invoicePreviewSource.check.mjs
+//     --outfile=node_modules/.cache/invoicePreviewSource.check.mjs && node node_modules/.cache/invoicePreviewSource.check.mjs
 import {readFileSync} from "node:fs";
 import type {InvoiceData} from "./interfaces";
 import {initialPreviewState, issueCount, previewReducer, previewView, type DraftUpdate, type PreviewEvent, type PreviewState} from "./invoicePreviewState.ts";

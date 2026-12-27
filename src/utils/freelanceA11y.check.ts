@@ -2,7 +2,7 @@
 // shared modal hook, and Sign doc text boxes can be placed by typed X/Y.
 // No test runner; run from the repo root:
 //   npx esbuild src/utils/freelanceA11y.check.ts --bundle --platform=node --format=esm \
-//     --outfile=/home/opc/data/tmp/freelanceA11y.check.mjs && node /home/opc/data/tmp/freelanceA11y.check.mjs
+//     --outfile=node_modules/.cache/freelanceA11y.check.mjs && node node_modules/.cache/freelanceA11y.check.mjs
 import {readFileSync} from "node:fs";
 import {A4_MM, clampSignaturePos, clampTextPos, fieldText, parseTyped, round1} from "./signPlacement.ts";
 import {sentinelTarget} from "./focusSentinel.ts";

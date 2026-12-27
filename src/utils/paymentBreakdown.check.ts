@@ -1,7 +1,7 @@
 // Checks for utils/paymentBreakdown.ts + its InvoiceFormTab wiring (ak-38wg P1).
 // No test runner; run from the repo root:
 //   npx esbuild src/utils/paymentBreakdown.check.ts --bundle --platform=node --format=esm \
-//     --outfile=/home/opc/data/tmp/paymentBreakdown.check.mjs && node /home/opc/data/tmp/paymentBreakdown.check.mjs
+//     --outfile=node_modules/.cache/paymentBreakdown.check.mjs && node node_modules/.cache/paymentBreakdown.check.mjs
 // All data synthetic.
 import {readFileSync} from "node:fs";
 import {breakdownAmount, breakdownFromRows, invalidRowIds, newBreakdownRow, rowsFromBreakdown} from "./paymentBreakdown.ts";

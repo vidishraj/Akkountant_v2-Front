@@ -42,7 +42,7 @@ export interface MaskOptions {
     memo?: boolean;
     /**
      * Ledger design format for long runs (14+ digits): keep the first 4 and
-     * last 4 ("8402••••1746"). Shorter runs always become dots + last 4: at
+     * last 4 ("9000••••1111"). Shorter runs always become dots + last 4: at
      * 12 digits, first 4 + last 4 would reveal 8 of 12 (ak-2gw0).
      */
     keepFirst4?: boolean;
@@ -59,7 +59,7 @@ export interface MaskOptions {
  *    FY/AY/CY + year is left alone.
  * 5. Runs already partly masked ("XXXX1234", "**1234") → dots + last 4.
  * 6. Grouped numbers split by single spaces/dashes with ≥ 9 digits in total
- *    (accounts "5010-0123-4567", phones "98765 43210") → dots + last 4.
+ *    (accounts "5010-0123-4567", phones "99999 00001") → dots + last 4.
  *    Dates ("31-10-2026", 8 digits) stay.
  * 7. Plain runs of 6+ digits (bank/demat/folio/PRAN/UAN, unspaced phones)
  *    → dots + last 4, except money (see guards above).
