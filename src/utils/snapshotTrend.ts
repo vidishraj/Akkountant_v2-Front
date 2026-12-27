@@ -268,13 +268,17 @@ const epgNetHeld = (net: unknown): boolean => {
     return Number.isFinite(n) ? n > 0 : true;
 };
 
+const hasDeposits = (deposits: unknown): boolean => Array.isArray(deposits) && deposits.length > 0;
+
 /**
  * Snapshot types held NOW, from the six live summaries, or null when any
  * summary hasn't loaded (caller then treats every type as held).
  * MSN: invested (totalValue) > 0. EPF/PPF/Gold (ak-2lqk): deposits AND
  * net > 0 — a fully withdrawn/sold position keeps its deposits but net ≤ 0
  * (the task writes 0/0 rows for it). An unreadable net counts as held
- * (conservative: gaps, never a drop).
+ * (conservative: gaps, never a drop). ak-peem: a positive net counts as held
+ * even with no deposits listed (today's backend derives net from the same
+ * rows, so this is defensive); no deposits and no positive net → not held.
  */
 export function heldSnapshotTypes(
     summaries: Record<string, unknown>,
@@ -287,7 +291,7 @@ export function heldSnapshotTypes(
         const isMsn = key === "stocks" || key === "mf" || key === "nps";
         const held = isMsn
             ? Number(s.totalValue) > 0
-            : Array.isArray(s.deposits) && s.deposits.length > 0 && epgNetHeld(s.net);
+            : (hasDeposits(s.deposits) || Number(s.net) > 0) && epgNetHeld(s.net);
         if (held) out.add(type);
     }
     return out;

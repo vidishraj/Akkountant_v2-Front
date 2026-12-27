@@ -129,7 +129,10 @@ check("closed (deposits, net 0) → not held", heldOf({deposits: [{}], net: 0}),
 check("closed (deposits, net < 0) → not held", heldOf({deposits: [{}], net: -5}), false);
 check("open (deposits, net > 0) → held", heldOf({deposits: [{}], net: "1200.50"}), true);
 check("net unreadable with deposits → held (conservative)", [heldOf({deposits: [{}]}), heldOf({deposits: [{}], net: "n/a"})], [true, true]);
-check("no deposits → not held, whatever the net", heldOf({deposits: [], net: 99}), false);
+// ak-peem: a positive net with an empty / missing deposits list is still held.
+check("no deposits but net > 0 → held", [heldOf({deposits: [], net: 99}), heldOf({net: "1200.50"}), heldOf({deposits: null, net: 1})], [true, true, true]);
+check("no deposits and net ≤ 0 → not held", [heldOf({deposits: [], net: 0}), heldOf({deposits: [], net: -5}), heldOf({deposits: []})], [false, false, false]);
+check("no deposits and net unreadable → not held (nothing says it's open)", [heldOf({deposits: [], net: "n/a"}), heldOf({deposits: [], net: null}), heldOf({})], [false, false, false]);
 check("any summary not loaded → null (unknown)", heldSnapshotTypes(sums, (k) => k !== "gold"), null);
 check("empty → empty", aggregateSnapshotTrend([]), {points: [], omitted: [], series: {}});
 check("duplicate (date,type) → last wins, not double", aggregateSnapshotTrend([r("2026-12-01", "MF", 5), r("2026-12-01", "MF", 7)]).points[0].value, 7);
