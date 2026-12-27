@@ -17,8 +17,10 @@ import {
 import {FOSummaryResponse, RealizedPnLResponse} from "../utils/interfaces";
 import {useMessage} from "./MessageContext";
 import {
+    ASSET_SERVICE_TYPE,
     DeleteAllSpec,
-    MARKET_LINKED_KEYS,
+    isMarketListKey,
+    MarketListKey,
     deleteAllSucceeded,
     deleteAllSuccessText,
 } from "../utils/assetDelete";
@@ -26,6 +28,7 @@ import {
     initialSummaryStatus,
     statusOnFetchError,
     statusOnFetchStart,
+    statusOnInvalidate,
     SummaryKey,
     isSummaryPayload,
     SummaryStatusMap,
@@ -122,7 +125,8 @@ type MSNAction =
     | { type: 'FOSummarySetter'; payload: FOSummaryResponse | null }
     | { type: 'SummaryFetchStart'; key: SummaryKey }
     | { type: 'SummaryFetchSuccess'; key: SummaryKey }
-    | { type: 'SummaryFetchError'; key: SummaryKey };
+    | { type: 'SummaryFetchError'; key: SummaryKey }
+    | { type: 'SummaryInvalidate'; key: SummaryKey };
 
 // Initial state
 const initialSummaryState: MSNSummaryResponse = {
@@ -243,6 +247,8 @@ const msnReducer = (state: MSNState, action: MSNAction): MSNState => {
                     [action.key]: statusOnFetchError(state.summaryStatus[action.key]),
                 },
             };
+        case 'SummaryInvalidate':
+            return {...state, summaryStatus: {...state.summaryStatus, [action.key]: statusOnInvalidate()}};
         default:
             return state;
     }
@@ -254,7 +260,8 @@ interface MSNContextType {
     dispatch: React.Dispatch<MSNAction>;
     fetchAndSetSummary: (serviceType: string, clearCache: boolean) => Promise<void>;
     fetchAndSetSearchItems: () => Promise<MSNListResponse[]>;
-    fetchAndSetUserSecurities: (clearCache?: boolean) => Promise<void>;
+    /** `asset` pins the list to refetch; default = the selected card's. */
+    fetchAndSetUserSecurities: (clearCache?: boolean, asset?: MarketListKey) => Promise<void>;
 
     deleteComplete: (spec: DeleteAllSpec) => Promise<void>;
     AllInfoForEpf: (serviceType: string, clearCache: boolean) => Promise<void>;
@@ -346,10 +353,13 @@ export const MSNProvider: React.FC<MSNProviderProps> = ({children}) => {
             });
     };
 
-    const fetchAndSetUserSecurities = (clearCache = false): Promise<void> => {
+    const fetchAndSetUserSecurities = (clearCache = false, asset?: MarketListKey): Promise<void> => {
         // Pin the key + service at call time (ak-4wg4 stale-closure fix).
-        const key = contextKey;
-        const svc = serviceType;
+        // ak-93a3 (4wg4 m2): a caller acting on a known asset (an upload, a
+        // delete-all) names it, so the list it changed is the one refetched
+        // even if another card is selected.
+        const key = asset ?? contextKey;
+        const svc = asset ? ASSET_SERVICE_TYPE[asset] : serviceType;
         dispatch({type: "MSNLoaderSetter", payload: {[key]: {list: true, listError: false}}});
 
         return fetchUserSecurities(svc, clearCache)
@@ -361,11 +371,11 @@ export const MSNProvider: React.FC<MSNProviderProps> = ({children}) => {
                 dispatch({type: "MSNLoaderSetter", payload: {[key]: {listError: true}}});
                 setPayload({
                     type: "error",
-                    message: `Couldn't load ${assetLoadName(serviceType)}.`,
+                    message: `Couldn't load ${assetLoadName(svc)}.`,
                     group: LOAD_FAILURE_GROUP,
-                    groupLabel: assetLoadName(serviceType),
+                    groupLabel: assetLoadName(svc),
                 });
-                console.error(`Error fetching user securities for ${serviceType}:`, error);
+                console.error(`Error fetching user securities for ${svc}:`, error);
             })
             .finally(() => {
                 dispatch({type: "MSNLoaderSetter", payload: {[key]: {list: false}}});
@@ -421,10 +431,13 @@ export const MSNProvider: React.FC<MSNProviderProps> = ({children}) => {
             return;
         }
         setPayload({type: "success", message: deleteAllSuccessText(spec.displayName, data)});
+        // ak-93a3 (4wg4 m1): the totals on screen are the deleted ones; if the
+        // refetch below fails the hero shows its error, not those as "stale".
+        dispatch({type: "SummaryInvalidate", key: spec.assetKey});
         // Each fetcher catches + toasts its own failure, so these never reject.
-        if (MARKET_LINKED_KEYS.includes(spec.assetKey)) {
+        if (isMarketListKey(spec.assetKey)) {
             const refetches: Promise<void>[] = [
-                fetchAndSetUserSecurities(true),
+                fetchAndSetUserSecurities(true, spec.assetKey),
                 fetchAndSetSummary(spec.serviceType, true),
             ];
             if (spec.assetKey === "stocks") {

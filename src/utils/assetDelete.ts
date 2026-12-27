@@ -35,6 +35,11 @@ export const ASSET_SERVICE_TYPE: Record<InvestmentAssetKey, string> = {
 
 export const MARKET_LINKED_KEYS: readonly InvestmentAssetKey[] = ["stocks", "mf", "nps"];
 
+/** The assets with an MSN holdings list (MSNContext lists.{stocks,mf,nps}). */
+export type MarketListKey = "stocks" | "mf" | "nps";
+
+export const isMarketListKey = (k: InvestmentAssetKey): k is MarketListKey => MARKET_LINKED_KEYS.includes(k);
+
 export interface DeleteAllSpec {
     assetKey: InvestmentAssetKey;
     /** What the dialog shows and the user must type. */

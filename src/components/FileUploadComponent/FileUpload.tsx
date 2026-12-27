@@ -118,7 +118,9 @@ const FileUploadDialog: React.FC<FileUploadProps> = ({open, onClose, asset}) => 
             } else {
                 fetchAndSetSummary(service, true);
                 // The holdings list changed too ("Totals refresh automatically").
-                void fetchAndSetUserSecurities(true);
+                // ak-93a3 (4wg4 m2): the uploaded asset's list, not the
+                // selected card's.
+                void fetchAndSetUserSecurities(true, asset);
                 if (asset === "stocks") {
                     fetchAndSetRealizedPnL(true);
                     fetchAndSetFOSummary(true);

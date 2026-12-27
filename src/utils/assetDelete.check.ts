@@ -10,7 +10,9 @@ import {
     deleteAllSuccessText,
     deletedHoldingsCount,
     InvestmentAssetKey,
+    isMarketListKey,
 } from "./assetDelete.ts";
+import {readFileSync} from "node:fs";
 
 let failures = 0;
 const check = (label: string, actual: unknown, expected: unknown): void => {
@@ -65,6 +67,20 @@ check("success text, n holdings", deleteAllSuccessText("Stocks", beBody), "Delet
 check("success text, 1 holding", deleteAllSuccessText("NPS", {deleted: {holdings: 1}}), "Deleted 1 NPS holding.");
 check("success text, nothing there", deleteAllSuccessText("Gold", {deleted: {holdings: 0}}), "There were no Gold holdings to delete.");
 check("success text, legacy body", deleteAllSuccessText("EPF", {message: "x"}), "Deleted all EPF.");
+
+// ak-93a3 (4wg4 m1 + m2).
+check("market list keys", (["stocks", "mf", "nps", "epf", "ppf", "gold"] as InvestmentAssetKey[]).filter(isMarketListKey), ["stocks", "mf", "nps"]);
+{
+    const ctx = readFileSync("src/contexts/MSNContext.tsx", "utf8");
+    const del = ctx.slice(ctx.indexOf("const deleteComplete"), ctx.indexOf("const AllInfoForEpf"));
+    const inv = del.indexOf('dispatch({type: "SummaryInvalidate", key: spec.assetKey})');
+    check("delete-all invalidates the summary after success, before the refetch",
+        inv > del.indexOf("deleteAllSuccessText") && inv < del.indexOf("fetchAndSetSummary(spec.serviceType, true)") && inv > 0, true);
+    check("delete-all refetches the deleted asset's list", del.includes("fetchAndSetUserSecurities(true, spec.assetKey)"), true);
+    check("list fetch honours an explicit asset", /const key = asset \?\? contextKey;\s*const svc = asset \? ASSET_SERVICE_TYPE\[asset\] : serviceType;/.test(ctx), true);
+    const up = readFileSync("src/components/FileUploadComponent/FileUpload.tsx", "utf8");
+    check("upload refetches the uploaded asset's list", up.includes("fetchAndSetUserSecurities(true, asset)") && !up.includes("fetchAndSetUserSecurities(true);"), true);
+}
 
 if (failures > 0) {
     console.log(`\n${failures} assetDelete check(s) FAILED`);

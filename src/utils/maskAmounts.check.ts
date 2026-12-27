@@ -45,6 +45,35 @@ const KEEP = ["Up 4.1% and +3.2 % this week", "1,200% rally", "2026", "Oct 31", 
     "Add the missing 18K gold rate", "22K Gold rate unavailable", "24 k gold", "18k carat", "22K karat jewellery", "14kt"];
 for (const k of KEEP) check(`keeps ${JSON.stringify(k)}`, maskAmountsInText(k), k);
 
+// ak-93a3 (3qom m1): "/-" marks money without a currency marker; the "/-" goes too.
+const SLASH_DASH: [string, string][] = [
+    ["paid 500/- cash", `paid ${M} cash`], ["paid 1,500/- cash", `paid ${M} cash`], ["45000/-", M],
+    ["-750/-", M], ["paid 50/-", `paid ${M}`], ["Rs. 500/-", M],
+];
+for (const [input, want] of SLASH_DASH) check(`masks /- ${JSON.stringify(input)}`, maskAmountsInText(input), want);
+check("no '/-' left behind a mask", SLASH_DASH.map(([i]) => maskAmountsInText(i).includes("/-")), SLASH_DASH.map(() => false));
+
+// ak-93a3 (3qom m2): a labelled whole-number reference or a unit count is not money.
+const REFS = ["Folio 12345678 redeemed", "Folio No. 1234567/89", "Ref No 123456", "UTR 412345678901", "RRN: 123456789012",
+    "Order ID 98765", "order no. 98765", "Txn ID 1234567", "Transaction number 7654321", "12345 units", "units: 12345"];
+for (const k of REFS) check(`keeps reference ${JSON.stringify(k)}`, maskAmountsInText(k), k);
+// …but money-shaped numbers near the same words, a bare '#', account numbers,
+// and anything with a currency marker / word still mask (review MAJOR 1 + 2).
+const STILL: [string, string][] = [
+    // MAJOR 1: '#' alone is not a reference label.
+    ["A/c #12345678", `A/c #${M}`], ["Acct#12345678", `Acct#${M}`], ["#1,500.00", `#${M}`], ["Order #12345", `Order #${M}`],
+    // MAJOR 2: commas / decimals are money even after a label; order/txn need an id word.
+    ["UPI txn 2,500.00", `UPI txn ${M}`], ["Transaction 3,200.00", `Transaction ${M}`], ["order 12,500", `order ${M}`],
+    ["Txn 45000", `Txn ${M}`], ["Order: 98765", `Order: ${M}`], ["Transaction 3200.00", `Transaction ${M}`],
+    ["Ref No 1,500.00", `Ref No ${M}`], ["Folio 12345.50", `Folio ${M}`], ["Txn ID 45,000", `Txn ID ${M}`],
+    ["12,500 units of cash", `${M} units of cash`], ["1,234.567 units", `${M} units`], ["units: 12345.678", `units: ${M}`],
+    ["Folio 12345678 worth ₹1,23,456", `Folio 12345678 worth ${M}`], ["Rs 1,500 units", `${M} units`],
+    ["1,200 rupees units", `${M} units`], ["order value 45000", `order value ${M}`],
+    ["spent 45000 on folio fees", `spent ${M} on folio fees`], ["units 12345 worth 45,000.00", `units 12345 worth ${M}`],
+    ["a/c no 123456", `a/c no ${M}`], ["balance 45000", `balance ${M}`], ["12345 unitsx", `${M} unitsx`],
+];
+for (const [input, want] of STILL) check(`still masks ${JSON.stringify(input)}`, maskAmountsInText(input), want);
+
 check("empty / null", [maskAmountsInText(""), maskAmountsInText(null), maskAmountsInText(undefined)], ["", "", ""]);
 check("long input bounded", maskAmountsInText("₹1 ".repeat(1500)).length <= 2001 + 1500 * 6, true);
 

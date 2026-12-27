@@ -87,6 +87,15 @@ export function statusOnFetchStart(prev: SummaryStatus): SummaryStatus {
     return hasSummaryData(prev) ? prev : "loading";
 }
 
+/**
+ * ak-93a3 (4wg4 m1): the data on screen is known to be wrong (a delete-all
+ * just removed it). Drop it, so the refetch shows "Loading…" and a failed
+ * refetch shows the hero's error, never the pre-delete totals as "stale".
+ */
+export function statusOnInvalidate(): SummaryStatus {
+    return "loading";
+}
+
 /** Next status when a fetch fails: earlier data stays, but is marked stale. */
 export function statusOnFetchError(prev: SummaryStatus): SummaryStatus {
     return hasSummaryData(prev) ? "stale" : "error";

@@ -15,6 +15,7 @@ import {
     portfolioTotalsIfReady,
     statusOnFetchError,
     statusOnFetchStart,
+    statusOnInvalidate,
     summariesReadiness,
     summariesStale,
     SummaryStatusMap,
@@ -70,6 +71,14 @@ check("refresh of stale data stays stale until it succeeds", statusOnFetchStart(
 check("first-load failure → error", statusOnFetchError("loading"), "error");
 check("refresh failure keeps data but marks it stale", statusOnFetchError("loaded"), "stale");
 check("repeat refresh failure stays stale", statusOnFetchError("stale"), "stale");
+// ak-93a3 (4wg4 m1): after delete-all the on-screen totals are known wrong.
+{
+    const afterDelete = () => statusOnFetchStart(statusOnInvalidate());
+    check("delete-all: refetch shows loading, not the deleted totals", assetHeroGate(afterDelete()), "loading");
+    check("delete-all: a failed refetch is the hero error, not stale", assetHeroGate(statusOnFetchError(afterDelete())), "error");
+    check("delete-all: a good refetch is ready", assetHeroGate("loaded"), "ready");
+    check("without invalidate the same failure would stay stale (ready)", assetHeroGate(statusOnFetchError(statusOnFetchStart("loaded"))), "ready");
+}
 check("stale counts as ready (complete, possibly old)", summariesReadiness({...allLoaded, epf: "stale"}), "ready");
 check("stale is flagged", summariesStale({...allLoaded, epf: "stale"}), true);
 check("all fresh is not stale", summariesStale(allLoaded), false);
