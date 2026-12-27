@@ -70,6 +70,21 @@ check("dashed date untouched (8 digits)", maskAccountIds("Statement 2026-10-31")
 check("units quantity untouched", maskAccountIds("Allotted 1234567 units"), "Allotted 1234567 units");
 check("qty untouched", maskAccountIds("Sold 250000 qty"), "Sold 250000 qty");
 check("shares untouched", maskAccountIds("Bought 100000 shares"), "Bought 100000 shares");
+// ak-1n0u: the unit word alone no longer exempts a run; only a plausible
+// quantity (≤ 9 digits, not after an id label) stays readable. Synthetic ids.
+check("qty: 16-digit order id before 'qty' masked", maskAccountIds("Order 1300000012345678 qty"), "Order ••••5678 qty");
+check("qty: folio before 'units' masked", maskAccountIds("Folio 12345678 units"), "Folio ••••5678 units");
+check("qty: label match is case-insensitive", [maskAccountIds("FOLIO 12345678 Units"), maskAccountIds("folio no. 12345678 UNITS")], ["FOLIO ••••5678 Units", "folio no. ••••5678 UNITS"]);
+check("qty: a/c, account, demat, DP id, client id labels",
+    [maskAccountIds("A/c 50100123456789 units"), maskAccountIds("Account no: 123456789 shares"), maskAccountIds("Demat 12345678 shares"), maskAccountIds("DP ID 12345678 qty"), maskAccountIds("Client ID 123456 nos")],
+    ["A/c ••••6789 units", "Account no: ••••6789 shares", "Demat ••••5678 shares", "DP ID ••••5678 qty", "Client ID ••••3456 nos"]);
+check("qty: 10+ digits before a unit word masked even unlabelled", [maskAccountIds("Allotted 1234567890 units"), maskAccountIds("Ref 999990000112345 qty")], ["Allotted ••••7890 units", "Ref ••••2345 qty"]);
+check("qty: plausible quantities stay, any case", [maskAccountIds("Allotted 123456789 units"), maskAccountIds("Allotted 1234567 Units"), maskAccountIds("Sold 250000 QTY"), maskAccountIds("Bought 100000 Shares")],
+    ["Allotted 123456789 units", "Allotted 1234567 Units", "Sold 250000 QTY", "Bought 100000 Shares"]);
+check("qty: decimal quantity untouched", maskAccountIds("Allotted 1234567.123 units"), "Allotted 1234567.123 units");
+check("qty: label word inside another word is not a label", maskAccountIds("Portfolio 1234567 units"), "Portfolio 1234567 units");
+check("qty: grouped 9+ digit id before a unit word masked", maskAccountIds("Order 1300-0000-1234 qty"), "Order ••••1234 qty");
+check("qty: memo mode follows the same rule", [maskAccountIds("Folio 123456789 units", {memo: true}), maskAccountIds("Allotted 123456789 units", {memo: true})], ["Folio ••••6789 units", "Allotted 123456789 units"]);
 check("BSE scrip code untouched", maskAccountIds("BSE 500325 RELIANCE"), "BSE 500325 RELIANCE");
 check("scrip code: untouched", maskAccountIds("Scrip code: 500325"), "Scrip code: 500325");
 check("client code IS still masked (bare 'code' is not a scrip guard)", maskAccountIds("client code 123456"), "client code ••••3456");

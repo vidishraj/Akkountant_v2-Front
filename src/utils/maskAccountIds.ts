@@ -18,7 +18,18 @@ const NOT_MONEY_AFTER = "(?![.,]\\d)";
 const NOT_MONEY_BEFORE = "(?<!(?:₹|\\$|Rs\\.?|INR|USD)\\s?)";
 // Quantities and exchange scrip codes are not identifiers either:
 // "1234567 units", "500 qty", "BSE 500325", "scrip code: 500325".
-const NOT_QTY_AFTER = "(?!\\s?(?:units?|qty|shares?|nos?)\\b)";
+// ak-1n0u: a following unit word alone used to exempt ANY run, so
+// "Order 1300000012345678 qty" and "Folio 12345678 units" leaked. A run is a
+// quantity only when it is plausible (at most QTY_MAX_DIGITS digits) and not
+// labelled as an identifier (folio / a/c / account / order / demat / DP /
+// client id, optionally with "no." / "number" / "id" / "#" / ":").
+export const QTY_MAX_DIGITS = 9;
+const QTY_WORD_AFTER = /^\s?(?:units?|qty|shares?|nos?)\b/i;
+const ID_LABEL_BEFORE = /\b(?:folio|a\/c|acc(?:oun)?t|order|demat|dp|client)(?:\s*(?:no\.?|number|id|#))?\s*[:#-]?\s*$/i;
+const isQuantity = (m: string, offset: number, all: string): boolean =>
+    m.replace(/\D/g, "").length <= QTY_MAX_DIGITS
+    && QTY_WORD_AFTER.test(all.slice(offset + m.length))
+    && !ID_LABEL_BEFORE.test(all.slice(Math.max(0, offset - 32), offset));
 // Only BSE/NSE/scrip (optionally "… code") — NOT a bare "code", which would
 // leave "client code 123456" unmasked.
 const NOT_SCRIP_BEFORE = "(?<!(?:BSE|NSE|scrip)(?:\\s?code)?\\s?:?\\s?)";
@@ -64,7 +75,8 @@ export interface MaskOptions {
  * 7. Plain runs of 6+ digits (bank/demat/folio/PRAN/UAN, unspaced phones)
  *    → dots + last 4, except money (see guards above).
  * Short numbers, years, invoice numbers ("RDE-2026-10"), en-IN grouped
- * amounts, quantities ("1234567 units"), scrip codes ("BSE 500325"), ISINs
+ * amounts, plausible quantities ("1234567 units", ≤ 9 digits and not after
+ * a folio / a/c / order / demat label), scrip codes ("BSE 500325"), ISINs
  * and tickers are left alone. Input over MASK_INPUT_MAX chars is truncated.
  */
 export function maskAccountIds(text: string | null | undefined, opts: MaskOptions = {}): string {
@@ -92,13 +104,13 @@ export function maskAccountIds(text: string | null | undefined, opts: MaskOption
         .replace(/\b[Xx*]{2,}(\d{4})\b/g, `${DOTS}$1`)
         // 6. grouped (spaced / dashed) numbers
         .replace(
-            new RegExp(`${NOT_MONEY_BEFORE}${NOT_SCRIP_BEFORE}\\b\\d{2,6}(?:${groupSep}\\d{2,6}){1,4}\\b${NOT_MONEY_AFTER}${NOT_QTY_AFTER}`, "gi"),
-            (m) => (m.replace(/\D/g, "").length >= 9 ? tail(m) : m),
+            new RegExp(`${NOT_MONEY_BEFORE}${NOT_SCRIP_BEFORE}\\b\\d{2,6}(?:${groupSep}\\d{2,6}){1,4}\\b${NOT_MONEY_AFTER}`, "gi"),
+            (m, offset: number, all: string) => (m.replace(/\D/g, "").length >= 9 && !isQuantity(m, offset, all) ? tail(m) : m),
         )
         // 7. plain long runs
         .replace(
-            new RegExp(`${NOT_MONEY_BEFORE}${NOT_SCRIP_BEFORE}\\b\\d{${plainMin},}\\b${NOT_MONEY_AFTER}${NOT_QTY_AFTER}`, "gi"),
-            (m) => tail(m),
+            new RegExp(`${NOT_MONEY_BEFORE}${NOT_SCRIP_BEFORE}\\b\\d{${plainMin},}\\b${NOT_MONEY_AFTER}`, "gi"),
+            (m, offset: number, all: string) => (isQuantity(m, offset, all) ? m : tail(m)),
         );
 }
 
