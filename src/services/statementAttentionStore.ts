@@ -1,41 +1,25 @@
 import {useSyncExternalStore} from "react";
 import {fetchStatementAttention} from "./transactionService";
-import {normalizeStatementAttention, StatementAttention} from "../utils/statementAttention";
+import {StatementAttention} from "../utils/statementAttention";
+import {createStatementAttentionCache} from "../utils/statementAttentionCache";
 
 // ak-az5r: ONE GET /statementAttention result shared by Home's alerts strip,
 // the header bell and Transactions › Statements, so a Retry or a password
 // save updates all three at once (same pattern as reconCountStore).
 // null = unknown (not fetched yet / endpoint missing / failed) → no item.
+// ak-pycg: a failed re-read keeps the last value (see statementAttentionCache).
 
-let current: StatementAttention | null = null;
-let inflight: Promise<void> | null = null;
-const listeners = new Set<() => void>();
-const emit = () => listeners.forEach((l) => l());
+const cache = createStatementAttentionCache(fetchStatementAttention);
 
 export function setStatementAttention(next: StatementAttention | null): void {
-    if (next === current) return;
-    current = next;
-    emit();
+    cache.set(next);
 }
 
 /** Re-read from the BE. Concurrent callers share one request. */
 export function refreshStatementAttention(): Promise<void> {
-    if (inflight) return inflight;
-    inflight = fetchStatementAttention()
-        .then((raw) => setStatementAttention(normalizeStatementAttention(raw)))
-        .catch(() => setStatementAttention(null))
-        .finally(() => {
-            inflight = null;
-        });
-    return inflight;
+    return cache.refresh();
 }
 
 export function useStatementAttention(): StatementAttention | null {
-    return useSyncExternalStore(
-        (l) => {
-            listeners.add(l);
-            return () => listeners.delete(l);
-        },
-        () => current,
-    );
+    return useSyncExternalStore(cache.subscribe, cache.get);
 }
