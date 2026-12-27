@@ -22,10 +22,11 @@ const NOT_MONEY_BEFORE = "(?<!(?:₹|\\$|Rs\\.?|INR|USD)\\s?)";
 // "Order 1300000012345678 qty" and "Folio 12345678 units" leaked. A run is a
 // quantity only when it is plausible (at most QTY_MAX_DIGITS digits) and not
 // labelled as an identifier (folio / a/c / account / order / demat / DP /
-// client id, optionally with "no." / "number" / "id" / "#" / ":").
+// client / BO / PRAN / UAN, optionally with "code" / "no." / "number" /
+// "id" / "#", an "is", and up to two of ":", "#", "-" such as ":-").
 export const QTY_MAX_DIGITS = 9;
 const QTY_WORD_AFTER = /^\s?(?:units?|qty|shares?|nos?)\b/i;
-const ID_LABEL_BEFORE = /\b(?:folio|a\/c|acc(?:oun)?t|order|demat|dp|client)(?:\s*(?:no\.?|number|id|#))?\s*[:#-]?\s*$/i;
+const ID_LABEL_BEFORE = /\b(?:folio|a\/c|acc(?:oun)?t|order|demat|dp|client|bo|pran|uan)(?:\s*(?:code|no\.?|number|id|#))?(?:\s+is)?\s*[:#-]{0,2}\s*$/i;
 const isQuantity = (m: string, offset: number, all: string): boolean =>
     m.replace(/\D/g, "").length <= QTY_MAX_DIGITS
     && QTY_WORD_AFTER.test(all.slice(offset + m.length))

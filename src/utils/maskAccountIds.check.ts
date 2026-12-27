@@ -78,6 +78,13 @@ check("qty: label match is case-insensitive", [maskAccountIds("FOLIO 12345678 Un
 check("qty: a/c, account, demat, DP id, client id labels",
     [maskAccountIds("A/c 50100123456789 units"), maskAccountIds("Account no: 123456789 shares"), maskAccountIds("Demat 12345678 shares"), maskAccountIds("DP ID 12345678 qty"), maskAccountIds("Client ID 123456 nos")],
     ["A/c ••••6789 units", "Account no: ••••6789 shares", "Demat ••••5678 shares", "DP ID ••••5678 qty", "Client ID ••••3456 nos"]);
+// ak-1n0u review MINOR: more id labels before a unit word (synthetic digits).
+check("qty: client code label", maskAccountIds("Client code 123456 qty"), "Client code ••••3456 qty");
+check("qty: BO ID label", maskAccountIds("BO ID 123456789 qty"), "BO ID ••••6789 qty");
+check("qty: ':-' separator", [maskAccountIds("Folio No :- 12345678 units"), maskAccountIds("Folio:- 12345678 units")], ["Folio No :- ••••5678 units", "Folio:- ••••5678 units"]);
+check("qty: 'number is' phrasing", maskAccountIds("Folio number is 12345678 units"), "Folio number is ••••5678 units");
+check("qty: PRAN and UAN labels", [maskAccountIds("PRAN 123456789 units"), maskAccountIds("UAN 123456789 units")], ["PRAN ••••6789 units", "UAN ••••6789 units"]);
+check("qty: unlabelled 'is' is still a quantity", maskAccountIds("Balance is 123456 units"), "Balance is 123456 units");
 check("qty: 10+ digits before a unit word masked even unlabelled", [maskAccountIds("Allotted 1234567890 units"), maskAccountIds("Ref 999990000112345 qty")], ["Allotted ••••7890 units", "Ref ••••2345 qty"]);
 check("qty: plausible quantities stay, any case", [maskAccountIds("Allotted 123456789 units"), maskAccountIds("Allotted 1234567 Units"), maskAccountIds("Sold 250000 QTY"), maskAccountIds("Bought 100000 Shares")],
     ["Allotted 123456789 units", "Allotted 1234567 Units", "Sold 250000 QTY", "Bought 100000 Shares"]);
