@@ -197,6 +197,7 @@ check("E8 page gates Re-read on needsRebaseline", /needsRebaseline\(a\) && \([\s
 // m1: Copy gives the full Authorization value (ak-9te8: "Bearer <key>").
 check("Bearer header value", [authHeaderValue("SYNTHETIC-KEY"), authHeaderValue(" SYNTHETIC-KEY\n")], ["Bearer SYNTHETIC-KEY", "Bearer SYNTHETIC-KEY"]);
 check("Copy writes the Bearer value", readFileSync("src/pages/Backups/ShortcutTokens.tsx", "utf8").includes("writeText(authHeaderValue(secret.value))"), true);
+check("copy failure shows + names the full Bearer value", (() => { const t = readFileSync("src/pages/Backups/ShortcutTokens.tsx", "utf8"); return [t.includes(">{authHeaderValue(secret.value)}</code>"), t.includes('starting with \\"Bearer \\"') || t.includes('starting with "Bearer "'), /if \(!navigator\.clipboard\)[\s\S]{0,40}setCopied\("failed"\)/.test(t)]; })(), [true, true, true]);
 
 // Source rules: no secret ever persisted or logged; requests uncached; deep link allowed.
 const page = readFileSync("src/pages/Backups/Backups.tsx", "utf8")

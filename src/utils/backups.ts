@@ -596,7 +596,6 @@ export function readShortcutTokens(raw: unknown): ShortcutToken[] | null {
 
 export const TOKEN_LABEL_MAX = 60;
 
-/** A Shortcut name as typed → the POST label, or the problem (ak-9te8: 1-60 chars). */
 /** What the Shortcut sends as its Authorization header (ak-9te8 wants "Bearer <key>"). */
 export function authHeaderValue(secret: string): string {
     return `Bearer ${secret.trim()}`;
@@ -607,6 +606,7 @@ export function needsRebaseline(agent: AgentStatus): boolean {
     return agent.cursorAheadAt !== null;
 }
 
+/** A Shortcut name as typed → the POST label, or the problem (ak-9te8: 1-60 chars). */
 export function tokenLabel(text: string): {ok: true; label: string} | {ok: false; message: string} {
     const t = text.trim();
     return t && t.length <= TOKEN_LABEL_MAX ? {ok: true, label: t} : {ok: false, message: `Name it in 1 to ${TOKEN_LABEL_MAX} characters.`};

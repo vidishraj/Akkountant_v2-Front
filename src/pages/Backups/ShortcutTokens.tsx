@@ -213,18 +213,22 @@ const TokenReveal: React.FC<{secret: {value: string; label: string} | null; onCl
 
     if (!secret) return null;
     const copy = () => {
-        navigator.clipboard?.writeText(authHeaderValue(secret.value)).then(() => setCopied("done"), () => setCopied("failed"));
+        if (!navigator.clipboard) {
+            setCopied("failed");
+            return;
+        }
+        navigator.clipboard.writeText(authHeaderValue(secret.value)).then(() => setCopied("done"), () => setCopied("failed"));
     };
     return createPortal(
         <div className={style.dialogBackdrop} role="presentation">
             <div ref={panelRef} className={style.confirmDialog} role="dialog" aria-modal="true" aria-labelledby={titleId}>
                 <div id={titleId} className={style.confirmTitle}>Shortcut "{secret.label}" is ready</div>
                 <div className={style.confirmBody}>
-                    Copy puts "Bearer " plus this key on the clipboard: paste all of it as the Shortcut's "Authorization"
-                    header value. The key is shown only once; if you lose it, revoke this Shortcut and make a new one.
+                    Paste the whole line below, "Bearer " included, as the Shortcut's "Authorization" header value.
+                    The key is shown only once; if you lose it, revoke this Shortcut and make a new one.
                 </div>
-                <code className={style.secret} aria-label="Shortcut key">{secret.value}</code>
-                {copied === "failed" && <p className={style.fieldError} role="alert">Couldn't copy. Select the key and copy it by hand.</p>}
+                <code className={style.secret} aria-label="Authorization header value">{authHeaderValue(secret.value)}</code>
+                {copied === "failed" && <p className={style.fieldError} role="alert">Couldn't copy. Select the whole line above, starting with "Bearer ", and copy it by hand.</p>}
                 <div className={style.confirmActions}>
                     <button ref={copyRef} type="button" className="btn btn-secondary" onClick={copy}>
                         {copied === "done" ? "Copied" : "Copy Bearer key"}
