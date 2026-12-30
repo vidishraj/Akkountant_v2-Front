@@ -155,6 +155,17 @@ export async function fetchAccountBalances(): Promise<AccountBalancesResponse> {
     );
 }
 
+/**
+ * ak-xf9o (ak-2jsl): Spend by category + recurring debits over the last `days`
+ * days (BE sums; same rows as Out). Raw body; read with utils/txnInsights.
+ * Not cached: a category save or import should show on the next read.
+ */
+export async function fetchTransactionInsights(days = 30): Promise<unknown> {
+    return queueRequest(() =>
+        axios.get('/transactions/insights', {params: {days}, cache: false}).then((res) => res.data)
+    );
+}
+
 export async function fetchTransactionCategories(): Promise<string[]> {
     return queueRequest(() =>
         axios

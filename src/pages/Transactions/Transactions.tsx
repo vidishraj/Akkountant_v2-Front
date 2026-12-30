@@ -9,8 +9,23 @@ import {
     fetchAccountBalances,
     fetchOptedBanks,
     fetchTransactions,
+    fetchTransactionInsights,
     retryStatementEmail,
 } from "../../services/transactionService.ts";
+import CardLoadState from "../../components/CardLoadState/CardLoadState.tsx";
+import {
+    categoryAmountText,
+    categoryBars,
+    insightsFailurePhase,
+    readInsights,
+    RECURRING_CARD_MAX,
+    recurringAmountText,
+    recurringMeta,
+    rowRecurringTitle,
+    rowSeriesId,
+    type InsightsPhase,
+    type TxnInsights,
+} from "../../utils/txnInsights.ts";
 import {useSearchParams} from "react-router-dom";
 import {NET_FLOW_HINT} from "../../utils/netFlowLabel.ts";
 import {balanceText, moneyInAccountsView, type MoneyInAccountsView} from "../../utils/moneyInAccounts.ts";
@@ -217,12 +232,10 @@ const NocturnePager: React.FC<NocturnePagerProps> = ({
 };
 
 /**
- * ak-4qgd: Spend-by-category mini bar chart. SAMPLE DATA per bead —
- * BE enrichment (tagging / category inference over the Transaction
- * table) is not yet wired. Shows the design's intent + ratio shapes
- * so a future BE wire can drop in without card-chrome changes.
- * Labeled with the Nocturne "Sample" chip convention established in
- * FE-3 (ak-ff9r Investments stub chips).
+ * ak-4qgd → ak-xf9o: Spend by category + Recurring now read GET
+ * /transactions/insights (ak-2jsl): the user's own categories over the same
+ * rows as Out, and the BE's recurring-debit detector. Only an older BE
+ * without the endpoint (404) still shows the labelled Sample cards below.
  */
 const SAMPLE_CATEGORIES: {label: string; share: number; color: string}[] = [
     {label: "Food & dining",   share: 28, color: "var(--color-accent-500)"},
@@ -232,71 +245,136 @@ const SAMPLE_CATEGORIES: {label: string; share: number; color: string}[] = [
     {label: "Other",           share: 18, color: "var(--color-neutral-500)"},
 ];
 
-const SpendByCategoryCard: React.FC = () => (
-    <div className={style.sideCard}>
-        <div className={style.sideCardHeader}>
-            <h5 className={style.sideCardTitle}>Spend by category</h5>
-            <span className={style.sampleChip}>Sample</span>
-        </div>
-        <div className={style.catChart} role="list" aria-label="Spend breakdown by category">
-            {SAMPLE_CATEGORIES.map((c) => (
-                <div key={c.label} className={style.catRow} role="listitem">
-                    <div className={style.catLabel}>
-                        <span className={style.catSwatch} style={{background: c.color}}/>
-                        <span className={style.catLabelText}>{c.label}</span>
-                        <span className={style.catPct}>{c.share}%</span>
-                    </div>
-                    <div className={style.catBar}>
-                        <div
-                            className={style.catBarFill}
-                            style={{width: `${c.share}%`, background: c.color}}
-                        />
-                    </div>
-                </div>
-            ))}
-        </div>
-        <span className={style.sideCardHint}>
-            Last 30 days · categories are estimates
-        </span>
-    </div>
-);
-
-/**
- * ak-4qgd: Recurring-tx candidate list. SAMPLE DATA per bead — BE
- * recurring-detector pass is not yet wired. Three illustrative rows
- * (vendor / cadence / next billing / amount) so the card shape is
- * carved out; swap sample array for BE list when the detector lands.
- */
 const SAMPLE_RECURRING: {vendor: string; cadence: string; nextAt: string; amount: number}[] = [
     {vendor: "Netflix",          cadence: "Monthly", nextAt: "5 Dec",   amount: 649},
     {vendor: "Rent · landlord",  cadence: "Monthly", nextAt: "1 Dec",   amount: 42000},
     {vendor: "AWS",              cadence: "Monthly", nextAt: "12 Dec",  amount: 1820},
 ];
 
-const RecurringCard: React.FC = () => (
-    <div className={style.sideCard}>
-        <div className={style.sideCardHeader}>
-            <h5 className={style.sideCardTitle}>Recurring</h5>
-            <span className={style.sampleChip}>Sample</span>
-        </div>
-        <ul className={style.recurList}>
-            {SAMPLE_RECURRING.map((r) => (
-                <li key={r.vendor} className={style.recurItem}>
-                    <div className={style.recurLeft}>
-                        <span className={style.recurVendor}>{r.vendor}</span>
-                        <span className={style.recurMeta}>{r.cadence} · next {r.nextAt}</span>
-                    </div>
-                    <span className={style.recurAmount}>
-                        ₹{formatCurrency(r.amount)}
-                    </span>
-                </li>
-            ))}
-        </ul>
-        <span className={style.sideCardHint}>
-            Candidate recurring debits · BE detector pending
-        </span>
-    </div>
-);
+interface InsightsCardProps {
+    phase: InsightsPhase;
+    data: TxnInsights | null;
+    hidden: boolean;
+    onRetry: () => void;
+}
+
+const SpendByCategoryCard: React.FC<InsightsCardProps> = ({phase, data, hidden, onRetry}) => {
+    if (phase === "unsupported") {
+        return (
+            <div className={style.sideCard}>
+                <div className={style.sideCardHeader}>
+                    <h5 className={style.sideCardTitle}>Spend by category</h5>
+                    <span className={style.sampleChip}>Sample</span>
+                </div>
+                <div className={style.catChart} role="list" aria-label="Spend breakdown by category">
+                    {SAMPLE_CATEGORIES.map((c) => (
+                        <div key={c.label} className={style.catRow} role="listitem">
+                            <div className={style.catLabel}>
+                                <span className={style.catSwatch} style={{background: c.color}}/>
+                                <span className={style.catLabelText}>{c.label}</span>
+                                <span className={style.catPct}>{c.share}%</span>
+                            </div>
+                            <div className={style.catBar}>
+                                <div className={style.catBarFill} style={{width: `${c.share}%`, background: c.color}}/>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+                <span className={style.sideCardHint}>Last 30 days · categories are estimates</span>
+            </div>
+        );
+    }
+    const bars = data ? categoryBars(data.spend) : [];
+    return (
+        <section className={style.sideCard} aria-label="Spend by category" aria-busy={phase === "loading" || undefined}>
+            <div className={style.sideCardHeader}>
+                <h5 className={style.sideCardTitle}>Spend by category</h5>
+            </div>
+            {phase !== "ready" || !data ? (
+                <CardLoadState phase={phase === "loading" ? "loading" : "error"} what="spend by category" onRetry={onRetry}/>
+            ) : bars.length === 0 ? (
+                <span className={style.sideCardHint}>No spending in the last 30 days.</span>
+            ) : (
+                <div className={style.catChart} role="list" aria-label="Spend breakdown by category">
+                    {bars.map((c) => (
+                        <div key={c.key} className={style.catRow} role="listitem" title={`${c.sharePct}% of spend`}>
+                            <div className={style.catLabel}>
+                                <span className={style.catLabelText}>{c.label}</span>
+                                <span className={style.catPct}>{categoryAmountText(c.amount, hidden, AMOUNT_MASK, formatCurrency)}</span>
+                            </div>
+                            <div className={style.catBar}>
+                                <div className={style.catBarFill} style={{width: c.width, background: "var(--color-accent-600)"}}/>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            )}
+            {phase === "ready" && data && (
+                <span className={style.sideCardHint}>Last 30 days · your categories · own transfers excluded</span>
+            )}
+        </section>
+    );
+};
+
+const RecurringCard: React.FC<InsightsCardProps> = ({phase, data, hidden, onRetry}) => {
+    if (phase === "unsupported") {
+        return (
+            <div className={style.sideCard}>
+                <div className={style.sideCardHeader}>
+                    <h5 className={style.sideCardTitle}>Recurring</h5>
+                    <span className={style.sampleChip}>Sample</span>
+                </div>
+                <ul className={style.recurList}>
+                    {SAMPLE_RECURRING.map((r) => (
+                        <li key={r.vendor} className={style.recurItem}>
+                            <div className={style.recurLeft}>
+                                <span className={style.recurVendor}>{r.vendor}</span>
+                                <span className={style.recurMeta}>{r.cadence} · next {r.nextAt}</span>
+                            </div>
+                            <span className={style.recurAmount}>{hidden ? AMOUNT_MASK : `₹${formatCurrency(r.amount)}`}</span>
+                        </li>
+                    ))}
+                </ul>
+                <span className={style.sideCardHint}>Candidate recurring debits · BE detector pending</span>
+            </div>
+        );
+    }
+    const series = data?.recurring ?? [];
+    const shown = series.slice(0, RECURRING_CARD_MAX);
+    const more = series.length - shown.length;
+    return (
+        <section className={style.sideCard} aria-label="Recurring" aria-busy={phase === "loading" || undefined}>
+            <div className={style.sideCardHeader}>
+                <i className={`ph ph-repeat ${style.recurHeadIcon}`} aria-hidden="true"/>
+                <h5 className={style.sideCardTitle}>Recurring</h5>
+            </div>
+            {phase !== "ready" || !data ? (
+                <CardLoadState phase={phase === "loading" ? "loading" : "error"} what="recurring payments" onRetry={onRetry}/>
+            ) : shown.length === 0 ? (
+                <span className={style.sideCardHint}>No recurring debits found yet.</span>
+            ) : (
+                <ul className={style.recurList}>
+                    {shown.map((r) => (
+                        <li key={r.id} className={style.recurItem}>
+                            <div className={style.recurLeft}>
+                                <span className={style.recurVendor}>{r.label}</span>
+                                <span className={style.recurMeta}>{recurringMeta(r)}</span>
+                            </div>
+                            <span className={style.recurAmount} title={!hidden && r.amountVaries ? "Typical amount; it varies" : undefined}>
+                                {recurringAmountText(r, hidden, AMOUNT_MASK, formatCurrency)}
+                            </span>
+                        </li>
+                    ))}
+                </ul>
+            )}
+            {phase === "ready" && data && (
+                <span className={style.sideCardHint}>
+                    {more > 0 ? `+${more} more · ` : ""}Active recurring debits
+                </span>
+            )}
+        </section>
+    );
+};
 
 /**
  * ak-4qgd → ak-wfur: Ingestion-sources card per the 2026-11-24 design.
@@ -762,6 +840,41 @@ const Transactions = () => {
     useEffect(() => {
         refreshPendingTransfers();
     }, [refreshPendingTransfers]);
+    // ak-xf9o: rail Spend by category + Recurring (one read for both cards and
+    // the per-row Recurring icon). Bumped after any write that can move them.
+    const [insightsRev, setInsightsRev] = useState(0);
+    const [insightsPhase, setInsightsPhase] = useState<InsightsPhase>("loading");
+    const [insights, setInsights] = useState<TxnInsights | null>(null);
+    useEffect(() => {
+        let live = true;
+        fetchTransactionInsights(30)
+            .then((raw) => {
+                if (!live) return;
+                const read = readInsights(raw);
+                if (read) {
+                    setInsights(read);
+                    setInsightsPhase("ready");
+                } else {
+                    // A malformed body is a failed load; figures already shown stay.
+                    setInsightsPhase((p) => (p === "ready" ? "ready" : "error"));
+                }
+            })
+            .catch((e) => {
+                if (!live) return;
+                const failed = insightsFailurePhase(e);
+                setInsightsPhase((p) => (p === "ready" && failed === "error" ? "ready" : failed));
+                if (failed === "unsupported") setInsights(null);
+            });
+        return () => {
+            live = false;
+        };
+    }, [insightsRev]);
+    const reloadInsights = useCallback(() => setInsightsRev((r) => r + 1), []);
+    const retryInsights = useCallback(() => {
+        setInsightsPhase("loading");
+        reloadInsights();
+    }, [reloadInsights]);
+    const recurringSeries = insightsPhase === "ready" ? insights?.recurring ?? [] : [];
     const memoText = (details: string | null | undefined): string =>
         revealIds ? (details ?? "") : maskAccountIds(details, MEMO_MASK);
     // ak-gypr: set when the BE capped a bank-filtered statements scan, so
@@ -882,7 +995,8 @@ const Transactions = () => {
     const onTransfersChanged = useCallback(() => {
         refreshTransactions();
         refreshPendingTransfers();
-    }, [refreshTransactions, refreshPendingTransfers]);
+        reloadInsights();
+    }, [refreshTransactions, refreshPendingTransfers, reloadInsights]);
 
     const refreshFileDetails = useCallback(() => {
         const requestBody = {
@@ -939,7 +1053,8 @@ const Transactions = () => {
     const handleAgentMutation = useCallback(() => {
         refreshTransactions();
         refreshFileDetails();
-    }, [refreshTransactions, refreshFileDetails]);
+        reloadInsights();
+    }, [refreshTransactions, refreshFileDetails, reloadInsights]);
     // ak-sd3k: a write from the app-wide main Assistant refreshes this page too.
     useMainAssistantMutations(handleAgentMutation);
     // ak-84mp: back from a long hide → refetch the ledger + statements.
@@ -1383,8 +1498,17 @@ const Transactions = () => {
                                         <BankMono bank={txn.bank}/>
                                     </span>
                                     <span role="gridcell" className={style.txnColDesc}>
-                                        <span className={style.txnDescText}>
-                                            {memoText(txn.details) || "—"}
+                                        <span className={style.txnDescLine}>
+                                            <span className={style.txnDescText}>
+                                                {memoText(txn.details) || "—"}
+                                            </span>
+                                            {/* ak-xf9o: design per-row Recurring icon (BE series id). */}
+                                            {(() => {
+                                                const sid = rowSeriesId(txn);
+                                                if (!sid) return null;
+                                                const title = rowRecurringTitle(sid, recurringSeries);
+                                                return <i className={`ph ph-repeat ${style.txnRecurIcon}`} title={title} aria-label={title} role="img"/>;
+                                            })()}
                                         </span>
                                         <span className={style.txnDescBank}>
                                             {bankName(txn.bank)}
@@ -1587,8 +1711,8 @@ const Transactions = () => {
             <CalendarComponent/>
             {/* ak-ops3: real balances (BOI SB + sweep deposits), liabilities apart. */}
             <AccountsCard hidden={amountsHidden}/>
-            <SpendByCategoryCard/>
-            <RecurringCard/>
+            <SpendByCategoryCard phase={insightsPhase} data={insights} hidden={amountsHidden} onRetry={retryInsights}/>
+            <RecurringCard phase={insightsPhase} data={insights} hidden={amountsHidden} onRetry={retryInsights}/>
             <IngestionStatusCard onOpenPasswords={() => openPasswords()} pwRev={pwRev}/>
         </div>
     );

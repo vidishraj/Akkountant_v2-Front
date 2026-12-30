@@ -462,7 +462,22 @@ $dock-w: 380px;
     min-width: 0;
 }
 
+/* ak-xf9o: memo + the design's per-row Recurring icon on one line. */
+.txnDescLine {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.txnRecurIcon {
+    flex: none;
+    font-size: 12px;
+    color: var(--color-accent-300);
+}
+
 .txnDescText {
+    min-width: 0;
     font-size: 13px;
     white-space: nowrap;
     overflow: hidden;
@@ -828,6 +843,10 @@ $dock-w: 380px;
 }
 
 /* --- Recurring --- */
+
+.recurHeadIcon {
+    color: var(--color-accent);
+}
 
 .recurList {
     list-style: none;

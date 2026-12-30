@@ -45,6 +45,9 @@ export interface Transaction {
     flow?: string | null;                     // "internal_transfer" | null (by sign)
     counterparty_account_id?: number | null;  // the other own account
     counterparty_ref?: string | null;         // e.g. the deposit number (masked in UI)
+    // ak-2jsl / ak-xf9o: recurring series this debit belongs to (null = none;
+    // absent on older BEs).
+    recurring_series_id?: string | null;
     user: string; // User ID associated with the transaction,
     [key: string]: any; // Index signature to allow additional string-based properties
 }
