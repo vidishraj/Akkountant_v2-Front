@@ -17,6 +17,8 @@ export const TEMPLATE_INSTANCE_KEYS = [
     "issueDate",
     "totalPaidINR",
     "balanceDueINR",
+    "paidInInvoiceCurrency",
+    "balanceDue",
     "id",
     "signed",
     "signedAt",

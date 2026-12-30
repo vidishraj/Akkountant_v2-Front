@@ -27,6 +27,10 @@ export interface PaymentDraft {
     tdsRate?: string;      // percent, optional; informational / prefill only
     tdsSection?: string;
     tdsCertificateRef?: string;
+    /** ak-zs9p (BE ak-b6v7): what this payment settles in the INVOICE currency,
+     *  as typed ("" = let the server convert). Only for a payment whose currency
+     *  differs from the invoice's; ignored otherwise. */
+    appliedAmount?: string;
 }
 
 export interface PaymentRequest {
@@ -46,10 +50,24 @@ export interface PaymentRequest {
     method?: string;
     note?: string;
     bankReference?: string;
+    /** ak-b6v7: the payment in the invoice currency (cross-currency only). */
+    appliedAmount?: number;
 }
 
-/** Validates the draft; returns the request or the first problem. */
-export function buildPaymentRequest(d: PaymentDraft, nonce: string, today: string): {ok: true; body: PaymentRequest} | {ok: false; error: string} {
+/**
+ * ak-zs9p: the "Settles in <invoice currency>" field applies only when the
+ * payment's currency differs from the invoice's. An INR invoice takes the
+ * INR credited instead (the BE applies the recorded INR), so it is hidden there.
+ */
+export function showsAppliedAmount(paymentCurrency: string, invoiceCurrency: string | null | undefined): boolean {
+    const inv = (invoiceCurrency || "").trim().toUpperCase();
+    const pay = (paymentCurrency || "").trim().toUpperCase();
+    return /^[A-Z]{3}$/.test(inv) && inv !== "INR" && pay !== inv;
+}
+
+/** Validates the draft; returns the request or the first problem.
+ *  `invoiceCurrency` (ak-zs9p) enables the optional appliedAmount. */
+export function buildPaymentRequest(d: PaymentDraft, nonce: string, today: string, invoiceCurrency?: string | null): {ok: true; body: PaymentRequest} | {ok: false; error: string} {
     if (!nonce || nonce.length < 8 || nonce.length > 100) return {ok: false, error: "Internal: bad request id"};
     const amount = Number(d.amount);
     if (!d.amount.trim() || !Number.isFinite(amount) || amount <= 0) return {ok: false, error: "Enter the amount received"};
@@ -73,6 +91,16 @@ export function buildPaymentRequest(d: PaymentDraft, nonce: string, today: strin
         const inr = Number(d.inrAmount);
         if (!Number.isFinite(inr) || inr <= 0) return {ok: false, error: "INR received must be a positive number"};
         if (currency !== "INR") body.inrAmount = inr;
+    }
+    // ak-zs9p: sent only for a cross-currency payment (the BE 400s it for the
+    // invoice's own currency); a stale value after switching back is ignored.
+    const appliedText = (d.appliedAmount ?? "").trim();
+    if (appliedText && showsAppliedAmount(currency, invoiceCurrency)) {
+        const applied = Number(appliedText);
+        const inv = (invoiceCurrency as string).trim().toUpperCase();
+        if (!Number.isFinite(applied) || applied <= 0) return {ok: false, error: `Amount settled in ${inv} must be a positive number`};
+        if (Math.round(applied * 100) !== Math.round(applied * 1e6) / 1e4) return {ok: false, error: `Amount settled in ${inv} can have at most 2 decimals`};
+        body.appliedAmount = applied;
     }
     if (d.method.trim()) body.method = d.method.trim().slice(0, 100);
     if (d.note.trim()) body.note = d.note.trim().slice(0, 2000);
@@ -227,21 +255,34 @@ export interface PaymentOutcome {
     newNonce: boolean;
 }
 
-export function paymentOutcome(status: number | undefined, body: unknown, invoiceNo: string): PaymentOutcome {
+/** ak-zs9p: the payment / invoice currencies, for the cross-currency messages. */
+export interface PaymentCurrencies {
+    paymentCurrency: string;
+    invoiceCurrency?: string | null;
+}
+
+export function paymentOutcome(status: number | undefined, body: unknown, invoiceNo: string, cur?: PaymentCurrencies): PaymentOutcome {
     const b = (body && typeof body === "object" ? body : {}) as {
         duplicate?: unknown; error?: unknown; error_code?: unknown;
-        payment?: {fxApproximate?: unknown; tds?: unknown; bankCreditInr?: unknown}; invoice?: {status?: unknown};
+        payment?: {fxApproximate?: unknown; tds?: unknown; bankCreditInr?: unknown; appliedApproximate?: unknown; currency?: unknown};
+        invoice?: {status?: unknown; currency?: unknown};
     };
+    const invCur = typeof b.invoice?.currency === "string" ? b.invoice.currency : (cur?.invoiceCurrency || "").toUpperCase();
     if (status === 200 || status === 201) {
         const st = typeof b.invoice?.status === "string" ? b.invoice.status.replace(/_/g, " ") : null;
         const approx = b.payment?.fxApproximate === true
             ? " INR is approximate (today's rate); enter the INR received for an exact figure."
             : "";
+        // ak-zs9p (BE ak-b6v7): the amount settled in the invoice currency
+        // was converted at today's rate for an earlier received date.
+        const appliedApprox = b.payment?.appliedApproximate === true && invCur
+            ? ` The amount settled in ${invCur} is approximate (today's rate); undo and record it with the amount settled for an exact figure.`
+            : "";
         // ak-kb2h: the TDS line comes from the server's figures, never computed here.
         const tdsLine = tdsLineText(readPaymentTds(b.payment?.tds), numOrNull(b.payment?.bankCreditInr));
         return {
             tone: "success",
-            message: `${b.duplicate === true ? "Already recorded" : "Payment recorded"} for ${invoiceNo}${st ? ` · now ${st}` : ""}.${tdsLine ? ` ${tdsLine}.` : ""}${approx}`,
+            message: `${b.duplicate === true ? "Already recorded" : "Payment recorded"} for ${invoiceNo}${st ? ` · now ${st}` : ""}.${tdsLine ? ` ${tdsLine}.` : ""}${approx}${appliedApprox}`,
             done: true,
             newNonce: false,
         };
@@ -256,7 +297,15 @@ export function paymentOutcome(status: number | undefined, body: unknown, invoic
             // it twice: close and refresh so the real state shows.
             return {tone: "info", message: `A payment from this attempt was already recorded for ${invoiceNo}. Showing the latest state.`, done: true, newNonce: false};
         case "FX_UNAVAILABLE":
-            return {tone: "error", message: "Exchange-rate service is down. Enter the INR received, or try again shortly.", done: false, newNonce: false};
+            // ak-zs9p (BE ak-b6v7): neither figure needs a rate when typed. A
+            // foreign payment needs its INR; a cross-currency one also needs
+            // what it settles in the invoice currency.
+            return {
+                tone: "error",
+                message: fxUnavailableText(cur),
+                done: false,
+                newNonce: false,
+            };
         case "NOT_FOUND":
             return {tone: "error", message: `${invoiceNo} wasn't found. It may have been deleted.`, done: true, newNonce: false};
         case "TDS_UNAVAILABLE":
@@ -268,6 +317,15 @@ export function paymentOutcome(status: number | undefined, body: unknown, invoic
     return {tone: "error", message: "Couldn't record the payment. Please try again.", done: false, newNonce: false};
 }
 
+/** ak-zs9p: what to type so a payment saves while the exchange-rate service is down. */
+export function fxUnavailableText(cur?: PaymentCurrencies): string {
+    const pay = (cur?.paymentCurrency || "").toUpperCase();
+    const inv = (cur?.invoiceCurrency || "").toUpperCase();
+    if (!cur || !showsAppliedAmount(pay, inv)) return "Exchange-rate service is down. Enter the INR received, or try again shortly.";
+    const what = pay === "INR" ? `the amount this settles in ${inv}` : `the INR received and the amount this settles in ${inv}`;
+    return `Exchange-rate service is down. Enter ${what}, or try again shortly.`;
+}
+
 // ── Pre-fill (ak-jd7i, review MAJOR) ───────────────────────────────────────
 // Accepting a pre-filled FULL total on a partially paid invoice overpays.
 // Pre-fill only what is provably outstanding; otherwise leave it empty.
@@ -275,6 +333,10 @@ export function paymentOutcome(status: number | undefined, body: unknown, invoic
 export interface PrefillSource {
     currency?: string | null;
     total?: number | null;
+    /** ak-zs9p (BE ak-b6v7): still owed in the INVOICE currency. A number is
+     *  authoritative; null = unknown (a legacy cross-currency payment);
+     *  undefined = an older backend that doesn't send it. */
+    balanceDue?: number | null;
     /** INR still owed (BE balanceDueINR). */
     balanceDueINR?: number | null;
     /** INR already received (BE totalPaidINR). */
@@ -286,6 +348,10 @@ export interface PrefillSource {
 export function prefillAmount(src: PrefillSource): number | undefined {
     const cur = (src.currency || "INR").toUpperCase();
     const pos = (v: number | null | undefined): v is number => typeof v === "number" && Number.isFinite(v) && v > 0;
+    // ak-zs9p: the server's balance in the invoice currency IS the outstanding amount.
+    if (typeof src.balanceDue === "number" && Number.isFinite(src.balanceDue)) {
+        return src.balanceDue > 0 ? Math.round(src.balanceDue * 100) / 100 : undefined;
+    }
     // INR invoice with a BE balance: that IS the outstanding amount.
     if (cur === "INR" && typeof src.balanceDueINR === "number" && Number.isFinite(src.balanceDueINR)) {
         return src.balanceDueINR > 0 ? Math.round(src.balanceDueINR * 100) / 100 : undefined;

@@ -4,6 +4,7 @@ import {readBankRefInput} from "../../utils/bankReference";
 import PaymentsByReferenceDialog from "../RecordPayment/PaymentsByReferenceDialog";
 import {useMessage} from "../../contexts/MessageContext";
 import {dayLabel} from "../../utils/freelanceDashboardView";
+import {appliedText, type AppliedInfo} from "../../utils/invoiceApplied";
 import {
     balanceText,
     isOverpaid,
@@ -32,6 +33,11 @@ interface Props {
     onRecord?: () => void;
     /** A payment was undone: the caller refreshes invoices/status. */
     onChanged: () => void;
+    /** ak-zs9p (BE ak-b6v7): payment id → its value in the invoice currency
+     *  (from GET invoice; the ledger endpoint doesn't carry it). */
+    applied?: Record<string, AppliedInfo>;
+    /** ak-zs9p: "In USD: paid … · due …" from the invoice, or null (older backend). */
+    invoiceBalanceText?: string | null;
 }
 
 const errorCode = (data: unknown): string | null => {
@@ -39,7 +45,7 @@ const errorCode = (data: unknown): string | null => {
     return typeof c === "string" ? c : null;
 };
 
-const InvoicePaymentsLedger = ({invoiceNumber, refreshKey, onRecord, onChanged}: Props) => {
+const InvoicePaymentsLedger = ({invoiceNumber, refreshKey, onRecord, onChanged, applied, invoiceBalanceText}: Props) => {
     const {setPayload} = useMessage();
     const [summary, setSummary] = useState<LedgerSummary | null>(null);
     const [state, setState] = useState<"loading" | "ready" | "error">("loading");
@@ -214,6 +220,10 @@ const InvoicePaymentsLedger = ({invoiceNumber, refreshKey, onRecord, onChanged}:
                             Shown in INR: a payment was in another currency or recorded before exchange rates were kept. The balance (≈) uses today's rate; Paid is what was booked.
                         </p>
                     )}
+                    {/* ak-zs9p: the status is settled in the invoice currency; show that exact figure under an INR basis. */}
+                    {invoiceBalanceText && summary.balanceCurrency !== summary.currency && (
+                        <p className={ownStyles.ledgerMuted}>{invoiceBalanceText}</p>
+                    )}
 
                     {summary.payments.length === 0 ? (
                         <p className={ownStyles.ledgerMuted}>No payments recorded yet.</p>
@@ -226,6 +236,10 @@ const InvoicePaymentsLedger = ({invoiceNumber, refreshKey, onRecord, onChanged}:
                                         {/* ak-kb2h: TDS withheld + what reached the bank (server figures). */}
                                         {paymentTdsText(p) && (
                                             <span className={ownStyles.ledgerMeta}>{paymentTdsText(p)}</span>
+                                        )}
+                                        {/* ak-zs9p: what a payment in another currency settled in the invoice currency. */}
+                                        {appliedText(applied?.[p.id], p.originalCurrency, summary.currency) && (
+                                            <span className={ownStyles.ledgerMeta}>{appliedText(applied?.[p.id], p.originalCurrency, summary.currency)}</span>
                                         )}
                                         <span className={ownStyles.ledgerMeta}>
                                             {dayLabel(p.receivedDate) ?? "Date unknown"}

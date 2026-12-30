@@ -488,6 +488,13 @@ export interface InvoiceData {
     // authoritative view and the FE renders them verbatim.
     totalPaidINR?: number;
     balanceDueINR?: number;
+    // ── ak-zs9p (BE ak-b6v7, read-only): settlement in the INVOICE currency.
+    // null = unknown (a legacy cross-currency payment has no applied value):
+    // shown "—", never 0. Absent on an older backend.
+    paidInInvoiceCurrency?: number | null;
+    balanceDue?: number | null;
+    /** Every recorded payment (ak-dxh0), each with its applied* fields (ak-b6v7). */
+    payments?: unknown[];
     createdAt?: string;
     updatedAt?: string;
     // ── ak-8bt3 (ak-71dv 12a): server-owned identity + signed seal ────────

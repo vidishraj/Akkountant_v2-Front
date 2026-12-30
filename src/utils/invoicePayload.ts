@@ -40,6 +40,9 @@ export function invoiceWirePayload(invoiceData: InvoiceData): InvoiceData {
         total: _t,
         totalPaidINR: _tp,
         balanceDueINR: _bd,
+        // ak-zs9p (BE ak-b6v7): read-only; the PUT ignores them anyway.
+        paidInInvoiceCurrency: _pic,
+        balanceDue: _bdc,
         // ak-8bt3: server-owned identity + signed seal; only POST .../signed
         // and the server's edit rule change them, never a PUT body.
         id: _id,
@@ -52,7 +55,7 @@ export function invoiceWirePayload(invoiceData: InvoiceData): InvoiceData {
         payment,
         ...rest
     } = invoiceData;
-    void _s; void _t; void _tp; void _bd; void _id; void _sg; void _sa;
+    void _s; void _t; void _tp; void _bd; void _pic; void _bdc; void _id; void _sg; void _sa;
     return {
         ...rest,
         // ak-mv9b: the `reserved` flag is FE-only (the server re-derives it).
@@ -130,6 +133,10 @@ export function invoiceSaveErrorText(code: unknown, serverText: unknown, isEdit:
     }
     if (code === "PAYMENT_HAS_TDS") {
         return "This payment has TDS, so its amount can't be changed here. Undo it in Payments and record it again.";
+    }
+    if (code === "CURRENCY_LOCKED") {
+        // ak-zs9p (BE ak-b6v7): payments are valued in the invoice currency.
+        return "This invoice has recorded payments, so its currency can't be changed. Keep the currency, or undo the payments first.";
     }
     if (code === "VALIDATION" && typeof serverText === "string" && serverText.trim()) return serverText;
     return `Failed to ${isEdit ? "update" : "create"} invoice`;

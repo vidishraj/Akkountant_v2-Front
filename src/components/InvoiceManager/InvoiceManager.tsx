@@ -15,6 +15,7 @@ import useModalA11y from "../../hooks/useModalA11y";
 import ownStyles from "./InvoiceManager.module.scss";
 import RecordPaymentDialog, {PaymentTarget} from "../RecordPayment/RecordPaymentDialog";
 import {prefillAmount} from "../../utils/recordPayment";
+import {appliedById, invoiceCurrencyBalanceText, stillOwes} from "../../utils/invoiceApplied";
 import {INVOICE_CURRENCIES, displayMoney} from "../../utils/currencySymbol";
 import InvoicePaymentsLedger from "./InvoicePaymentsLedger";
 import {sameInvoice, signedSeal} from "../../utils/invoiceSigned";
@@ -335,6 +336,7 @@ const InvoiceManager = ({
                 amount: prefillAmount({
                     currency: invoice.currency,
                     total: invoice.total,
+                    balanceDue: invoice.balanceDue,
                     balanceDueINR: invoice.balanceDueINR,
                     totalPaidINR: invoice.totalPaidINR,
                     legacyAmountReceived: invoice.payment?.amountReceived,
@@ -480,7 +482,8 @@ const InvoiceManager = ({
                 !invoice.payment?.paymentMethod
                 || (invoice.payment?.amountReceived || 0) <= 0
                 || invoice.status === 'partially_paid'
-                || (typeof invoice.balanceDueINR === 'number' && invoice.balanceDueINR > 0)
+                // ak-zs9p: the invoice-currency balance decides when sent.
+                || stillOwes(invoice)
             )) {
                 skippedCount++;
                 continue;
@@ -991,6 +994,8 @@ const InvoiceManager = ({
                         <InvoicePaymentsLedger
                             invoiceNumber={detailInvoice.invoiceNumber}
                             refreshKey={ledgerRefresh}
+                            applied={appliedById(detailInvoice.payments)}
+                            invoiceBalanceText={invoiceCurrencyBalanceText(detailInvoice)}
                             onRecord={detailInvoice.status === 'paid' ? undefined : () => setPaymentTarget({
                                 invoiceNumber: detailInvoice.invoiceNumber,
                                 currency: detailInvoice.currency,
@@ -999,6 +1004,7 @@ const InvoiceManager = ({
                                 amount: prefillAmount({
                                     currency: detailInvoice.currency,
                                     total: detailInvoice.total,
+                                    balanceDue: detailInvoice.balanceDue,
                                     balanceDueINR: detailInvoice.balanceDueINR,
                                     totalPaidINR: detailInvoice.totalPaidINR,
                                     legacyAmountReceived: detailInvoice.payment?.amountReceived,

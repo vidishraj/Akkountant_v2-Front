@@ -4,7 +4,7 @@ import useModalA11y from "../../hooks/useModalA11y";
 import {useMessage} from "../../contexts/MessageContext";
 import {fetchCustomerById, fetchTdsSuggestion, recordInvoicePayment} from "../../services/freelanceService";
 import {
-    buildPaymentRequest, paymentOutcome, PaymentDraft, readTdsSuggestion, suggestionFieldText, tdsGrossPreview,
+    buildPaymentRequest, paymentOutcome, PaymentDraft, readTdsSuggestion, showsAppliedAmount, suggestionFieldText, tdsGrossPreview,
     tdsSuggestionQuery, tdsSuggestionText, type TdsSuggestion,
 } from "../../utils/recordPayment";
 import {displayMoney} from "../../utils/currencySymbol";
@@ -64,7 +64,7 @@ const RecordPaymentDialog: React.FC<Props> = ({target, onClose, onRecorded}) => 
     const [splitting, setSplitting] = useState(false);
     const [draft, setDraft] = useState<PaymentDraft>({
         amount: "", currency: "INR", receivedDate: todayLocal(), inrAmount: "", method: "bank_transfer", note: "", bankReference: "",
-        tdsOn: false, tdsAmount: "", tdsRate: "", tdsSection: "", tdsCertificateRef: "",
+        tdsOn: false, tdsAmount: "", tdsRate: "", tdsSection: "", tdsCertificateRef: "", appliedAmount: "",
     });
     // ak-kb2h: the customer's default TDS, shown as "from the customer's default".
     const [tdsDefaultNote, setTdsDefaultNote] = useState<string | null>(null);
@@ -105,6 +105,7 @@ const RecordPaymentDialog: React.FC<Props> = ({target, onClose, onRecorded}) => 
             tdsRate: "",
             tdsSection: "",
             tdsCertificateRef: "",
+            appliedAmount: "",
         });
         setTdsDefaultNote(null);
         setTdsTouched(false);
@@ -199,12 +200,15 @@ const RecordPaymentDialog: React.FC<Props> = ({target, onClose, onRecorded}) => 
         setDraft((d) => (on ? withTdsOn(d) : {...d, tdsOn: false, amount: d.amount.trim() ? d.amount : grossPrefill(target)}));
     };
     const nonInr = draft.currency.toUpperCase() !== "INR";
+    // ak-zs9p (BE ak-b6v7): the invoice currency (the dialog opens on it).
+    const invoiceCurrency = (target?.currency || "INR").toUpperCase();
+    const showApplied = showsAppliedAmount(draft.currency, invoiceCurrency);
     const tds = !nonInr && draft.tdsOn === true;
     const amountLabel = tds ? "Credited to bank *" : "Amount received *";
     const gross = tds ? tdsGrossPreview(draft.amount, draft.tdsAmount ?? "") : null;
 
     const submit = async () => {
-        const built = buildPaymentRequest(draft, nonce, todayLocal());
+        const built = buildPaymentRequest(draft, nonce, todayLocal(), invoiceCurrency);
         if (!built.ok) {
             setError(built.error);
             return;
@@ -213,7 +217,7 @@ const RecordPaymentDialog: React.FC<Props> = ({target, onClose, onRecorded}) => 
         setError(null);
         try {
             const res = await recordInvoicePayment(target.invoiceNumber, built.body);
-            const out = paymentOutcome(res.status, res.data, target.invoiceNumber);
+            const out = paymentOutcome(res.status, res.data, target.invoiceNumber, {paymentCurrency: draft.currency, invoiceCurrency});
             if (out.newNonce) setNonce(newNonce());
             if (out.done) {
                 setPayload({type: out.tone, message: out.message});
@@ -280,6 +284,15 @@ const RecordPaymentDialog: React.FC<Props> = ({target, onClose, onRecorded}) => 
                         <div className="field">
                             <label htmlFor="rp-inr">INR credited (recommended)</label>
                             <input id="rp-inr" className="input" type="number" min={0} step="0.01" inputMode="decimal" placeholder="What the bank actually credited" value={draft.inrAmount} onChange={set("inrAmount")}/>
+                            <span className={styles.hint}>
+                                Without it the server converts at today's rate, which is approximate for an earlier date.
+                            </span>
+                        </div>
+                    )}
+                    {showApplied && (
+                        <div className="field">
+                            <label htmlFor="rp-applied">Settles in {invoiceCurrency} (optional)</label>
+                            <input id="rp-applied" className="input" type="number" min={0} step="0.01" inputMode="decimal" placeholder={`What this covers of the ${invoiceCurrency} invoice`} value={draft.appliedAmount ?? ""} onChange={set("appliedAmount")}/>
                             <span className={styles.hint}>
                                 Without it the server converts at today's rate, which is approximate for an earlier date.
                             </span>
