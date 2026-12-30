@@ -44,13 +44,15 @@ interface Props {
     onClose: () => void;
 }
 
-type BoolKey = "push_digest" | "push_needs_you" | "push_invoices" | "push_large_debit" | "push_overdue_weekly";
+type BoolKey = "push_digest" | "push_needs_you" | "push_invoices" | "push_large_debit" | "push_overdue_weekly" | "push_backups" | "push_backup_success";
 
 const GROUPS: {key: BoolKey; label: string; sub: string}[] = [
     {key: "push_digest", label: "Wealth Digest is ready", sub: "Each morning when the digest is written."},
     {key: "push_needs_you", label: "Something needs you", sub: "AI sign-in, a stopped job, a statement that needs attention, Kite login."},
     {key: "push_invoices", label: "Invoices", sub: "A payment arrived, or an invoice is overdue."},
     {key: "push_large_debit", label: "Large debits", sub: "A debit at or above your threshold, on any account."},
+    // ak-ey6z: shown only when the server has the backups slice (the key is present).
+    {key: "push_backups", label: "iPhone backups", sub: "Ready to start, unlock your iPhone, a failed or overdue backup, the backup PC offline."},
 ];
 
 const formatDay = (iso: string | null): string => {
@@ -303,9 +305,11 @@ const NotificationsDialog = ({open, onClose}: Props) => {
                         {prefsStatus === "error" && <p className={styles.status}>Couldn't load these settings. Close and reopen to retry.</p>}
                         {prefs && (
                             <div className={styles.switches}>
-                                {GROUPS.map((g) => (
+                                {GROUPS.filter((g) => typeof prefs[g.key] === "boolean").map((g) => (
                                     <div key={g.key}>
                                         {switchRow(g.key, g.label, g.sub)}
+                                        {g.key === "push_backups" && prefs.push_backups && typeof prefs.push_backup_success === "boolean" &&
+                                            switchRow("push_backup_success", "Also when a backup succeeds", "Off: only when something needs you.", true)}
                                         {g.key === "push_invoices" && prefs.push_invoices &&
                                             switchRow("push_overdue_weekly", "Remind weekly while overdue", "Off: one reminder per overdue invoice.", true)}
                                         {g.key === "push_large_debit" && prefs.push_large_debit && (

@@ -80,6 +80,8 @@ const NAV_ITEMS: NavItem[] = [
     {label: "Transactions", href: "/transactions", group: "primary"},
     {label: "Freelance", href: "/freelance", group: "secondary"},
     {label: "Files", href: "/files", group: "secondary"},
+    // ak-ey6z: iPhone backups (ak-yxre).
+    {label: "Backups", href: "/backups", group: "secondary"},
 ];
 
 // ak-rns8: per-page assistant pill label (design: "Transactions assistant",

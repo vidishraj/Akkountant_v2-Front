@@ -17,6 +17,7 @@ const PAGE_NAMES: [RegExp, string][] = [
     [/^\/investments/, "Investments"],
     [/^\/freelance/, "Freelance"],
     [/^\/files/, "Files"],
+    [/^\/backups/, "Backups"],
     [/^\/wealth-digest/, "Wealth Digest"],
     [/^\/login/, "Sign in"],
     [/^\/$/, "Akkountant"],

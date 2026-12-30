@@ -1,0 +1,468 @@
+/* ak-ey6z: iPhone backups page. Nocturne tokens only (same --x-* role
+ * indirection as Files / Wealth Digest), so a Nocturne retone carries over. */
+@use "../../styles/destructiveGate" as gate;
+
+.page {
+  --bk-surface: var(--color-surface);
+  --bk-border: var(--color-divider);
+  --bk-text: var(--color-text);
+  --bk-muted: var(--color-neutral-500);
+  --bk-accent: var(--color-accent);
+  --bk-ok: oklch(0.78 0.13 150);
+  --bk-warn: oklch(0.82 0.12 75);
+  --bk-bad: oklch(0.74 0.15 25);
+
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 20px 24px 40px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  color: var(--bk-text);
+
+  @media (max-width: 600px) {
+    padding: 12px 14px 32px;
+    gap: 16px;
+  }
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 2px solid var(--bk-text);
+  padding-bottom: 14px;
+}
+
+.title {
+  margin: 0;
+  font-size: 1.3rem;
+}
+
+.subtitle {
+  margin: 4px 0 0;
+  color: var(--bk-muted);
+  font-size: 0.875rem;
+}
+
+.muted {
+  color: var(--bk-muted);
+  font-size: 0.8125rem;
+  margin: 0;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.sectionHint {
+  margin: 0;
+  color: var(--bk-muted);
+  font-size: 0.875rem;
+  max-width: 70ch;
+}
+
+.inlineError {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border: 1px solid var(--bk-bad);
+  border-radius: 8px;
+}
+
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--bk-border);
+  font-size: 0.875rem;
+
+  span {
+    flex: 1 1 260px;
+  }
+}
+
+.bannerMuted {
+  background: var(--bk-surface);
+}
+
+.bannerWarn {
+  border-color: var(--bk-warn);
+}
+
+.bannerBad {
+  border-color: var(--bk-bad);
+}
+
+.deviceGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 14px;
+
+  @media (max-width: 600px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--bk-border);
+  border-radius: 10px;
+  background: var(--bk-surface);
+  min-width: 0;
+}
+
+.cardStale {
+  opacity: 0.75;
+}
+
+.cardHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+
+  > i {
+    font-size: 1.6rem;
+    color: var(--bk-accent);
+  }
+}
+
+.cardName {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+
+  h4 {
+    margin: 0;
+    font-size: 1rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.headline {
+  margin: 0;
+  font-weight: 600;
+  font-size: 0.9375rem;
+}
+
+.tone_ok { color: var(--bk-ok); }
+.tone_warn { color: var(--bk-warn); }
+.tone_bad { color: var(--bk-bad); }
+.tone_busy { color: var(--bk-accent); }
+.tone_muted { color: var(--bk-muted); }
+
+.lastFailed {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--bk-bad);
+}
+
+.progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.steps {
+  display: flex;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  gap: 4px;
+  font-size: 0.75rem;
+  color: var(--bk-muted);
+
+  li {
+    flex: 1 1 0;
+    min-width: 0;
+    text-align: center;
+    padding-top: 6px;
+    border-top: 3px solid var(--bk-border);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.stepDone {
+  border-top-color: var(--bk-ok) !important;
+}
+
+.stepNow {
+  border-top-color: var(--bk-accent) !important;
+  color: var(--bk-text);
+  font-weight: 600;
+}
+
+.bar {
+  position: relative;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--bk-border);
+  overflow: hidden;
+}
+
+.barMoving,
+.barPaused {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 35%;
+  border-radius: 3px;
+  background: var(--bk-accent);
+}
+
+.barMoving {
+  animation: bk-slide 1.6s ease-in-out infinite;
+}
+
+.barPaused {
+  width: 100%;
+  opacity: 0.45;
+}
+
+@keyframes bk-slide {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .barMoving {
+    animation: none;
+    width: 100%;
+    opacity: 0.6;
+  }
+}
+
+.cardActions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--bk-border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.historyRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--bk-border);
+
+  &:first-child {
+    border-top: 0;
+  }
+
+  > i {
+    font-size: 1.2rem;
+  }
+
+  time {
+    margin-left: auto;
+    white-space: nowrap;
+  }
+
+  @media (max-width: 600px) {
+    flex-wrap: wrap;
+
+    time {
+      margin-left: 30px;
+      width: 100%;
+    }
+  }
+}
+
+.historyMain {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--bk-border);
+  border-radius: 10px;
+}
+
+.settingsTitle {
+  margin: 0;
+  font-size: 0.9375rem;
+}
+
+.settingsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.8125rem;
+  min-width: 0;
+
+  > span {
+    color: var(--bk-muted);
+  }
+}
+
+.switchField {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  align-self: end;
+  min-height: 38px;
+
+  > span {
+    color: var(--bk-text);
+  }
+}
+
+.fieldError {
+  margin: 0;
+  color: var(--bk-bad);
+  font-size: 0.8125rem;
+}
+
+.settingsActions {
+  display: flex;
+  gap: 8px;
+}
+
+.tokenList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tokenRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--bk-border);
+  border-radius: 8px;
+}
+
+.tokenRevoked {
+  opacity: 0.6;
+}
+
+.tokenMain {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.tokenName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tokenForm {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) minmax(200px, 2fr) auto;
+  gap: 10px;
+  align-items: end;
+
+  .fieldError {
+    grid-column: 1 / -1;
+  }
+
+  @media (max-width: 600px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.secret {
+  display: block;
+  padding: 10px 12px;
+  border: 1px solid var(--bk-border);
+  border-radius: 6px;
+  font-size: 0.8125rem;
+  word-break: break-all;
+  user-select: all;
+}
+
+@include gate.destructive-gate;
+
+.confirmTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  font-size: 1rem;
+}
+
+.confirmBody {
+  font-size: 0.875rem;
+  color: var(--bk-muted);
+}
+
+.confirmActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dangerBtn {
+  color: var(--bk-bad);
+  border-color: var(--bk-bad);
+}
+
+@media (pointer: coarse) {
+  .cardActions :global(.btn),
+  .settingsActions :global(.btn),
+  .confirmActions :global(.btn),
+  .tokenRow :global(.btn),
+  .tokenForm :global(.btn),
+  .banner :global(.btn),
+  .header :global(.btn),
+  .inlineError :global(.btn) {
+    min-height: 44px;
+  }
+
+  .field :global(.input),
+  .switchField {
+    min-height: 44px;
+  }
+}

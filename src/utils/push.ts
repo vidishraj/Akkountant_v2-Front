@@ -3,7 +3,7 @@
 // safeAppPath for notification clicks.
 
 /** Deep links the server may send (contract). */
-export const PUSH_PATHS = ["/home", "/wealth-digest", "/investments", "/freelance", "/transactions"] as const;
+export const PUSH_PATHS = ["/home", "/wealth-digest", "/investments", "/freelance", "/transactions", "/backups"] as const;
 
 /** A same-origin in-app path, else "/home". Never navigates off the app. */
 export function safeAppPath(url: unknown, origin: string): string {
@@ -110,7 +110,14 @@ export interface PushPrefs {
     push_large_debit_threshold: number;
     push_overdue_weekly: boolean;
     push_daily_cap: number;
+    /** ak-ey6z (ak-k5la): iPhone backup pushes. Optional: absent on a server
+     *  without the backups slice, and then the switches aren't shown. */
+    push_backups?: boolean;
+    push_backup_success?: boolean;
 }
+
+/** ak-ey6z: the optional backup push keys, only when the server sends them as booleans. */
+export const BACKUP_PUSH_KEYS = ["push_backups", "push_backup_success"] as const;
 
 export const PUSH_BOOL_KEYS = ["push_digest", "push_needs_you", "push_invoices", "push_large_debit", "push_overdue_weekly"] as const;
 export const THRESHOLD_RANGE = {min: 1, max: 100_000_000} as const;
@@ -134,6 +141,7 @@ export function readPushPrefs(raw: unknown): PushPrefs | null {
         push_large_debit_threshold: r.push_large_debit_threshold,
         push_overdue_weekly: r.push_overdue_weekly as boolean,
         push_daily_cap: r.push_daily_cap,
+        ...Object.fromEntries(BACKUP_PUSH_KEYS.filter((k) => typeof r[k] === "boolean").map((k) => [k, r[k] as boolean])),
     };
 }
 

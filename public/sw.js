@@ -28,7 +28,7 @@
 var FALLBACK_TITLE = "Akkountant";
 var ICON = "/Logo.png";
 // Deep links the server may send (contract); anything else opens /home.
-var ALLOWED_PATHS = ["/home", "/wealth-digest", "/investments", "/freelance", "/transactions"];
+var ALLOWED_PATHS = ["/home", "/wealth-digest", "/investments", "/freelance", "/transactions", "/backups"];
 
 /** A same-origin in-app path from the payload, else "/home". */
 function safePath(url) {

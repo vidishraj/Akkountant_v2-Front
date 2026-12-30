@@ -29,6 +29,7 @@ const InvestmentDetail = lazy(() => import("./pages/Investments/InvestmentDetail
 const Freelance = lazy(() => import("./pages/Freelance/Freelance.tsx"));
 const Files = lazy(() => import("./pages/Files/Files.tsx"));
 const WealthDigest = lazy(() => import("./pages/WealthDigest/WealthDigest.tsx"));
+const Backups = lazy(() => import("./pages/Backups/Backups.tsx"));
 
 function App() {
     // ak-glom (review M1): subscribe so a Hide-amounts toggle re-renders the
@@ -172,6 +173,7 @@ function App() {
                     <Route path="/freelance" element={<PrivateRoute><Freelance/></PrivateRoute>}/>
                     <Route path="/files" element={<PrivateRoute><Files/></PrivateRoute>}/>
                     <Route path="/wealth-digest" element={<PrivateRoute><WealthDigest/></PrivateRoute>}/>
+                    <Route path="/backups" element={<PrivateRoute><Backups/></PrivateRoute>}/>
                     {/* ak-063w: catch-all 404 (there was none). */}
                     <Route path="*" element={<NotFound/>}/>
                 </>
