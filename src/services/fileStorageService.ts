@@ -98,6 +98,34 @@ export async function listAllFolders(): Promise<unknown | null> {
     }
 }
 
+/**
+ * ak-3s07: every file marked as a renewal (passport / driving licence /
+ * insurance) with its expiry date. Resolves null when this BE has no
+ * GET /files/renewals yet (404, or 405 because only DELETE /files/<id>
+ * matches) so the page can hide the row. Not cached: one small call.
+ */
+export async function listRenewals(): Promise<unknown | null> {
+    try {
+        const response = await queueRequest(() =>
+            axios.get('files/renewals', {cache: false} as Record<string, unknown>)
+        );
+        return response.data;
+    } catch (e) {
+        const status = (e as {response?: {status?: number}})?.response?.status;
+        if (status === 404 || status === 405) return null;
+        throw e;
+    }
+}
+
+/** ak-3s07: marks a file as a renewal (kind + expiry date); both null clears it. */
+export async function setFileRenewal(fileId: string, renewalKind: string | null, expiryDate: string | null): Promise<UserFileData> {
+    const options = withRequestId(`api/files/${fileId}/renewal`, withCacheCleared());
+    const response = await mutateVault(() => queueRequest(() =>
+        axios.put(`files/${fileId}/renewal`, {renewal_kind: renewalKind, expiry_date: expiryDate}, options)
+    ));
+    return response.data.file;
+}
+
 export async function downloadVaultFile(fileId: string): Promise<Blob> {
     const response = await queueRequest(() =>
         axios.get(`files/${fileId}/download`, {

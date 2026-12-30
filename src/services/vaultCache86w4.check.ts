@@ -27,7 +27,7 @@ const body = (name: string): string => {
 
 // Every vault mutation evicts the cached lists after it succeeds.
 const MUTATIONS = ["uploadVaultFile", "deleteVaultFile", "updateFileLabel", "moveFile", "createFolder",
-    "renameFolder", "deleteFolder", "restoreTrashedFile", "hardDeleteTrashedFile"];
+    "renameFolder", "deleteFolder", "restoreTrashedFile", "hardDeleteTrashedFile", "setFileRenewal"];
 for (const m of MUTATIONS) check(`${m} runs through mutateVault`, /mutateVault\(\(\) => queueRequest\(/.test(body(m)), true);
 
 // No other function in the service writes (a new mutation must be added above).

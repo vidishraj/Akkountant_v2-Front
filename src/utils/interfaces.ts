@@ -1322,6 +1322,10 @@ export interface UserFileData {
     folder_id: string | null;
     created_at: string;
     updated_at: string;
+    /** ak-3s07: Renewals. Absent on an older backend. */
+    renewal_kind?: 'passport' | 'driving_licence' | 'insurance' | null;
+    /** ak-3s07: calendar date "YYYY-MM-DD"; null when not recorded. */
+    expiry_date?: string | null;
 }
 
 export interface UserFolderData {

@@ -1861,6 +1861,13 @@
 .renewalBody { display: flex; flex-direction: column; gap: 1px; flex: 1 1 150px; min-width: 0; }
 .renewalName { font-size: 14px; color: var(--color-text); }
 .renewalSub { font-size: 12px; color: var(--color-neutral-500); }
+/* ak-3s07: within 90 days / expired (same fallbacks as MSNHome). */
+.renewalSoon { color: var(--color-warning, oklch(0.82 0.13 80)); }
+.renewalExpired { color: var(--color-danger, oklch(0.74 0.15 25)); }
+.renewalMore { font-size: 12px; color: var(--color-neutral-500); }
+/* Matches .field > label (the radiogroup has no single control to label). */
+.renewalFieldLabel { display: block; font-size: 12px; margin-bottom: 5px; color: color-mix(in srgb, var(--color-text) 70%, transparent); }
+.renewalHint { display: block; margin-top: 4px; font-size: 12px; color: var(--color-neutral-500); }
 
 /* Category heading: design sentence-case title + muted count. */
 .categoryHeading {

@@ -18,7 +18,19 @@ import {
     listTrash,
     restoreTrashedFile,
     hardDeleteTrashedFile,
+    listRenewals,
+    setFileRenewal,
 } from '../../services/fileStorageService';
+import {
+    isRenewalKind,
+    localIsoDate,
+    parseRenewals,
+    RENEWAL_KINDS,
+    renewalCards,
+    renewalInputError,
+    RenewalItem,
+    RenewalKind,
+} from '../../utils/renewals';
 import {useMessage} from '../../contexts/MessageContext';
 import useModalA11y from '../../hooks/useModalA11y';
 import useMenuKeyboard from '../../hooks/useMenuKeyboard';
@@ -373,6 +385,22 @@ const Files = () => {
         onBack: () => { if (!hardDeleting) { setHardDeleteFile(null); setHardDeleteConfirmInput(""); } },
     });
 
+    // ak-3s07: Renewals. undefined = loading, null = this BE has no
+    // GET /files/renewals yet (the row stays the old disabled stub).
+    const [renewals, setRenewals] = useState<RenewalItem[] | null | undefined>(undefined);
+    const [renewalEdit, setRenewalEdit] = useState<{fileId: string | null; kind: RenewalKind | null; date: string; existing: boolean; pick: boolean} | null>(null);
+    const [renewalSaving, setRenewalSaving] = useState(false);
+    const [renewalError, setRenewalError] = useState<string | null>(null);
+    const refreshRenewals = useCallback(async () => {
+        try {
+            const data = await listRenewals();
+            setRenewals(data === null ? null : (parseRenewals(data) ?? []));
+        } catch {
+            // Keep what is shown; the next vault reload tries again.
+            setRenewals((prev) => (prev === undefined ? [] : prev));
+        }
+    }, []);
+
     const loadFiles = useCallback(async (folderId: string | null = currentFolderId, clearCache = false) => {
         try {
             const data = await listVaultFiles(folderId, clearCache);
@@ -382,6 +410,7 @@ const Files = () => {
             setFiles(withoutPending(data.files, pendingFileIdsRef.current));
             setFolders(withoutPending(data.folders, pendingFolderIdsRef.current));
             setLoadError(false);
+            void refreshRenewals();
         } catch {
             if (folderId !== currentFolderIdRef.current) return;
             setLoadError(true);
@@ -389,7 +418,7 @@ const Files = () => {
         } finally {
             if (folderId === currentFolderIdRef.current) setLoading(false);
         }
-    }, [setPayload, currentFolderId]);
+    }, [setPayload, currentFolderId, refreshRenewals]);
 
     useEffect(() => {
         loadFiles(currentFolderId);
@@ -1096,8 +1125,42 @@ const Files = () => {
     const previewPanelRef = useRef<HTMLDivElement>(null);
     const watermarkPanelRef = useRef<HTMLDivElement>(null);
     const scanPanelRef = useRef<HTMLDivElement>(null);
+    const renewalPanelRef = useRef<HTMLDivElement>(null);
     useModalA11y({open: showCreateFolder || renamingFolderId !== null, panelRef: createFolderPanelRef as React.RefObject<HTMLElement>});
     useModalA11y({open: movingFile !== null, panelRef: movePanelRef as React.RefObject<HTMLElement>});
+    useModalA11y({
+        open: renewalEdit !== null,
+        panelRef: renewalPanelRef as React.RefObject<HTMLElement>,
+        onBack: () => { if (!renewalSaving) setRenewalEdit(null); },
+    });
+
+    const openRenewal = (fileId: string | null, kind: RenewalKind | null, date: string | null | undefined) => {
+        setRenewalError(null);
+        setRenewalEdit({fileId, kind, date: date ?? '', existing: !!fileId && (renewals ?? []).some((r) => r.file_id === fileId), pick: !fileId});
+    };
+    const openRenewalForFile = (file: UserFileData) => {
+        const known = (renewals ?? []).find((r) => r.file_id === file.id);
+        const kind = known?.renewal_kind ?? (isRenewalKind(file.renewal_kind) ? file.renewal_kind : null);
+        openRenewal(file.id, kind, known ? known.expiry_date : file.expiry_date);
+    };
+    const saveRenewal = async (clear = false) => {
+        if (!renewalEdit || renewalSaving) return;
+        const {fileId, kind, date} = renewalEdit;
+        if (!fileId) { setRenewalError('Pick the document.'); return; }
+        const err = clear ? null : renewalInputError(kind, date);
+        if (err) { setRenewalError(err); return; }
+        setRenewalSaving(true);
+        try {
+            await setFileRenewal(fileId, clear ? null : kind, clear ? null : (date.trim() || null));
+            setPayload({type: 'success', message: clear ? 'Expiry date removed' : 'Expiry date saved'});
+            setRenewalEdit(null);
+            await loadFiles(currentFolderIdRef.current, true);
+        } catch {
+            setRenewalError(clear ? "Couldn't remove the expiry date. Try again." : "Couldn't save the expiry date. Try again.");
+        } finally {
+            setRenewalSaving(false);
+        }
+    };
     useModalA11y({open: showUpload, panelRef: uploadPanelRef as React.RefObject<HTMLElement>});
     useModalA11y({open: peekFile !== null, panelRef: peekPanelRef as React.RefObject<HTMLElement>});
     useModalA11y({open: previewFile !== null, panelRef: previewPanelRef as React.RefObject<HTMLElement>});
@@ -1325,35 +1388,50 @@ const Files = () => {
                 </section>
             </div>
 
-            {/* ak-aukp: Renewals (design). Expiry dates aren't stored yet, so
-                each card says so honestly; "Read from document" needs a BE
-                expiry reader and is shown disabled until one exists. */}
+            {/* ak-aukp / ak-3s07: Renewals (design). One card per kind with the
+                soonest expiry recorded on a vault file. An older BE without
+                GET /files/renewals keeps the old stub (disabled CTA). Names
+                hidden or not, cards name only the kind, never the file. */}
             {breadcrumbs.length <= 1 && !searchTerm && (
-                <section className={`${style.renewals} ${style.phoneHidden}`} aria-label="Renewals">
+                <section className={`${style.renewals} ${Array.isArray(renewals) ? '' : style.phoneHidden}`} aria-label="Renewals">
                     <div className={style.renewalsHead}>
                         <h4 className={style.renewalsTitle}>Renewals</h4>
                         <span className={style.renewalsSub}>Documents that expire — add dates once and get nudged ahead of time</span>
                     </div>
                     <div className={style.renewalsGrid}>
-                        {[
-                            {name: 'Passport', icon: 'ph-airplane-tilt'},
-                            {name: 'Driving licence', icon: 'ph-car-profile'},
-                            {name: 'Insurance policy', icon: 'ph-shield-check'},
-                        ].map((r) => (
-                            <div key={r.name} className={style.renewalCard}>
-                                <span className={style.renewalIcon}><i className={`ph ${r.icon}`} aria-hidden/></span>
+                        {renewalCards(renewals ?? [], new Date()).map((c) => (
+                            <div key={c.kind} className={style.renewalCard} data-renewal={c.kind} data-tone={c.status.tone}>
+                                <span className={style.renewalIcon}><i className={`ph ${c.icon}`} aria-hidden/></span>
                                 <span className={style.renewalBody}>
-                                    <span className={style.renewalName}>{r.name}</span>
-                                    <span className={style.renewalSub}>Expiry date not recorded</span>
+                                    <span className={style.renewalName}>
+                                        {c.name}
+                                        {c.more > 0 && <span className={style.renewalMore}> · +{c.more} more</span>}
+                                    </span>
+                                    <span className={`${style.renewalSub} ${c.status.tone === 'soon' ? style.renewalSoon : c.status.tone === 'expired' ? style.renewalExpired : ''}`}>
+                                        {c.status.text}
+                                    </span>
                                 </span>
-                                <button
-                                    type="button"
-                                    className="btn btn-ghost"
-                                    disabled
-                                    title="Reading expiry dates from documents isn't available yet"
-                                >
-                                    Read from document
-                                </button>
+                                {Array.isArray(renewals) ? (
+                                    <button
+                                        type="button"
+                                        className="btn btn-ghost"
+                                        aria-label={`${c.item?.expiry_date ? 'Edit' : 'Add'} ${c.name.toLowerCase()} expiry date`}
+                                        onClick={() => (c.item
+                                            ? openRenewal(c.item.file_id, c.kind, c.item.expiry_date)
+                                            : openRenewal(null, c.kind, null))}
+                                    >
+                                        {c.item?.expiry_date ? 'Edit' : 'Add date'}
+                                    </button>
+                                ) : (
+                                    <button
+                                        type="button"
+                                        className="btn btn-ghost"
+                                        disabled
+                                        title={renewals === undefined ? 'Loading…' : "Expiry dates need a server update that isn't live yet"}
+                                    >
+                                        Add date
+                                    </button>
+                                )}
                             </div>
                         ))}
                     </div>
@@ -2013,6 +2091,11 @@ const Files = () => {
                             }}>
                                 <i className="ph ph-pencil-simple" aria-hidden/>Edit label
                             </button>
+                            {Array.isArray(renewals) && (
+                                <button type="button" role="menuitem" onClick={() => { openRenewalForFile(contextMenu.file!); closeContextMenu(); }}>
+                                    <i className="ph ph-calendar-check" aria-hidden/>Set expiry date…
+                                </button>
+                            )}
                             <button type="button" role="menuitem" className={style.menuDanger} onClick={() => { handleDelete(contextMenu.file!); closeContextMenu(); }}>
                                 <i className="ph ph-trash" aria-hidden/>Delete
                             </button>
@@ -2072,6 +2155,82 @@ const Files = () => {
                                 <button type="button" className="btn btn-secondary" onClick={close}>Cancel</button>
                                 <button type="button" className="btn btn-primary" disabled={!value.trim()} onClick={save}>
                                     {renaming ? 'Rename' : 'Create'}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                );
+            })()}
+
+            {/* ak-3s07: expiry date for a vault document (Renewals). */}
+            {renewalEdit && (() => {
+                const editFile = renewalEdit.fileId ? files.find((f) => f.id === renewalEdit.fileId) : undefined;
+                const editItem = renewalEdit.fileId ? (renewals ?? []).find((r) => r.file_id === renewalEdit.fileId) : undefined;
+                const docName = editFile ? nameOf(editFile) : editItem ? nameOf(editItem) : null;
+                const pickable = files.filter((f) => !f.renewal_kind || f.id === renewalEdit.fileId);
+                return (
+                    <div className={`dialog-backdrop ${style.vDlgBackdrop}`} onClick={() => { if (!renewalSaving) setRenewalEdit(null); }} role="presentation">
+                        <div ref={renewalPanelRef} className={`dialog ${style.vDlg}`} role="dialog" aria-modal="true" aria-labelledby="vault-renewal-title" onClick={(e) => e.stopPropagation()}>
+                            <div id="vault-renewal-title" className="dialog-title">
+                                {docName && !renewalEdit.pick ? `Expiry date · ${docName}` : 'Add an expiry date'}
+                            </div>
+                            {renewalEdit.pick && (
+                                <div className="field">
+                                    <label htmlFor="vault-renewal-file">Document</label>
+                                    {pickable.length > 0 ? (
+                                        <select
+                                            id="vault-renewal-file"
+                                            className="input"
+                                            value={renewalEdit.fileId ?? ''}
+                                            onChange={(e) => setRenewalEdit((r) => (r ? {...r, fileId: e.target.value || null} : r))}
+                                        >
+                                            <option value="">Choose a document…</option>
+                                            {pickable.map((f) => <option key={f.id} value={f.id}>{nameOf(f)}</option>)}
+                                        </select>
+                                    ) : (
+                                        <span className={style.renewalHint}>Upload the document first, then add its date.</span>
+                                    )}
+                                    <span className={style.renewalHint}>In a folder? Use “Set expiry date…” from the document’s ⋯ menu.</span>
+                                </div>
+                            )}
+                            <div className="field">
+                                <span id="vault-renewal-kind-label" className={style.renewalFieldLabel}>Type</span>
+                                <div className={style.moveTargets} role="radiogroup" aria-labelledby="vault-renewal-kind-label">
+                                    {RENEWAL_KINDS.map((k) => (
+                                        <button
+                                            key={k.kind}
+                                            type="button"
+                                            role="radio"
+                                            aria-checked={renewalEdit.kind === k.kind}
+                                            className={`${style.moveTarget} ${renewalEdit.kind === k.kind ? style.moveTargetOn : ''}`}
+                                            onClick={() => setRenewalEdit((r) => (r ? {...r, kind: k.kind} : r))}
+                                        >
+                                            <i className={`ph ${k.icon}`} aria-hidden/>{k.name}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                            <div className="field">
+                                <label htmlFor="vault-renewal-date">Expiry date</label>
+                                <input
+                                    id="vault-renewal-date"
+                                    className="input"
+                                    type="date"
+                                    min="2000-01-01"
+                                    max="2100-12-31"
+                                    value={renewalEdit.date}
+                                    placeholder={localIsoDate(new Date())}
+                                    onChange={(e) => setRenewalEdit((r) => (r ? {...r, date: e.target.value} : r))}
+                                />
+                            </div>
+                            {renewalError && <div className={style.uploadErrorBox} role="alert">{renewalError}</div>}
+                            <div className="dialog-actions">
+                                {renewalEdit.existing && (
+                                    <button type="button" className="btn btn-ghost" disabled={renewalSaving} onClick={() => saveRenewal(true)}>Remove</button>
+                                )}
+                                <button type="button" className="btn btn-secondary" disabled={renewalSaving} onClick={() => setRenewalEdit(null)}>Cancel</button>
+                                <button type="button" className="btn btn-primary" disabled={renewalSaving || !renewalEdit.fileId} onClick={() => saveRenewal(false)}>
+                                    {renewalSaving ? 'Saving…' : 'Save'}
                                 </button>
                             </div>
                         </div>
