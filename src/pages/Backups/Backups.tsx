@@ -37,6 +37,7 @@ import {
     STEPS,
     type DeviceSettingsDraft,
     LABEL_MAX,
+    needsRebaseline,
 } from "../../utils/backups.ts";
 import BackupConfirm, {type ConfirmCopy} from "./BackupConfirm.tsx";
 import ShortcutTokens from "./ShortcutTokens.tsx";
@@ -263,11 +264,11 @@ const Banners: React.FC<{overview: BackupOverview; now: number; onRebaseline: ()
                     <span>The backup PC started fresh ({istText(a.seqResetAt)}). Akkountant picked up from there.</span>
                 </div>
             )}
-            {a.cursorAheadAt && (
+            {needsRebaseline(a) && (
                 <div className={`${style.banner} ${style.bannerBad}`} role="alert">
                     <i className="ph ph-warning" aria-hidden/>
                     <span>
-                        The backup PC needs attention: its event history went backwards ({istText(a.cursorAheadAt)}), so
+                        The backup PC needs attention: its event history went backwards ({istText(a.cursorAheadAt ?? "")}), so
                         passcode reminders are paused. Status still updates.
                     </span>
                     <button type="button" className="btn btn-secondary" onClick={onRebaseline}>Re-read events…</button>

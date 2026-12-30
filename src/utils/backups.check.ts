@@ -26,6 +26,8 @@ import {
     tokenErrorText,
     tokenLabel,
     wireId,
+    authHeaderValue,
+    needsRebaseline,
     type BackupDevice,
 } from "./backups.ts";
 
@@ -106,6 +108,11 @@ const idle: BackupDevice = {...a, job: null};
 check("idle: Back up now", deviceActions(idle, true, [idle]), {backUpNow: true, start: false, cancel: false, blockedReason: null});
 check("offline PC doesn't block (the request queues)", deviceActions(idle, true, [idle]).backUpNow, true);
 check("stale phone blocked", deviceActions({...idle, staleSince: ago(DAY)}, true, [idle]).backUpNow, false);
+// E3: another iPhone's unfinished job blocks with the BUSY reason; a finished one doesn't.
+const freeB: BackupDevice = {...b, pendingCommand: null};
+check("E3 other phone running: BUSY reason", deviceActions(freeB, true, [a, freeB]), {backUpNow: false, start: false, cancel: false, blockedReason: "Another iPhone's backup is running. Try again when it finishes."});
+check("E3 other phone ready also blocks", deviceActions(freeB, true, [{...a, job: {...a.job!, state: "ready"}}, freeB]).blockedReason, "Another iPhone's backup is running. Try again when it finishes.");
+check("E3 other phone finished doesn't block", [deviceActions(freeB, true, [{...a, job: {...a.job!, state: "succeeded"}}, freeB]), deviceActions(freeB, true, [{...a, job: {...a.job!, state: "failed"}}, freeB]), deviceActions(freeB, true, [idle, freeB])].map((x) => x.blockedReason), [null, null, null]);
 check("not configured blocks everything", deviceActions(ready, false, [ready]), {backUpNow: false, start: false, cancel: false, blockedReason: "Backups aren't set up on the server yet."});
 
 // Polling.
@@ -177,6 +184,19 @@ check("wire ids", [wireId("12"), wireId("x"), wireId("")], [12, null, null]);
 check("token errors", ["INVALID_LABEL", "DEVICE_NOT_FOUND", "TOO_MANY_TOKENS", "TOKEN_NOT_FOUND"].map((c) => tokenErrorText(400, {error_code: c})), [
     "Name it in 1 to 60 characters.", "That iPhone is no longer paired.", "This iPhone already has 5 Shortcuts. Revoke one first.", "That Shortcut was already removed.",
 ]);
+
+// E8: cursorAheadAt (either key style) maps through and turns on "Re-read events…".
+const {cursorAheadAt: _drop, ...agentNoCursor} = body.agent;
+void _drop;
+const ahead = readBackupOverview({...body, agent: {...agentNoCursor, cursor_ahead_at: ago(DAY)}})!;
+check("E8 cursor_ahead_at mapped", ahead.agent.cursorAheadAt, ago(DAY));
+check("E8 cursorAheadAt mapped", readBackupOverview({...body, agent: {...body.agent, cursorAheadAt: ago(DAY)}})!.agent.cursorAheadAt, ago(DAY));
+check("E8 Re-read offered only when the cursor is ahead", [needsRebaseline(ahead.agent), needsRebaseline(o.agent)], [true, false]);
+check("E8 page gates Re-read on needsRebaseline", /needsRebaseline\(a\) && \([\s\S]{0,600}Re-read events/.test(readFileSync("src/pages/Backups/Backups.tsx", "utf8")), true);
+
+// m1: Copy gives the full Authorization value (ak-9te8: "Bearer <key>").
+check("Bearer header value", [authHeaderValue("SYNTHETIC-KEY"), authHeaderValue(" SYNTHETIC-KEY\n")], ["Bearer SYNTHETIC-KEY", "Bearer SYNTHETIC-KEY"]);
+check("Copy writes the Bearer value", readFileSync("src/pages/Backups/ShortcutTokens.tsx", "utf8").includes("writeText(authHeaderValue(secret.value))"), true);
 
 // Source rules: no secret ever persisted or logged; requests uncached; deep link allowed.
 const page = readFileSync("src/pages/Backups/Backups.tsx", "utf8")
