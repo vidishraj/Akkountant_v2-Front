@@ -53,3 +53,15 @@ export function createTurnSettler(
         },
     };
 }
+
+/**
+ * ak-now: the reply must really be a server-sent event stream. A proxy or CDN
+ * error page served as 200 (HTML/JSON) would otherwise parse as "no events"
+ * and end as a vague early close. Case-insensitive; parameters (charset) OK.
+ */
+export function isEventStream(contentType: string | null | undefined): boolean {
+    return typeof contentType === "string" && contentType.trim().toLowerCase().startsWith("text/event-stream");
+}
+
+export const NOT_AN_EVENT_STREAM =
+    "The assistant's reply came back in an unexpected format, so nothing was shown. Please try again.";

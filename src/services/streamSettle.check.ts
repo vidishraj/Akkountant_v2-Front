@@ -1,7 +1,8 @@
 // Checks for services/streamSettle.ts (ak-ds0q). No test runner:
 //   npx esbuild src/services/streamSettle.check.ts --bundle --platform=node --format=esm \
 //     --outfile=node_modules/.cache/streamSettle.check.mjs && node node_modules/.cache/streamSettle.check.mjs
-import {createTurnSettler, STREAM_CLOSED_EARLY} from "./streamSettle.ts";
+import {readFileSync} from "node:fs";
+import {createTurnSettler, isEventStream, NOT_AN_EVENT_STREAM, STREAM_CLOSED_EARLY} from "./streamSettle.ts";
 
 let failures = 0;
 const check = (label: string, actual: unknown, expected: unknown): void => {
@@ -30,6 +31,14 @@ check("two done events → reported once", run((s) => { s.done(["a"]); s.done(["
 const s = createTurnSettler(() => {}, () => {});
 check("settled flag", [s.settled, (s.done([]), s.settled)], [false, true]);
 check("message is user-facing and says to retry", STREAM_CLOSED_EARLY.includes("try again"), true);
+
+// ak-now: only a real SSE reply is read as a stream.
+check("event-stream content types accepted", ["text/event-stream", "text/event-stream; charset=utf-8", "Text/Event-Stream", " text/event-stream"].map(isEventStream), [true, true, true, true]);
+check("anything else rejected", ["text/html", "application/json", "text/plain; x=text/event-stream", "", null, undefined].map(isEventStream), [false, false, false, false, false, false]);
+check("wrong-format message says to retry", NOT_AN_EVENT_STREAM.includes("try again"), true);
+const svc = readFileSync("src/services/agentService.ts", "utf8");
+check("onopen guards Content-Type after the ok check and ends the turn with an error",
+    /throw new ServerResponseError\(`HTTP \$\{response\.status\}`\);\s*\}[\s\S]{0,400}if \(!isEventStream\(contentType\)\) \{[\s\S]{0,200}settle\.error\(NOT_AN_EVENT_STREAM\);\s*throw new ServerResponseError/.test(svc), true);
 
 if (failures > 0) {
     console.log(`\n${failures} streamSettle check(s) FAILED`);

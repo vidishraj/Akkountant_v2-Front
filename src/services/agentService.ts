@@ -1,7 +1,7 @@
 import { fetchEventSource } from "@microsoft/fetch-event-source";
 import { API_BASE_URL, getFirebaseAuthHeader } from "./AxiosConfig.tsx";
 import { reportIfSessionUnauthorized } from "./sessionExpiry.ts";
-import { createTurnSettler } from "./streamSettle";
+import { createTurnSettler, isEventStream, NOT_AN_EVENT_STREAM } from "./streamSettle";
 import { optionalFileExtras } from "../utils/fileCardMeta.ts";
 import { isNonTerminalError, normalizeSseEvent } from "../utils/sseFrames.ts";
 
@@ -492,6 +492,14 @@ export async function streamAgentChat(
           settle.error(`Server error: ${response.status} - ${errorText}`);
           // Throwing here aborts the polyfill (no retry, no onmessage calls).
           throw new ServerResponseError(`HTTP ${response.status}`);
+        }
+        // ak-now: a 200 that isn't SSE (e.g. a proxy error page) is a failure,
+        // not an empty reply. Cancel the body and end the turn with an error.
+        const contentType = response.headers.get("Content-Type");
+        if (!isEventStream(contentType)) {
+          await response.body?.cancel().catch(() => undefined);
+          settle.error(NOT_AN_EVENT_STREAM);
+          throw new ServerResponseError(`Unexpected Content-Type: ${contentType ?? "none"}`);
         }
       },
       onmessage: (ev) => {
