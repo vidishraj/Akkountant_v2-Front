@@ -1,6 +1,6 @@
 import { createContext, useState, useContext, useEffect, useRef, ReactNode } from 'react';
 import { getAuth, onAuthStateChanged, User } from 'firebase/auth';
-import { AUTH_NULL_GRACE_MS, consumeExplicitSignOut, decideOnNull } from '../services/authHold';
+import { AUTH_NULL_GRACE_MS, consumeExplicitSignOut, decideOnNull, noteSignedIn, noteSignedOut } from '../services/authHold';
 import { clearRequestCache } from '../services/AxiosConfig';
 import { resetWealthDigestCache } from '../services/wealthDigestService';
 
@@ -38,6 +38,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             clearHold();
             if (user) {
                 hadUser.current = true;
+                noteSignedIn(); // ak-vejn: the request header's grace wait knows too
                 setCurrentUser(user);
                 setLoading(false);
                 return;
@@ -48,6 +49,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
                     hadUser.current = false;
                     clearSessionCaches();
                     setCurrentUser(null);
+                    noteSignedOut(); // ak-vejn: committed; requests stop waiting
                 }, AUTH_NULL_GRACE_MS);
                 return;
             }
@@ -57,6 +59,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             hadUser.current = false;
             setCurrentUser(null);
             setLoading(false);
+            noteSignedOut();
         });
 
         return () => {

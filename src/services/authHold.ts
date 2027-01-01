@@ -15,10 +15,38 @@
 export const AUTH_NULL_GRACE_MS = 1500;
 
 let explicitSignOut = false;
+// ak-vejn: the same fact, but sticky until the next sign-in, for the request
+// header (AuthContext consumes the one-shot flag above before requests read it).
+let signedOutByUser = false;
+// ak-vejn: a signed-in user was seen this page load (AuthContext's emission or
+// a request), so a later null may be a transient blip worth waiting out.
+let userSeen = false;
 
 /** Call immediately BEFORE a user-initiated signOut(). */
 export function markExplicitSignOut(): void {
     explicitSignOut = true;
+    signedOutByUser = true;
+}
+
+/** True after a deliberate sign-out, until a user is seen again. */
+export function signedOutExplicitly(): boolean {
+    return signedOutByUser;
+}
+
+/** A signed-in user was seen: a later null is no longer a deliberate sign-out. */
+export function noteSignedIn(): void {
+    userSeen = true;
+    signedOutByUser = false;
+}
+
+/** The null was committed (sign-out, or the grace hold ran out). */
+export function noteSignedOut(): void {
+    userSeen = false;
+}
+
+/** True when a signed-in user was seen and no null has been committed since. */
+export function hasSeenUser(): boolean {
+    return userSeen;
 }
 
 /** Read-and-clear: true once after markExplicitSignOut(). */

@@ -1,6 +1,6 @@
 import Axios from 'axios';
 import {auth} from '../components/FirebaseConfig';
-import {onAuthStateChanged, User} from 'firebase/auth';
+import {currentAuthUser} from './authUser';
 import {setupCache} from 'axios-cache-interceptor';
 import {isSessionUnauthorized, notifySessionExpired, resolveIdToken} from './sessionExpiry';
 import {DEFAULT_TIMEOUT_MS, isNetworkFailure, reportNetworkFailure, reportReachable, requestTimeoutFor} from '../utils/connectivity';
@@ -20,30 +20,14 @@ export function clearRequestCache(): Promise<void> {
     return Promise.resolve(axios.storage.clear?.()).catch(() => undefined);
 }
 
-// Cache the auth ready promise so we only create one listener. Resolves
-// with the Firebase User (not just the uid) so callers can derive both
-// the uid AND the ID-token JWT without re-querying onAuthStateChanged.
-let authReadyPromise: Promise<User | null> | null = null;
-
-function waitForAuthUser(): Promise<User | null> {
-    if (!authReadyPromise) {
-        authReadyPromise = new Promise((resolve) => {
-            const unsubscribe = onAuthStateChanged(auth, (user) => {
-                unsubscribe();
-                resolve(user);
-            });
-        });
-    }
-    return authReadyPromise;
-}
-
 /**
  * Value for the X-Firebase-ID header on outgoing requests: the Firebase ID
  * token (JWT), or null.
  *
  * Resolution:
- *   1. `auth.currentUser`, else the first `onAuthStateChanged` emission
- *      (cold boot; memoized). No user → null (header omitted).
+ *   1. The CURRENT user: `auth.currentUser`, after waiting once for the
+ *      initial auth state on a cold boot (ak-vejn: never a memoized User,
+ *      so a mid-session sign-out gives null). No user → null (no header).
  *   2. `getIdToken(false)` (SDK auto-refreshes near expiry).
  *   3. ak-p612: on failure, ONE forced refresh `getIdToken(true)`.
  *   4. Still failing → raise the app-wide session-expired state and return
@@ -57,10 +41,7 @@ function waitForAuthUser(): Promise<User | null> {
  * sign in again" instead of silently downgrading the credential.
  */
 export async function getFirebaseAuthHeader(): Promise<string | null> {
-    let user: User | null = auth.currentUser;
-    if (!user) {
-        user = await waitForAuthUser();
-    }
+    const user = await currentAuthUser(auth);
     if (!user) return null;
     return resolveIdToken(user);
 }
