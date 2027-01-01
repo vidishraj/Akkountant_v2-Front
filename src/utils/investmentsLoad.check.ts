@@ -59,6 +59,14 @@ check("trades failure copy", landing.includes("Trades unavailable."), true);
 check("trades failure has a Retry button", /Trades unavailable\.[\s\S]{0,500}onClick=\{\(\) => void refreshTrades\(false\)\}[\s\S]{0,200}Retry/.test(landing), true);
 check("trades retry after failure", /!kiteState\.trades\.checked \|\| kiteState\.trades\.data === null/.test(landing), true);
 check("trades count unknown on failure", landing.includes('tradesState.checked && tradesState.data !== null ? String(trades.length) : "—"'), true);
+// ak-ervu: a 200 without the array is a failed load, never an empty day.
+const kite = readFileSync("src/contexts/KiteContext.tsx", "utf8");
+const body = (name: string) => kite.slice(kite.indexOf(`const ${name} = useCallback`), kite.indexOf("}, []);", kite.indexOf(`const ${name} = useCallback`)));
+check("trades: missing array -> SET_TRADES_FAILED",
+    /if \(!Array\.isArray\(res\?\.trades\)\) \{\s*dispatch\(\{type: 'SET_TRADES_FAILED'\}\);\s*return;\s*\}\s*dispatch\(\{type: 'SET_TRADES', payload: res\.trades\}\);/.test(body("refreshTrades")), true);
+check("orders: missing array -> SET_ORDERS_FAILED",
+    /if \(!Array\.isArray\(res\?\.orders\)\) \{\s*dispatch\(\{type: 'SET_ORDERS_FAILED'\}\);\s*return;\s*\}\s*dispatch\(\{type: 'SET_ORDERS', payload: res\.orders\}\);/.test(body("refreshOrders")), true);
+check("no '?? []' / ': []' fallback left for trades or orders", /Array\.isArray\(res\?\.(trades|orders)\) \? res\.\1 : \[\]/.test(kite), false);
 check("orders count unknown on failure", landing.includes('ordersState.checked && ordersState.data !== null ? String(orders.length) : "—"'), true);
 
 if (failures) {

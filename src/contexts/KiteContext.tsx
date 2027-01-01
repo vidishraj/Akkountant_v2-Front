@@ -672,8 +672,13 @@ export const KiteProvider: React.FC<{children: ReactNode}> = ({children}) => {
         try {
             dispatch({type: 'SET_TRADES_LOADING', payload: true});
             const res = await fetchKiteTrades(clearCache);
-            const trades = Array.isArray(res?.trades) ? res.trades : [];
-            dispatch({type: 'SET_TRADES', payload: trades});
+            // ak-ervu: a 200 without a trades array is a failed load, not
+            // "No trades today" (it used to become []).
+            if (!Array.isArray(res?.trades)) {
+                dispatch({type: 'SET_TRADES_FAILED'});
+                return;
+            }
+            dispatch({type: 'SET_TRADES', payload: res.trades});
         } catch {
             // Silent — mirrors the margins / status transport-error pattern.
             // Consumer still gets a terminal state via `checked:true`.
@@ -704,8 +709,12 @@ export const KiteProvider: React.FC<{children: ReactNode}> = ({children}) => {
         try {
             dispatch({type: 'SET_ORDERS_LOADING', payload: true});
             const res = await fetchKiteOrders(clearCache);
-            const orders = Array.isArray(res?.orders) ? res.orders : [];
-            dispatch({type: 'SET_ORDERS', payload: orders});
+            // ak-ervu: same for orders: no orders array is "unavailable", not empty.
+            if (!Array.isArray(res?.orders)) {
+                dispatch({type: 'SET_ORDERS_FAILED'});
+                return;
+            }
+            dispatch({type: 'SET_ORDERS', payload: res.orders});
         } catch {
             dispatch({type: 'SET_ORDERS_FAILED'});
         }
