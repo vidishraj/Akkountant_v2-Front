@@ -65,3 +65,19 @@ export function isEventStream(contentType: string | null | undefined): boolean {
 
 export const NOT_AN_EVENT_STREAM =
     "The assistant's reply came back in an unexpected format, so nothing was shown. Please try again.";
+
+/**
+ * ak-1fh (Overseer: keep running): when the chat that started a turn unmounts,
+ * the request is NOT aborted, so the server finishes and saves the full reply.
+ * The turn is only detached: every callback becomes a no-op, so nothing calls
+ * back into the page that's gone. Non-function members are passed through.
+ */
+export function detachable<T extends object>(callbacks: T, isDetached: () => boolean): T {
+    const out: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(callbacks)) {
+        out[key] = typeof value === "function"
+            ? (...args: unknown[]) => (isDetached() ? undefined : (value as (...a: unknown[]) => unknown)(...args))
+            : value;
+    }
+    return out as T;
+}

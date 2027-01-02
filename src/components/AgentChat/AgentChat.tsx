@@ -20,6 +20,7 @@ import {
   type ConfirmOutcome,
   type ConfirmPreview,
 } from "../../services/agentService";
+import { detachable } from "../../services/streamSettle";
 import { optionalFileExtras } from "../../utils/fileCardMeta";
 import { confirmBlockedReason, confirmReasonNote, formatPreviewField, opVerb, OUTCOME_ICON } from "./confirmPreviewFormat";
 import { confirmKey, enqueueConfirm, removeConfirm } from "./confirmQueue";
@@ -427,6 +428,16 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
   // ak-bs32 F8: the in-flight turn's abort, and whether Stop is offered for it.
   const turnAbortRef = useRef<AbortController | null>(null);
   const [stoppable, setStoppable] = useState(false);
+  // ak-1fh: leaving the page (these chats unmount with it) detaches an
+  // in-flight reply: it keeps running so the server saves all of it, but its
+  // callbacks stop calling into the gone page. Stop still aborts on purpose.
+  const detachedRef = useRef(false);
+  useEffect(() => {
+    detachedRef.current = false;
+    return () => {
+      detachedRef.current = true;
+    };
+  }, []);
   useEffect(() => {
     if (!isLoading) decisionInFlightRef.current = false;
   });
@@ -955,7 +966,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
         await streamAgentChat(
           agentType,
           apiMessages,
-          {
+          detachable<Parameters<typeof streamAgentChat>[2]>({
           onConversationId: (id) => {
             // Pin the id for this turn + any follow-ups in this session. If
             // we already had one (existing convo), the backend should echo it
@@ -1159,7 +1170,7 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
               ...attachment,
             });
           },
-          },
+          }, () => detachedRef.current),
           attachmentIds.length > 0 ? attachmentIds : undefined,
           activeConversationId ?? undefined,
           // ak-z8uc / ak-te3o: server-signed tokens are the only
@@ -1189,6 +1200,10 @@ const AgentChat = ({ agentType, onMutation }: AgentChatProps) => {
         if (effectiveCalls.length > 0) {
           setConfirmedCalls((prev) => tokensAfterTurn(prev, effectiveCalls));
         }
+        // ak-1fh: a reply that finished after its page was left skipped every
+        // (detached) callback, including the list refresh. The shared list
+        // outlives this chat, so refresh it here; onMutation stays skipped.
+        if (detachedRef.current) void refreshConversations(agentType);
       }
     },
     [

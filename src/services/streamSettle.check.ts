@@ -2,7 +2,7 @@
 //   npx esbuild src/services/streamSettle.check.ts --bundle --platform=node --format=esm \
 //     --outfile=node_modules/.cache/streamSettle.check.mjs && node node_modules/.cache/streamSettle.check.mjs
 import {readFileSync} from "node:fs";
-import {createTurnSettler, isEventStream, NOT_AN_EVENT_STREAM, STREAM_CLOSED_EARLY} from "./streamSettle.ts";
+import {createTurnSettler, detachable, isEventStream, NOT_AN_EVENT_STREAM, STREAM_CLOSED_EARLY} from "./streamSettle.ts";
 
 let failures = 0;
 const check = (label: string, actual: unknown, expected: unknown): void => {
@@ -39,6 +39,28 @@ check("wrong-format message says to retry", NOT_AN_EVENT_STREAM.includes("try ag
 const svc = readFileSync("src/services/agentService.ts", "utf8");
 check("onopen guards Content-Type after the ok check and ends the turn with an error",
     /throw new ServerResponseError\(`HTTP \$\{response\.status\}`\);\s*\}[\s\S]{0,400}if \(!isEventStream\(contentType\)\) \{[\s\S]{0,200}settle\.error\(NOT_AN_EVENT_STREAM\);\s*throw new ServerResponseError/.test(svc), true);
+// ak-1fh (Overseer: keep running): unmount detaches the turn; it is never aborted.
+{
+    const log: string[] = [];
+    let detached = false;
+    const cb = detachable({onText: (t: string) => log.push(`text:${t}`), onDone: (m: string[]) => log.push(`done:${m.join(",")}`), label: "keep"}, () => detached);
+    cb.onText("a");
+    detached = true;
+    cb.onText("b");
+    cb.onDone(["invoices"]);
+    check("detached turn: callbacks before run, after are no-ops", log, ["text:a"]);
+    check("detachable passes non-functions through", cb.label, "keep");
+}
+const chat = readFileSync("src/components/AgentChat/AgentChat.tsx", "utf8");
+check("AgentChat detaches on unmount and never aborts there", [
+    chat.includes("turnAbort.signal,"),
+    /return \(\) => \{\s*detachedRef\.current = true;\s*\};/.test(chat),
+    /detachable(?:<Parameters<typeof streamAgentChat>\[2\]>)?\(\{\s*onConversationId[\s\S]*?\}, \(\) => detachedRef\.current\),\s*attachmentIds/.test(chat),
+    (chat.match(/turnAbortRef\.current\?\.abort\(\)/g) ?? []).length,
+    svc.includes("      signal,\n"),
+], [true, true, true, 1, true]);
+check("a detached turn still refreshes the shared conversation list, outside detachable, after the stream",
+    /turnAbort\.signal,\s*\);[\s\S]*?\} finally \{[\s\S]{0,600}if \(detachedRef\.current\) void refreshConversations\(agentType\);/.test(chat), true);
 
 if (failures > 0) {
     console.log(`\n${failures} streamSettle check(s) FAILED`);
